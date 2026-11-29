@@ -21,6 +21,8 @@ const GATEWAY = "https://ai.gateway.lovable.dev/v1/chat/completions";
 export type ConfigIaCs = {
   enabled: boolean;
   autoReplyEnabled: boolean;
+  /** Abre ticket sozinho quando o cliente pede suporte, mesmo sem a IA responder. */
+  detectarTickets: boolean;
   objetivo: string;
   tom: string;
   limites: string;
@@ -31,6 +33,7 @@ export type ConfigIaCs = {
 const PADRAO: ConfigIaCs = {
   enabled: false,
   autoReplyEnabled: false,
+  detectarTickets: true,
   objetivo:
     "Atender o cliente no WhatsApp: entender o pedido, resolver o que o playbook cobre e abrir ticket para o que precisa de gente.",
   tom: "Tom de analista de CS: próximo, direto e resolutivo. Sem formalidade excessiva e sem prometer prazo que não depende de você.",
@@ -107,13 +110,18 @@ function montarPrompt(cfg: ConfigIaCs, playbook: string, assinatura: string, emp
     .join("\n\n");
 }
 
-async function chamarIa(mensagens: Array<{ role: string; content: string }>, tool?: unknown) {
+async function chamarIa(
+  mensagens: Array<{ role: string; content: string }>,
+  tool?: unknown,
+  /** Obriga a IA a responder pela ferramenta (classificação). */
+  forcar?: string,
+) {
   const key = process.env.LOVABLE_API_KEY;
   if (!key) throw new Error("LOVABLE_API_KEY ausente");
   const body: Record<string, unknown> = { model: MODEL, messages: mensagens };
   if (tool) {
     body.tools = [tool];
-    body.tool_choice = "auto";
+    body.tool_choice = forcar ? { type: "function", function: { name: forcar } } : "auto";
   }
   const res = await fetch(GATEWAY, {
     method: "POST",
@@ -295,6 +303,7 @@ export const salvarConfigIaCs = createServerFn({ method: "POST" })
       .object({
         enabled: z.boolean(),
         autoReplyEnabled: z.boolean(),
+        detectarTickets: z.boolean().default(true),
         objetivo: z.string().max(2000),
         tom: z.string().max(2000),
         limites: z.string().max(2000),
@@ -315,3 +324,115 @@ export const salvarConfigIaCs = createServerFn({ method: "POST" })
     if (error) throw new Error(error.message);
     return { ok: true };
   });
+
+/*
+ * Ticket automático a partir da conversa do cliente.
+ *
+ * A IA do suporte pode estar desligada (ninguém responde no automático) e mesmo
+ * assim o pedido precisa virar ticket: é assim que o time vê o que está em
+ * aberto e mede o tempo de resposta. Aqui a IA só lê e classifica; não manda
+ * nada ao cliente. Um pedido, um ticket: com ticket aberto na conversa, nada.
+ */
+const FERRAMENTA_CLASSIFICAR = {
+  type: "function",
+  function: {
+    name: "classificar_pedido",
+    description: "Diz se as mensagens do cliente são um pedido de suporte e, se forem, resume.",
+    parameters: {
+      type: "object",
+      properties: {
+        pedido_de_suporte: {
+          type: "boolean",
+          description:
+            "true se o cliente pede ajuda, tira dúvida de uso, relata erro, problema de acesso, dado errado, pede configuração ou reclama. false para cumprimento, agradecimento, combinado de agenda, conversa de relacionamento ou assunto só comercial.",
+        },
+        titulo: { type: "string", description: "Resumo do pedido em uma linha." },
+        descricao: { type: "string", description: "O que o cliente pediu, nas palavras dele." },
+        prioridade: { type: "string", enum: ["baixa", "normal", "alta", "urgente"] },
+      },
+      required: ["pedido_de_suporte"],
+      additionalProperties: false,
+    },
+  },
+};
+
+export async function detectarTicketNaConversa(
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  admin: any,
+  conversationId: string,
+  clientUid: string,
+): Promise<{ numero: number } | null> {
+  const cfg = await lerConfigIaCs(admin);
+  if (!cfg.detectarTickets) return null;
+
+  const { STATUS_EM_ABERTO } = await import("@/lib/cs/tickets-parados");
+  const { data: tickets } = await admin
+    .from("cs_tickets")
+    .select("status, created_at")
+    .eq("conversation_id", conversationId)
+    .order("created_at", { ascending: false })
+    .limit(5);
+  const lista = (tickets ?? []) as Array<{ status: string; created_at: string }>;
+  if (lista.some((t) => (STATUS_EM_ABERTO as readonly string[]).includes(t.status))) return null;
+
+  // Só o que veio depois do último ticket (e no máximo dos últimos 2 dias).
+  const desde = new Date(
+    Math.max(Date.now() - 48 * 3600 * 1000, lista[0] ? Date.parse(lista[0].created_at) : 0),
+  ).toISOString();
+  const { data: msgs } = await admin
+    .from("whatsapp_messages")
+    .select("sender_type, body, created_at")
+    .eq("conversation_id", conversationId)
+    .gte("created_at", desde)
+    .order("created_at", { ascending: true })
+    .limit(30);
+  const mensagens = (msgs ?? []) as Array<{ sender_type: string; body: string | null }>;
+  const doCliente = mensagens.filter((m) => m.sender_type === "lead" && m.body?.trim());
+  if (doCliente.length === 0) return null;
+  if (mensagens[mensagens.length - 1]?.sender_type !== "lead") return null;
+
+  const transcricao = mensagens
+    .map((m) => `${m.sender_type === "lead" ? "Cliente" : "Grou"}: ${m.body ?? ""}`)
+    .join("\n");
+  const r = await chamarIa(
+    [
+      {
+        role: "system",
+        content:
+          "Você triagem mensagens de clientes da Grou no WhatsApp. Classifique se há um pedido de suporte que o time precisa acompanhar. Na dúvida entre suporte e conversa, considere suporte só se houver uma pergunta ou problema concreto.",
+      },
+      { role: "user", content: `Conversa:\n${transcricao}` },
+    ],
+    FERRAMENTA_CLASSIFICAR,
+    "classificar_pedido",
+  );
+  const chamada = r.choices?.[0]?.message?.tool_calls?.find(
+    (t) => t.function.name === "classificar_pedido",
+  );
+  if (!chamada) return null;
+  let args: {
+    pedido_de_suporte?: boolean;
+    titulo?: string;
+    descricao?: string;
+    prioridade?: "baixa" | "normal" | "alta" | "urgente";
+  } = {};
+  try {
+    args = JSON.parse(chamada.function.arguments);
+  } catch {
+    return null;
+  }
+  if (!args.pedido_de_suporte) return null;
+  const { abrirTicketPelaIa } = await import("./cs-tickets.functions");
+  return abrirTicketPelaIa({
+    clientUid,
+    conversationId,
+    titulo: args.titulo?.trim() || "Pedido do cliente pelo WhatsApp",
+    descricao:
+      args.descricao?.trim() ||
+      doCliente
+        .map((m) => m.body)
+        .join("\n")
+        .slice(0, 2000),
+    prioridade: args.prioridade ?? "normal",
+  });
+}

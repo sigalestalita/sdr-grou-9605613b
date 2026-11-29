@@ -60,7 +60,14 @@ export async function atenderSuporteNoNumeroPessoal(
       .eq("id", conv.id);
   }
 
-  const { lerConfigIaCs, responderComoCs } = await import("@/lib/cs-ai.functions");
+  const { lerConfigIaCs, responderComoCs, detectarTicketNaConversa } =
+    await import("@/lib/cs-ai.functions");
+  // O pedido vira ticket mesmo que a IA não vá responder.
+  try {
+    await detectarTicketNaConversa(admin, conv.id, args.cliente.clientUid);
+  } catch (e) {
+    console.error("[suporte pessoal] ticket automático", e);
+  }
   const cfg = await lerConfigIaCs(admin);
   if (!cfg.enabled || !cfg.autoReplyEnabled) return;
 
