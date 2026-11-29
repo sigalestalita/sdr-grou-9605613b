@@ -28,6 +28,8 @@ export const TIPOS_GATILHO = [
   "perdido",
   "data",
   "sem_atividade",
+  "email_aberto",
+  "email_clicado",
 ] as const;
 export type TipoGatilho = (typeof TIPOS_GATILHO)[number];
 
@@ -59,6 +61,17 @@ export const GATILHOS: Record<TipoGatilho, { nome: string; ajuda: string; entida
       ajuda: "Cliente sem contato, negócio aberto parado, lead sem toque.",
       entidades: ["cliente", "negocio", "lead"],
     },
+    email_aberto: {
+      nome: "Quando abre um e-mail",
+      ajuda:
+        "E-mail de campanha (lead) ou de outra automação (lead, negócio, cliente). Escolha qual ou deixe “qualquer”.",
+      entidades: ["lead", "negocio", "cliente"],
+    },
+    email_clicado: {
+      nome: "Quando clica num link do e-mail",
+      ajuda: "Clique em e-mail de campanha (lead) ou de outra automação (lead, negócio, cliente).",
+      entidades: ["lead", "negocio", "cliente"],
+    },
   };
 
 /** Campo de data que o gatilho "data" olha, por entidade. */
@@ -74,6 +87,9 @@ export const GatilhoSchema = z.object({
   etapas: z.array(z.string()).max(30).optional(),
   /** data: quantos dias antes; sem_atividade: há quantos dias. */
   dias: z.number().int().min(0).max(730).optional(),
+  /** email_aberto/email_clicado: de qual campanha ou automação (vazio = qualquer). */
+  campanha_id: z.string().uuid().optional(),
+  automacao_id: z.string().uuid().optional(),
 });
 export type Gatilho = z.infer<typeof GatilhoSchema>;
 
@@ -229,6 +245,7 @@ export const TIPOS_PASSO = [
   "criar_negocio",
   "abrir_ticket",
   "webhook",
+  "se",
 ] as const;
 export type TipoPasso = (typeof TIPOS_PASSO)[number];
 
@@ -293,6 +310,11 @@ export const PASSOS: Record<TipoPasso, { nome: string; ajuda: string; entidades:
     ajuda: "POST com os dados do registro numa URL (https).",
     entidades: [...ENTIDADES],
   },
+  se: {
+    nome: "Se… (dividir em sim/não)",
+    ajuda: "Abriu ou clicou num e-mail do fluxo, ou condição nos campos do registro agora.",
+    entidades: [...ENTIDADES],
+  },
 };
 
 /** Campos que a ação "mudar campo" pode mexer, por entidade. */
@@ -304,40 +326,48 @@ export const CAMPOS_EDITAVEIS: Record<Entidade, string[]> = {
 };
 
 const Destino = z.union([z.enum(DESTINOS), z.string().uuid()]);
+/** Id curto do passo: é por ele que um "se abriu o e-mail" aponta para o e-mail certo. */
+const Id = z.string().min(1).max(40).optional();
 
-export const PassoSchema = z.discriminatedUnion("tipo", [
+const PassoSimplesSchema = z.discriminatedUnion("tipo", [
   z.object({
+    id: Id,
     tipo: z.literal("esperar"),
     dias: z.number().int().min(0).max(365).default(0),
     horas: z.number().int().min(0).max(23).default(0),
   }),
   z.object({
+    id: Id,
     tipo: z.literal("notificar"),
     para: Destino,
     titulo: z.string().min(1).max(180),
     mensagem: z.string().max(1500).optional(),
   }),
   z.object({
+    id: Id,
     tipo: z.literal("criar_tarefa"),
     para: Destino.default("responsavel"),
     titulo: z.string().min(1).max(180),
     prazo_dias: z.number().int().min(0).max(180).default(1),
   }),
   z.object({
+    id: Id,
     tipo: z.literal("enviar_email"),
     para: z.union([z.literal("contato"), Destino]).default("contato"),
     remetente: z.enum(["responsavel", "grou"]).default("responsavel"),
     assunto: z.string().min(1).max(180),
     corpo: z.string().min(1).max(8000),
   }),
-  z.object({ tipo: z.literal("enviar_whatsapp"), template_id: z.string().uuid() }),
+  z.object({ id: Id, tipo: z.literal("enviar_whatsapp"), template_id: z.string().uuid() }),
   z.object({
+    id: Id,
     tipo: z.literal("mudar_campo"),
     campo: z.string().min(1).max(60),
     valor: z.string().max(200),
   }),
-  z.object({ tipo: z.literal("adicionar_tag"), tag: z.string().min(1).max(60) }),
+  z.object({ id: Id, tipo: z.literal("adicionar_tag"), tag: z.string().min(1).max(60) }),
   z.object({
+    id: Id,
     tipo: z.literal("criar_negocio"),
     nome: z.string().min(1).max(180),
     pipeline_id: z.string().uuid().optional(),
@@ -345,20 +375,150 @@ export const PassoSchema = z.discriminatedUnion("tipo", [
     para: Destino.default("executivo"),
   }),
   z.object({
+    id: Id,
     tipo: z.literal("abrir_ticket"),
     titulo: z.string().min(1).max(180),
     prioridade: z.enum(["baixa", "normal", "alta", "urgente"]).default("normal"),
   }),
-  z.object({ tipo: z.literal("webhook"), url: z.string().url().startsWith("https://") }),
+  z.object({ id: Id, tipo: z.literal("webhook"), url: z.string().url().startsWith("https://") }),
 ]);
-export type Passo = z.infer<typeof PassoSchema>;
+type PassoSimples = z.infer<typeof PassoSimplesSchema>;
+
+/** Condição de um ramo: o registro agora, ou o que a pessoa fez com um e-mail do fluxo. */
+export const CondicaoDoRamoSchema = z.discriminatedUnion("tipo", [
+  z.object({ tipo: z.literal("abriu_email"), passo: z.string().min(1).max(40) }),
+  z.object({ tipo: z.literal("clicou_email"), passo: z.string().min(1).max(40) }),
+  z.object({ tipo: z.literal("campos"), condicoes: z.array(CondicaoSchema).min(1).max(10) }),
+]);
+export type CondicaoDoRamo = z.infer<typeof CondicaoDoRamoSchema>;
+
+export type PassoSe = {
+  id?: string;
+  tipo: "se";
+  condicao: CondicaoDoRamo;
+  entao: Passo[];
+  senao: Passo[];
+};
+export type Passo = PassoSimples | PassoSe;
+
+export const PassoSchema: z.ZodType<Passo, z.ZodTypeDef, unknown> = z.lazy(() =>
+  z.union([
+    PassoSimplesSchema,
+    z.object({
+      id: Id,
+      tipo: z.literal("se"),
+      condicao: CondicaoDoRamoSchema,
+      entao: z.array(PassoSchema).max(20).default([]),
+      senao: z.array(PassoSchema).max(20).default([]),
+    }),
+  ]),
+) as z.ZodType<Passo, z.ZodTypeDef, unknown>;
+
+/** Todos os passos, entrando nos ramos (para validar, contar e achar e-mails). */
+export function todosOsPassos(passos: Passo[]): Passo[] {
+  return passos.flatMap((p) =>
+    p.tipo === "se" ? [p, ...todosOsPassos(p.entao), ...todosOsPassos(p.senao)] : [p],
+  );
+}
+
+/** Dá um id curto a cada passo que não tem (os "se abriu o e-mail" apontam por id). */
+/* ------------------------------ Caminho ------------------------------ */
+
+/*
+ * Onde a entrada está no fluxo: índices e ramos, ex. [2] ou [2, "entao", 0].
+ * Ao acabar um ramo, volta para o passo seguinte ao "se".
+ */
+export type Cursor = Array<number | "entao" | "senao">;
+
+export function passoNoCursor(passos: Passo[], c: Cursor): Passo | null {
+  let lista = passos;
+  let atual: Passo | null = null;
+  for (let k = 0; k < c.length; k++) {
+    const x = c[k];
+    if (typeof x === "number") {
+      atual = lista[x] ?? null;
+      if (!atual) return null;
+    } else {
+      if (!atual || atual.tipo !== "se") return null;
+      lista = atual[x];
+    }
+  }
+  return atual;
+}
+
+export function proximoCursor(passos: Passo[], c: Cursor): Cursor | null {
+  const cur = [...c];
+  while (cur.length) {
+    const ultimo = cur.pop() as number;
+    const seguinte = [...cur, ultimo + 1];
+    if (passoNoCursor(passos, seguinte)) return seguinte;
+    // Fim desta lista: sobe para depois do "se" que a contém.
+    if (!cur.length) return null;
+    cur.pop(); // "entao" | "senao"
+  }
+  return null;
+}
+
+/** Entra num ramo do "se" (ou pula o "se", se o ramo estiver vazio). */
+export function entrarNoRamo(passos: Passo[], c: Cursor, ramo: "entao" | "senao"): Cursor | null {
+  const dentro: Cursor = [...c, ramo, 0];
+  return passoNoCursor(passos, dentro) ? dentro : proximoCursor(passos, c);
+}
+
+/** Lista (raiz ou ramo) em que se está: [] = raiz, [2, "entao"] = ramo "sim" do 3º passo. */
+export type CaminhoDaLista = Array<number | "entao" | "senao">;
+
+export function listaNoCaminho(passos: Passo[], c: CaminhoDaLista): Passo[] {
+  let lista = passos;
+  for (let k = 0; k < c.length; k += 2) {
+    const p = lista[c[k] as number];
+    if (!p || p.tipo !== "se") return [];
+    lista = p[c[k + 1] as "entao" | "senao"];
+  }
+  return lista;
+}
+
+/** Troca a lista no caminho, devolvendo a árvore nova (sem mexer na antiga). */
+export function mudarLista(
+  passos: Passo[],
+  c: CaminhoDaLista,
+  fn: (l: Passo[]) => Passo[],
+): Passo[] {
+  if (!c.length) return fn(passos);
+  const [i, ramo, ...resto] = c as [number, "entao" | "senao", ...CaminhoDaLista];
+  return passos.map((p, j) =>
+    j === i && p.tipo === "se" ? { ...p, [ramo]: mudarLista(p[ramo], resto, fn) } : p,
+  );
+}
+
+export function comIds(passos: Passo[], prefixo = "p"): Passo[] {
+  let n = 0;
+  const usados = new Set(
+    todosOsPassos(passos)
+      .map((p) => p.id)
+      .filter(Boolean) as string[],
+  );
+  const novo = () => {
+    let id = `${prefixo}${++n}`;
+    while (usados.has(id)) id = `${prefixo}${++n}`;
+    usados.add(id);
+    return id;
+  };
+  const andar = (ps: Passo[]): Passo[] =>
+    ps.map((p) =>
+      p.tipo === "se"
+        ? { ...p, id: p.id ?? novo(), entao: andar(p.entao), senao: andar(p.senao) }
+        : { ...p, id: p.id ?? novo() },
+    );
+  return andar(passos);
+}
 
 export const AutomacaoSchema = z.object({
   nome: z.string().trim().min(3).max(120),
   descricao: z.string().max(1000).optional().default(""),
   gatilho: GatilhoSchema,
   condicoes: z.array(CondicaoSchema).max(15).default([]),
-  passos: z.array(PassoSchema).min(1).max(20),
+  passos: z.array(PassoSchema).min(1).max(30),
   /** Máximo de registros que entram por dia (segurança contra disparo em massa). */
   limite_diario: z.number().int().min(1).max(5000).default(100),
 });
@@ -378,15 +538,27 @@ export function problemasDaAutomacao(a: Automacao): string[] {
   for (const c of a.condicoes)
     if (!campos.has(c.campo))
       p.push(`Campo "${c.campo}" não existe em ${NOME_ENTIDADE[a.gatilho.entidade]}.`);
-  a.passos.forEach((s, i) => {
+  const todos = todosOsPassos(a.passos);
+  const emails = new Set(todos.filter((s) => s.tipo === "enviar_email").map((s) => s.id));
+  todos.forEach((s, i) => {
     if (!PASSOS[s.tipo].entidades.includes(a.gatilho.entidade))
       p.push(
         `Passo ${i + 1} (${PASSOS[s.tipo].nome}) não vale para ${NOME_ENTIDADE[a.gatilho.entidade]}.`,
       );
     if (s.tipo === "mudar_campo" && !CAMPOS_EDITAVEIS[a.gatilho.entidade].includes(s.campo))
       p.push(`Passo ${i + 1}: o campo "${s.campo}" não pode ser mudado por automação.`);
+    if (s.tipo === "se") {
+      if (
+        (s.condicao.tipo === "abriu_email" || s.condicao.tipo === "clicou_email") &&
+        !emails.has(s.condicao.passo)
+      )
+        p.push(`Passo ${i + 1}: o "se" aponta para um e-mail que não está no fluxo.`);
+      if (s.condicao.tipo === "campos")
+        for (const c of s.condicao.condicoes)
+          if (!campos.has(c.campo)) p.push(`Passo ${i + 1}: campo "${c.campo}" não existe.`);
+    }
   });
-  if (a.passos.every((s) => s.tipo === "esperar"))
+  if (todos.every((s) => s.tipo === "esperar" || s.tipo === "se"))
     p.push("Inclua ao menos uma ação além de esperar.");
   return p;
 }
@@ -425,6 +597,10 @@ export function resumoDoGatilho(g: Gatilho, nomeEtapa?: (id: string) => string):
       return `${g.dias ?? 0} dia(s) antes de: ${CAMPO_DATA[g.entidade]?.nome ?? "data"}`;
     case "sem_atividade":
       return `${ent} sem atividade há ${g.dias ?? 0} dia(s)`;
+    case "email_aberto":
+      return `${ent} abre e-mail${g.campanha_id ? " da campanha" : g.automacao_id ? " de uma automação" : ""}`;
+    case "email_clicado":
+      return `${ent} clica em e-mail${g.campanha_id ? " da campanha" : g.automacao_id ? " de uma automação" : ""}`;
   }
 }
 
@@ -584,17 +760,18 @@ export const CENARIOS: Cenario[] = [
   },
   {
     id: "lead-novo-email",
-    titulo: "Lead novo: e-mail de boas-vindas",
+    titulo: "Lead novo: boas-vindas + “se abriu”",
     para: "SDR / Marketing",
     automacao: {
-      nome: "Lead novo: e-mail de boas-vindas",
+      nome: "Lead novo: boas-vindas",
       descricao:
-        "E-mail logo que o lead entra, assinado pela SDR, e lembrete se não houver toque em 2 dias.",
+        "E-mail logo que o lead entra, assinado pela SDR. Dois dias depois: se abriu, avisa a SDR que o lead está engajado; se não abriu, manda um segundo e-mail curto.",
       gatilho: { tipo: "criado", entidade: "lead" },
       condicoes: [{ campo: "email", op: "preenchido" }],
       limite_diario: 300,
       passos: [
         {
+          id: "boas_vindas",
           tipo: "enviar_email",
           para: "contato",
           remetente: "responsavel",
@@ -604,9 +781,53 @@ export const CENARIOS: Cenario[] = [
         },
         esperar(2),
         {
+          id: "abriu",
+          tipo: "se",
+          condicao: { tipo: "abriu_email", passo: "boas_vindas" },
+          entao: [
+            {
+              tipo: "notificar",
+              para: "sdr",
+              titulo: "{{nome}} abriu o e-mail de boas-vindas: bom momento para ligar",
+            },
+          ],
+          senao: [
+            {
+              tipo: "enviar_email",
+              para: "contato",
+              remetente: "responsavel",
+              assunto: "Uma pergunta rápida, {{primeiro_nome}}",
+              corpo:
+                "Oi, {{primeiro_nome}}! Qual é hoje o maior desafio de desenvolvimento do time da {{empresa}}? Me responde por aqui que eu te mostro como outras empresas resolveram.\n\n{{responsavel}}",
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    id: "nutricao-clique",
+    titulo: "Clicou no e-mail: lead quente para a SDR",
+    para: "Marketing → SDR",
+    automacao: {
+      nome: "Clicou em e-mail: lead quente",
+      descricao:
+        "Quando um lead clica num link de campanha de e-mail, sobe a prioridade e avisa a SDR na hora.",
+      gatilho: { tipo: "email_clicado", entidade: "lead" },
+      condicoes: [],
+      limite_diario: 200,
+      passos: [
+        { tipo: "mudar_campo", campo: "priority", valor: "alta" },
+        {
           tipo: "notificar",
           para: "sdr",
-          titulo: "Lead {{nome}} entrou há 2 dias: confira o primeiro toque",
+          titulo: "{{nome}} ({{empresa}}) clicou no e-mail: ligar hoje",
+        },
+        {
+          tipo: "criar_tarefa",
+          para: "sdr",
+          titulo: "Ligar para {{nome}}: clicou no e-mail",
+          prazo_dias: 0,
         },
       ],
     },

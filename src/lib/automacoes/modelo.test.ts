@@ -6,6 +6,14 @@ import {
   preencher,
   problemasDaAutomacao,
   resumoDoGatilho,
+  comIds,
+  entrarNoRamo,
+  listaNoCaminho,
+  mudarLista,
+  passoNoCursor,
+  proximoCursor,
+  todosOsPassos,
+  type Passo,
 } from "./modelo";
 
 describe("automações: regras puras", () => {
@@ -75,5 +83,109 @@ describe("automações: regras puras", () => {
     expect(resumoDoGatilho({ tipo: "data", entidade: "cliente", dias: 60 })).toBe(
       "60 dia(s) antes de: Renovação do contrato",
     );
+  });
+});
+
+describe("ramos e caminho", () => {
+  const fluxo: Passo[] = [
+    {
+      id: "mail",
+      tipo: "enviar_email",
+      para: "contato",
+      remetente: "grou",
+      assunto: "Oi",
+      corpo: "x",
+    },
+    { id: "esp", tipo: "esperar", dias: 2, horas: 0 },
+    {
+      id: "se",
+      tipo: "se",
+      condicao: { tipo: "abriu_email", passo: "mail" },
+      entao: [{ id: "a1", tipo: "notificar", para: "sdr", titulo: "Abriu" }],
+      senao: [
+        { id: "b1", tipo: "esperar", dias: 1, horas: 0 },
+        { id: "b2", tipo: "adicionar_tag", tag: "frio" },
+      ],
+    },
+    { id: "fim", tipo: "adicionar_tag", tag: "nutrido" },
+  ];
+
+  it("anda pelo sim e volta para depois do se", () => {
+    expect(passoNoCursor(fluxo, [2])?.id).toBe("se");
+    const sim = entrarNoRamo(fluxo, [2], "entao")!;
+    expect(passoNoCursor(fluxo, sim)?.id).toBe("a1");
+    expect(proximoCursor(fluxo, sim)).toEqual([3]);
+    expect(proximoCursor(fluxo, [3])).toBeNull();
+  });
+
+  it("anda pelo não até o fim do ramo", () => {
+    const nao = entrarNoRamo(fluxo, [2], "senao")!;
+    expect(nao).toEqual([2, "senao", 0]);
+    const seg = proximoCursor(fluxo, nao)!;
+    expect(passoNoCursor(fluxo, seg)?.id).toBe("b2");
+    expect(proximoCursor(fluxo, seg)).toEqual([3]);
+  });
+
+  it("ramo vazio pula o se", () => {
+    const f: Passo[] = [
+      { tipo: "se", condicao: { tipo: "abriu_email", passo: "x" }, entao: [], senao: [] },
+      { tipo: "adicionar_tag", tag: "t" },
+    ];
+    expect(entrarNoRamo(f, [0], "entao")).toEqual([1]);
+  });
+
+  it("se aninhado volta dois níveis", () => {
+    const f: Passo[] = [
+      {
+        tipo: "se",
+        condicao: { tipo: "abriu_email", passo: "x" },
+        entao: [
+          {
+            tipo: "se",
+            condicao: { tipo: "clicou_email", passo: "x" },
+            entao: [{ tipo: "adicionar_tag", tag: "a" }],
+            senao: [],
+          },
+        ],
+        senao: [],
+      },
+      { tipo: "adicionar_tag", tag: "fim" },
+    ];
+    expect(proximoCursor(f, [0, "entao", 0, "entao", 0])).toEqual([1]);
+  });
+
+  it("ids, listas e validação dos ramos", () => {
+    const semIds = comIds(
+      fluxo.map((p) => ({ ...p, id: p.id === "esp" ? undefined : p.id })) as Passo[],
+    );
+    const ids = todosOsPassos(semIds).map((p) => p.id);
+    expect(new Set(ids).size).toBe(ids.length);
+    expect(ids).toContain("mail");
+    expect(listaNoCaminho(fluxo, [2, "senao"]).map((p) => p.id)).toEqual(["b1", "b2"]);
+    const novo = mudarLista(fluxo, [2, "entao"], (l) => [
+      ...l,
+      { tipo: "adicionar_tag", tag: "z" },
+    ]);
+    expect(listaNoCaminho(novo, [2, "entao"])).toHaveLength(2);
+    expect(listaNoCaminho(fluxo, [2, "entao"])).toHaveLength(1);
+    const a = {
+      nome: "Teste",
+      descricao: "",
+      gatilho: { tipo: "criado" as const, entidade: "cliente" as const },
+      condicoes: [],
+      passos: fluxo,
+      limite_diario: 10,
+    };
+    expect(AutomacaoSchema.safeParse(a).success).toBe(true);
+    expect(problemasDaAutomacao(a)).toEqual([]);
+    const ruim = {
+      ...a,
+      passos: [{ ...fluxo[2], condicao: { tipo: "abriu_email", passo: "nao_existe" } }] as Passo[],
+    };
+    expect(problemasDaAutomacao(ruim).length).toBeGreaterThan(0);
+  });
+
+  it("cenários continuam válidos", () => {
+    for (const c of CENARIOS) expect(problemasDaAutomacao(c.automacao)).toEqual([]);
   });
 });
