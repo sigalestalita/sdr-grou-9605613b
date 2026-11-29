@@ -45,6 +45,8 @@ export function CommandPalette({
   const TIPOS: Array<[ResultadoBusca["tipo"], string]> = [
     ["empresa", "Empresas"],
     ["cliente", "Clientes do CS"],
+    ["negocio", "Negócios"],
+    ["contato", "Contatos"],
     ["lead", "Leads"],
   ];
   const termo = query.trim();
@@ -82,7 +84,7 @@ export function CommandPalette({
   return (
     <CommandDialog open={open} onOpenChange={onOpenChange}>
       <CommandInput
-        placeholder="Buscar lead, empresa ou página…"
+        placeholder="Buscar empresa, contato, negócio, lead ou página…"
         value={query}
         onValueChange={setQuery}
       />

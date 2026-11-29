@@ -127,7 +127,11 @@ export async function passoDaReleitura(): Promise<{ fase: Fase | "ocupado"; deta
           detalhe = `marcação inicial concluída (${e.totais.marcados} negócios com edições do Compass)`;
         } else {
           e.fase = "pronto";
-          detalhe = `releitura concluída: ${e.totais.atualizados} negócios atualizados`;
+          // Organização renomeada no RD: a empresa acompanha (onde o nome não foi editado aqui).
+          const { data: renomeadas } = await supabaseAdmin.rpc(
+            "rd_atualizar_nomes_empresas" as never,
+          );
+          detalhe = `releitura concluída: ${e.totais.atualizados} negócios atualizados, ${Number(renomeadas ?? 0)} empresas renomeadas`;
           await supabaseAdmin.from("integration_logs").insert({
             provider: "rd_station",
             action: "releitura_diaria",
