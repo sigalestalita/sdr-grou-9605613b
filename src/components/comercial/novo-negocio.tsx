@@ -29,19 +29,41 @@ type Empresa = { id: string; nome: string; cnpj: string | null };
  * Botão + formulário para o executivo abrir um negócio do zero. Sem isso, a
  * proposta só nascia de negócio vindo do SDR, do CS ou do RD.
  */
-export function NovoNegocioButton({ className }: { className?: string }) {
+export function NovoNegocioButton({
+  className,
+  empresa,
+  variant,
+}: {
+  className?: string;
+  /** Na ficha da empresa: o negócio já nasce nela (dá para trocar no formulário). */
+  empresa?: Empresa | null;
+  variant?: "default" | "outline";
+}) {
   const [aberto, setAberto] = useState(false);
   return (
     <>
-      <Button size="sm" className={className ?? "h-8 text-xs"} onClick={() => setAberto(true)}>
+      <Button
+        size="sm"
+        variant={variant ?? "default"}
+        className={className ?? "h-8 text-xs"}
+        onClick={() => setAberto(true)}
+      >
         <Plus className="mr-1 h-3.5 w-3.5" /> Novo negócio
       </Button>
-      {aberto && <NovoNegocioDialog onClose={() => setAberto(false)} />}
+      {aberto && (
+        <NovoNegocioDialog empresaInicial={empresa ?? null} onClose={() => setAberto(false)} />
+      )}
     </>
   );
 }
 
-function NovoNegocioDialog({ onClose }: { onClose: () => void }) {
+function NovoNegocioDialog({
+  onClose,
+  empresaInicial,
+}: {
+  onClose: () => void;
+  empresaInicial: Empresa | null;
+}) {
   const navigate = useNavigate();
   const qc = useQueryClient();
   const opcoesFn = useServerFn(opcoesNovoNegocio);
@@ -53,7 +75,7 @@ function NovoNegocioDialog({ onClose }: { onClose: () => void }) {
     staleTime: 5 * 60_000,
   });
 
-  const [empresa, setEmpresa] = useState<Empresa | null>(null);
+  const [empresa, setEmpresa] = useState<Empresa | null>(empresaInicial);
   const [termo, setTermo] = useState("");
   const [atrasado, setAtrasado] = useState("");
   const [tipoEmpresa, setTipoEmpresa] = useState<"empresa" | "pessoa_fisica" | "consultoria">(
