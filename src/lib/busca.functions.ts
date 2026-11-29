@@ -16,7 +16,7 @@ import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
  */
 
 export type ResultadoBusca = {
-  tipo: "lead" | "empresa" | "cliente";
+  tipo: "lead" | "empresa" | "cliente" | "contato" | "negocio";
   id: string;
   titulo: string;
   subtitulo: string | null;
@@ -37,22 +37,37 @@ export const buscaGlobal = createServerFn({ method: "GET" })
     if (termo.length < 2) return { resultados: [] as ResultadoBusca[] };
     const alvo = `%${termo}%`;
 
-    const [leads, empresas, clientes] = await Promise.all([
+    const [leads, empresas, clientes, contatos, negocios] = await Promise.all([
       supabase
         .from("leads")
         .select("id, name, company_name, email, position")
         .or(`name.ilike.${alvo},company_name.ilike.${alvo},email.ilike.${alvo}`)
         .limit(6),
+      // Também pelo nome antigo: a empresa renomeada no RD continua sendo achada.
       supabase
         .from("companies")
-        .select("id, uid, nome, segmento, cnpj")
-        .ilike("nome", alvo)
+        .select("id, uid, nome, segmento, cnpj, provenance")
+        .or(`nome.ilike.${alvo},provenance->>nome_anterior.ilike.${alvo}`)
         .limit(6),
       supabase
         .from("cs_clients")
         .select("client_uid, nome_empresa, current_signal")
         .ilike("nome_empresa", alvo)
         .eq("ativo", true)
+        .limit(6),
+      // Contato da empresa (quem participa da reunião, não só quem virou lead).
+      supabase
+        .from("contacts")
+        .select("id, nome, email, cargo, company_id, companies:company_id(nome)")
+        .or(`nome.ilike.${alvo},email.ilike.${alvo}`)
+        .eq("ativo", true)
+        .limit(6),
+      supabase
+        .from("deals")
+        .select("id, nome, status, companies:company_id(nome)")
+        .ilike("nome", alvo)
+        .eq("exemplo", false)
+        .order("updated_at", { ascending: false })
         .limit(6),
     ]);
 
@@ -104,13 +119,45 @@ export const buscaGlobal = createServerFn({ method: "GET" })
     }
 
     for (const e of empresas.data ?? []) {
+      const anterior = (e.provenance as { nome_anterior?: string } | null)?.nome_anterior;
       resultados.push({
         tipo: "empresa",
         id: e.id as string,
         titulo: (e.nome as string) || "Empresa sem nome",
-        subtitulo: (e.segmento as string) || (e.cnpj as string) || null,
-        // a jornada é a visão que junta os módulos para aquela empresa
-        to: `/jornada?empresa=${e.id}`,
+        subtitulo:
+          [anterior ? `antes ${anterior}` : null, (e.segmento as string) || (e.cnpj as string)]
+            .filter(Boolean)
+            .join(" · ") || null,
+        // a ficha da empresa, com o resumo de todos os times
+        to: `/empresas/${e.id}`,
+      });
+    }
+
+    const nomeDaEmpresa = (x: unknown) => (x as { nome?: string | null } | null)?.nome ?? null;
+    for (const c of contatos.data ?? []) {
+      resultados.push({
+        tipo: "contato",
+        id: c.id as string,
+        titulo: (c.nome as string) || (c.email as string) || "Contato sem nome",
+        subtitulo:
+          [nomeDaEmpresa(c.companies), c.cargo as string | null, c.email as string | null]
+            .filter(Boolean)
+            .join(" · ") || null,
+        to: c.company_id ? `/empresas/${c.company_id}` : "/contatos",
+      });
+    }
+
+    const STATUS: Record<string, string> = { open: "aberto", won: "ganho", lost: "perdido" };
+    for (const d of negocios.data ?? []) {
+      resultados.push({
+        tipo: "negocio",
+        id: d.id as string,
+        titulo: (d.nome as string) || "Negócio sem nome",
+        subtitulo:
+          [nomeDaEmpresa(d.companies), STATUS[d.status as string] ?? (d.status as string)]
+            .filter(Boolean)
+            .join(" · ") || null,
+        to: `/negocio/${d.id}`,
       });
     }
 
