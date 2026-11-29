@@ -6,15 +6,27 @@ import { toast } from "sonner";
 import {
   ArrowDown,
   ArrowUp,
+  Bell,
   Bot,
+  Briefcase,
+  Clock,
+  Filter,
+  GitBranch,
   History,
   LayoutTemplate,
+  LifeBuoy,
+  Link2,
+  ListChecks,
+  Mail,
+  MessageCircle,
   Pencil,
   Play,
   Plus,
   Sparkles,
+  Tag,
   Trash2,
   Workflow,
+  Zap,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -28,6 +40,12 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import {
   excluirAutomacao,
   execucoesDaAutomacao,
@@ -54,10 +72,17 @@ import {
   TIPOS_GATILHO,
   TIPOS_PASSO,
   VARIAVEIS,
+  comIds,
+  listaNoCaminho,
+  mudarLista,
   problemasDaAutomacao,
   resumoDoGatilho,
+  todosOsPassos,
   type Automacao,
+  type CaminhoDaLista,
   type Condicao,
+  type CondicaoDoRamo,
+  type PassoSe,
   type Entidade,
   type Passo,
   type TipoPasso,
@@ -217,7 +242,7 @@ function AutomacoesPage() {
                 <b>Quando:</b> {resumoDoGatilho(a.gatilho, (id) => nomeDaEtapa(cat, id))}
                 {a.condicoes.length > 0 && ` · ${a.condicoes.length} condição(ões)`}
                 {" · "}
-                <b>Faz:</b> {a.passos.map((p) => PASSOS[p.tipo].nome).join(" → ")}
+                <b>Faz:</b> {resumoDosPassos(a.passos)}
               </p>
               {a.descricao && <p className="text-[12px] text-muted-foreground">{a.descricao}</p>}
               <p className="text-[11px] text-muted-foreground">
@@ -445,7 +470,7 @@ function CriarComIa({
 
 /* ------------------------------ Editor ------------------------------ */
 
-function passoVazio(tipo: TipoPasso): Passo {
+function passoVazio(tipo: TipoPasso, todos: Passo[] = []): Passo {
   switch (tipo) {
     case "esperar":
       return { tipo, dias: 1, horas: 0 };
@@ -467,8 +492,93 @@ function passoVazio(tipo: TipoPasso): Passo {
       return { tipo, titulo: "", prioridade: "normal" };
     case "webhook":
       return { tipo, url: "https://" };
+    case "se": {
+      const email = [...todosOsPassos(todos)].reverse().find((x) => x.tipo === "enviar_email");
+      return {
+        tipo,
+        condicao: { tipo: "abriu_email", passo: email?.id ?? "" },
+        entao: [],
+        senao: [],
+      };
+    }
   }
 }
+
+/** Nome curto de um e-mail do fluxo, para o "se abriu / clicou". */
+function nomeDoEmail(todos: Passo[], id: string) {
+  const p = todos.find((x) => x.id === id);
+  if (!p || p.tipo !== "enviar_email") return "e-mail não encontrado";
+  return p.assunto ? `“${p.assunto}”` : "e-mail sem assunto";
+}
+
+function resumoDoPasso(p: Passo, cat: CatalogoAutomacoes, todos: Passo[]): string {
+  const quem = (para: string) =>
+    para === "contato"
+      ? "contato"
+      : (NOME_DESTINO[para as keyof typeof NOME_DESTINO] ??
+        cat.pessoas.find((x) => x.id === para)?.nome ??
+        para);
+  switch (p.tipo) {
+    case "esperar":
+      return (
+        [p.dias ? `${p.dias} dia(s)` : "", p.horas ? `${p.horas}h` : ""]
+          .filter(Boolean)
+          .join(" e ") || "sem espera"
+      );
+    case "notificar":
+      return `${quem(p.para)}: ${p.titulo || "sem título"}`;
+    case "criar_tarefa":
+      return `${quem(p.para)}: ${p.titulo || "sem título"} (${p.prazo_dias}d)`;
+    case "enviar_email":
+      return `${quem(p.para)}: ${p.assunto || "sem assunto"}`;
+    case "enviar_whatsapp":
+      return cat.templates.find((t) => t.id === p.template_id)?.nome ?? "escolha o template";
+    case "mudar_campo":
+      return p.campo ? `${p.campo} = ${p.valor}` : "escolha o campo";
+    case "adicionar_tag":
+      return p.tag || "sem tag";
+    case "criar_negocio":
+      return p.nome || "sem nome";
+    case "abrir_ticket":
+      return `${p.titulo || "sem título"} (${p.prioridade})`;
+    case "webhook":
+      return p.url;
+    case "se":
+      return p.condicao.tipo === "campos"
+        ? `${p.condicao.condicoes.length} condição(ões) nos campos`
+        : `${p.condicao.tipo === "abriu_email" ? "Abriu" : "Clicou em"} ${nomeDoEmail(todos, p.condicao.passo)}?`;
+  }
+}
+
+/** "E-mail → Esperar → Se (sim: Aviso / não: E-mail)", para a lista de automações. */
+function resumoDosPassos(ps: Passo[]): string {
+  return ps
+    .map((p) =>
+      p.tipo === "se"
+        ? `Se (sim: ${resumoDosPassos(p.entao) || "segue"} / não: ${resumoDosPassos(p.senao) || "segue"})`
+        : PASSOS[p.tipo].nome,
+    )
+    .join(" → ");
+}
+
+const ICONE_DO_PASSO: Record<TipoPasso, typeof Bell> = {
+  esperar: Clock,
+  notificar: Bell,
+  criar_tarefa: ListChecks,
+  enviar_email: Mail,
+  enviar_whatsapp: MessageCircle,
+  mudar_campo: Pencil,
+  adicionar_tag: Tag,
+  criar_negocio: Briefcase,
+  abrir_ticket: LifeBuoy,
+  webhook: Link2,
+  se: GitBranch,
+};
+
+type Selecao =
+  | { k: "gatilho" }
+  | { k: "condicoes" }
+  | { k: "passo"; lista: CaminhoDaLista; i: number };
 
 function Editor({
   inicial,
@@ -489,10 +599,15 @@ function Editor({
 }) {
   const salvarFn = useServerFn(salvarAutomacao);
   const iaFn = useServerFn(montarAutomacaoComIa);
-  const [a, setA] = useState<Automacao>(inicial.automacao);
+  const [a, setA] = useState<Automacao>(() => ({
+    ...inicial.automacao,
+    passos: comIds(inicial.automacao.passos),
+  }));
+  const [sel, setSel] = useState<Selecao>({ k: "gatilho" });
   const [explicacao, setExplicacao] = useState(inicial.explicacao ?? "");
   const [ajuste, setAjuste] = useState("");
   const ent = a.gatilho.entidade;
+  const todos = useMemo(() => todosOsPassos(a.passos), [a.passos]);
   const problemas = useMemo(
     () =>
       a.nome.trim().length >= 3 ? problemasDaAutomacao(a) : ["Dê um nome (3 letras ou mais)."],
@@ -519,12 +634,22 @@ function Editor({
   const ajustar = useMutation({
     mutationFn: () => iaFn({ data: { pedido: ajuste, atual: a } }),
     onSuccess: (r) => {
-      setA(r.automacao);
+      setA({ ...r.automacao, passos: comIds(r.automacao.passos) });
       setExplicacao(r.explicacao);
       setAjuste("");
+      setSel({ k: "gatilho" });
     },
     onError: (e) => toast.error(e instanceof Error ? e.message : "Erro"),
   });
+
+  /* Mudanças na árvore de passos: sempre numa lista (raiz ou ramo). */
+  const mudar = (lista: CaminhoDaLista, fn: (l: Passo[]) => Passo[]) =>
+    setA((x) => ({ ...x, passos: comIds(mudarLista(x.passos, lista, fn)) }));
+  const inserir = (lista: CaminhoDaLista, i: number, tipo: TipoPasso) => {
+    mudar(lista, (l) => [...l.slice(0, i), passoVazio(tipo, a.passos), ...l.slice(i)]);
+    setSel({ k: "passo", lista, i });
+  };
+  const passoSel = sel.k === "passo" ? (listaNoCaminho(a.passos, sel.lista)[sel.i] ?? null) : null;
 
   const etapasDaEntidade =
     ent === "lead"
@@ -534,22 +659,16 @@ function Editor({
           nome: `${e.nome} · ${catalogo.funis.find((f) => f.id === e.funil)?.nome ?? ""}`,
         }));
 
-  const setPasso = (i: number, p: Passo) =>
-    setA({ ...a, passos: a.passos.map((x, j) => (j === i ? p : x)) });
-  const mover = (i: number, d: -1 | 1) => {
-    const ps = [...a.passos];
-    const [x] = ps.splice(i, 1);
-    ps.splice(i + d, 0, x);
-    setA({ ...a, passos: ps });
-  };
+  const tiposDisponiveis = TIPOS_PASSO.filter((t) => PASSOS[t].entidades.includes(ent));
 
   return (
     <Dialog open onOpenChange={(v) => !v && onClose()}>
-      <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-[820px]">
+      <DialogContent className="max-h-[94vh] overflow-y-auto sm:max-w-[1180px]">
         <DialogHeader>
           <DialogTitle>{inicial.id ? "Editar automação" : "Nova automação"}</DialogTitle>
           <DialogDescription>
-            Variáveis nos textos: {VARIAVEIS.map((v) => `{{${v.chave}}}`).join(" ")}
+            Clique num bloco para editar. Use o + entre os blocos para incluir um passo ou um “Se…”
+            que divide o fluxo em sim e não.
           </DialogDescription>
         </DialogHeader>
 
@@ -562,247 +681,371 @@ function Editor({
           </div>
         )}
 
-        <div className="space-y-4">
-          <div className="grid gap-2 sm:grid-cols-[1fr_140px]">
-            <Input
-              value={a.nome}
-              onChange={(e) => setA({ ...a, nome: e.target.value })}
-              placeholder="Nome da automação"
-            />
+        <div className="grid gap-2 sm:grid-cols-[1fr_1fr_150px]">
+          <Input
+            value={a.nome}
+            onChange={(e) => setA({ ...a, nome: e.target.value })}
+            placeholder="Nome da automação"
+          />
+          <Input
+            value={a.descricao ?? ""}
+            onChange={(e) => setA({ ...a, descricao: e.target.value })}
+            placeholder="Para que serve (opcional)"
+          />
+          <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
             <Input
               type="number"
               min={1}
               max={5000}
+              className="w-20"
               value={a.limite_diario}
               onChange={(e) =>
                 setA({ ...a, limite_diario: Math.max(1, Number(e.target.value) || 1) })
               }
               title="Máximo de registros por dia"
             />
+            por dia
           </div>
-          <Input
-            value={a.descricao ?? ""}
-            onChange={(e) => setA({ ...a, descricao: e.target.value })}
-            placeholder="Para que serve (opcional)"
-          />
+        </div>
 
-          {/* Gatilho */}
-          <section className="space-y-2 rounded-lg border p-3">
-            <p className="text-[12px] font-semibold">1. Quando</p>
-            <div className="grid gap-2 sm:grid-cols-2">
-              <select
-                className={SELECT}
-                value={ent}
-                onChange={(e) => {
-                  const nova = e.target.value as Entidade;
-                  const tipo = GATILHOS[a.gatilho.tipo].entidades.includes(nova)
-                    ? a.gatilho.tipo
-                    : "criado";
-                  setA({ ...a, gatilho: { tipo, entidade: nova }, condicoes: [] });
-                }}
-              >
-                {ENTIDADES.map((e) => (
-                  <option key={e} value={e}>
-                    {NOME_ENTIDADE[e]}
-                  </option>
-                ))}
-              </select>
-              <select
-                className={SELECT}
-                value={a.gatilho.tipo}
-                onChange={(e) =>
-                  setA({
-                    ...a,
-                    gatilho: {
-                      tipo: e.target.value as Automacao["gatilho"]["tipo"],
-                      entidade: ent,
-                    },
-                  })
-                }
-              >
-                {TIPOS_GATILHO.filter((t) => GATILHOS[t].entidades.includes(ent)).map((t) => (
-                  <option key={t} value={t}>
-                    {GATILHOS[t].nome}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <p className="text-[11px] text-muted-foreground">{GATILHOS[a.gatilho.tipo].ajuda}</p>
-            {(a.gatilho.tipo === "data" || a.gatilho.tipo === "sem_atividade") && (
-              <div className="flex items-center gap-2 text-[12px]">
-                <Input
-                  type="number"
-                  min={0}
-                  className="h-8 w-24"
-                  value={a.gatilho.dias ?? ""}
-                  onChange={(e) =>
-                    setA({ ...a, gatilho: { ...a.gatilho, dias: Number(e.target.value) } })
-                  }
-                />
-                {a.gatilho.tipo === "data"
-                  ? `dias antes de: ${CAMPO_DATA[ent]?.nome ?? "—"}`
-                  : "dias sem atividade"}
-              </div>
-            )}
-            {a.gatilho.tipo === "etapa" && (
-              <div className="max-h-44 space-y-0.5 overflow-y-auto rounded-md border p-2">
-                {etapasDaEntidade.map((e) => {
-                  const marcada = a.gatilho.etapas?.includes(e.id) ?? false;
-                  return (
-                    <label key={e.id} className="flex items-center gap-2 text-[12px]">
-                      <input
-                        type="checkbox"
-                        checked={marcada}
-                        onChange={() => {
-                          const atuais = a.gatilho.etapas ?? [];
-                          setA({
-                            ...a,
-                            gatilho: {
-                              ...a.gatilho,
-                              etapas: marcada
-                                ? atuais.filter((x) => x !== e.id)
-                                : [...atuais, e.id],
-                            },
-                          });
-                        }}
-                      />
-                      {e.nome}
-                    </label>
-                  );
-                })}
-              </div>
-            )}
-          </section>
-
-          {/* Condições */}
-          <section className="space-y-2 rounded-lg border p-3">
-            <div className="flex items-center justify-between">
-              <p className="text-[12px] font-semibold">2. Se (todas valem)</p>
-              <Button
-                size="sm"
-                variant="ghost"
-                className="h-7 text-[12px]"
-                onClick={() =>
-                  setA({
-                    ...a,
-                    condicoes: [
-                      ...a.condicoes,
-                      { campo: CAMPOS[ent][0].campo, op: "igual", valor: "" },
-                    ],
-                  })
-                }
-              >
-                <Plus className="mr-1 h-3 w-3" /> Condição
-              </Button>
-            </div>
-            {a.condicoes.length === 0 && (
-              <p className="text-[11px] text-muted-foreground">Sem condição: vale para todos.</p>
-            )}
-            {a.condicoes.map((c, i) => (
-              <LinhaCondicao
-                key={i}
-                c={c}
-                entidade={ent}
-                catalogo={catalogo}
-                onChange={(n) =>
-                  setA({ ...a, condicoes: a.condicoes.map((x, j) => (j === i ? n : x)) })
-                }
-                onRemove={() => setA({ ...a, condicoes: a.condicoes.filter((_x, j) => j !== i) })}
+        <div className="grid gap-3 lg:grid-cols-[1fr_400px]">
+          {/* Diagrama */}
+          <div
+            className="min-h-[420px] overflow-auto rounded-lg border p-4"
+            style={{
+              backgroundImage: "radial-gradient(circle, hsl(var(--border)) 1px, transparent 1px)",
+              backgroundSize: "16px 16px",
+            }}
+          >
+            <div className="mx-auto flex w-max min-w-full flex-col items-center">
+              <NoDoDiagrama
+                icone={Zap}
+                cor="primary"
+                titulo="Quando"
+                texto={resumoDoGatilho(a.gatilho, (id) => nomeDaEtapa(catalogo, id))}
+                ativo={sel.k === "gatilho"}
+                onClick={() => setSel({ k: "gatilho" })}
               />
-            ))}
-          </section>
-
-          {/* Passos */}
-          <section className="space-y-2 rounded-lg border p-3">
-            <div className="flex items-center justify-between">
-              <p className="text-[12px] font-semibold">3. Faça, em ordem</p>
-              <select
-                className="h-7 rounded-md border bg-background px-2 text-[12px]"
-                value=""
-                onChange={(e) => {
-                  if (!e.target.value) return;
-                  setA({ ...a, passos: [...a.passos, passoVazio(e.target.value as TipoPasso)] });
-                }}
-              >
-                <option value="">+ Adicionar passo</option>
-                {TIPOS_PASSO.filter((t) => PASSOS[t].entidades.includes(ent)).map((t) => (
-                  <option key={t} value={t}>
-                    {PASSOS[t].nome}
-                  </option>
-                ))}
-              </select>
+              <Ligacao />
+              <NoDoDiagrama
+                icone={Filter}
+                titulo="Só se"
+                texto={
+                  a.condicoes.length
+                    ? `${a.condicoes.length} condição(ões), todas valem`
+                    : "Sem condição: vale para todos"
+                }
+                ativo={sel.k === "condicoes"}
+                onClick={() => setSel({ k: "condicoes" })}
+              />
+              <FluxoDePassos
+                passos={a.passos}
+                lista={[]}
+                todos={todos}
+                catalogo={catalogo}
+                tipos={tiposDisponiveis}
+                sel={sel}
+                onSel={setSel}
+                onInserir={inserir}
+              />
+              <div className="mt-1 rounded-full border bg-background px-3 py-1 text-[11px] text-muted-foreground">
+                Fim
+              </div>
             </div>
-            {a.passos.map((p, i) => (
-              <div key={i} className="space-y-2 rounded-md border bg-muted/20 p-2">
-                <div className="flex items-center gap-2">
-                  <span className="text-[11px] font-semibold text-muted-foreground">{i + 1}.</span>
-                  <span className="text-[12px] font-medium">{PASSOS[p.tipo].nome}</span>
-                  <span className="truncate text-[11px] text-muted-foreground">
-                    {PASSOS[p.tipo].ajuda}
-                  </span>
-                  <div className="ml-auto flex gap-0.5">
+          </div>
+
+          {/* Painel do bloco escolhido */}
+          <div className="space-y-3 rounded-lg border bg-muted/10 p-3">
+            {sel.k === "gatilho" && (
+              <section className="space-y-2">
+                <p className="text-[12px] font-semibold">Quando</p>
+                <div className="grid gap-2">
+                  <select
+                    className={SELECT}
+                    value={ent}
+                    onChange={(e) => {
+                      const nova = e.target.value as Entidade;
+                      const tipo = GATILHOS[a.gatilho.tipo].entidades.includes(nova)
+                        ? a.gatilho.tipo
+                        : "criado";
+                      setA({ ...a, gatilho: { tipo, entidade: nova }, condicoes: [] });
+                    }}
+                  >
+                    {ENTIDADES.map((e) => (
+                      <option key={e} value={e}>
+                        {NOME_ENTIDADE[e]}
+                      </option>
+                    ))}
+                  </select>
+                  <select
+                    className={SELECT}
+                    value={a.gatilho.tipo}
+                    onChange={(e) =>
+                      setA({
+                        ...a,
+                        gatilho: {
+                          tipo: e.target.value as Automacao["gatilho"]["tipo"],
+                          entidade: ent,
+                        },
+                      })
+                    }
+                  >
+                    {TIPOS_GATILHO.filter((t) => GATILHOS[t].entidades.includes(ent)).map((t) => (
+                      <option key={t} value={t}>
+                        {GATILHOS[t].nome}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <p className="text-[11px] text-muted-foreground">
+                  {GATILHOS[a.gatilho.tipo].ajuda}
+                </p>
+                {(a.gatilho.tipo === "data" || a.gatilho.tipo === "sem_atividade") && (
+                  <div className="flex items-center gap-2 text-[12px]">
+                    <Input
+                      type="number"
+                      min={0}
+                      className="h-8 w-24"
+                      value={a.gatilho.dias ?? ""}
+                      onChange={(e) =>
+                        setA({ ...a, gatilho: { ...a.gatilho, dias: Number(e.target.value) } })
+                      }
+                    />
+                    {a.gatilho.tipo === "data"
+                      ? `dias antes de: ${CAMPO_DATA[ent]?.nome ?? "—"}`
+                      : "dias sem atividade"}
+                  </div>
+                )}
+                {(a.gatilho.tipo === "email_aberto" || a.gatilho.tipo === "email_clicado") && (
+                  <div className="space-y-1.5">
+                    <select
+                      className={SELECT}
+                      value={
+                        a.gatilho.campanha_id
+                          ? `c:${a.gatilho.campanha_id}`
+                          : a.gatilho.automacao_id
+                            ? `a:${a.gatilho.automacao_id}`
+                            : ""
+                      }
+                      onChange={(e) => {
+                        const v = e.target.value;
+                        setA({
+                          ...a,
+                          gatilho: {
+                            tipo: a.gatilho.tipo,
+                            entidade: ent,
+                            campanha_id: v.startsWith("c:") ? v.slice(2) : undefined,
+                            automacao_id: v.startsWith("a:") ? v.slice(2) : undefined,
+                          },
+                        });
+                      }}
+                    >
+                      <option value="">Qualquer e-mail (campanha ou automação)</option>
+                      <optgroup label="Campanha de e-mail marketing">
+                        {catalogo.campanhas.map((c) => (
+                          <option key={c.id} value={`c:${c.id}`}>
+                            {c.nome}
+                          </option>
+                        ))}
+                      </optgroup>
+                      <optgroup label="E-mail de outra automação">
+                        {catalogo.automacoes
+                          .filter((x) => x.id !== inicial.id)
+                          .map((x) => (
+                            <option key={x.id} value={`a:${x.id}`}>
+                              {x.nome}
+                            </option>
+                          ))}
+                      </optgroup>
+                    </select>
+                    <p className="text-[11px] text-muted-foreground">
+                      Vale a primeira abertura (ou o primeiro clique) de cada envio. Abertura
+                      depende das imagens do leitor; clique é mais confiável.
+                      {ent !== "lead" &&
+                        " Campanhas de e-mail marketing só chegam a leads; para negócio e cliente, use e-mails de automação."}
+                    </p>
+                  </div>
+                )}
+                {a.gatilho.tipo === "etapa" && (
+                  <div className="max-h-56 space-y-0.5 overflow-y-auto rounded-md border bg-background p-2">
+                    {etapasDaEntidade.map((e) => {
+                      const marcada = a.gatilho.etapas?.includes(e.id) ?? false;
+                      return (
+                        <label key={e.id} className="flex items-center gap-2 text-[12px]">
+                          <input
+                            type="checkbox"
+                            checked={marcada}
+                            onChange={() => {
+                              const atuais = a.gatilho.etapas ?? [];
+                              setA({
+                                ...a,
+                                gatilho: {
+                                  ...a.gatilho,
+                                  etapas: marcada
+                                    ? atuais.filter((x) => x !== e.id)
+                                    : [...atuais, e.id],
+                                },
+                              });
+                            }}
+                          />
+                          {e.nome}
+                        </label>
+                      );
+                    })}
+                  </div>
+                )}
+              </section>
+            )}
+
+            {sel.k === "condicoes" && (
+              <section className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <p className="text-[12px] font-semibold">Só se (todas valem)</p>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    className="h-7 text-[12px]"
+                    onClick={() =>
+                      setA({
+                        ...a,
+                        condicoes: [
+                          ...a.condicoes,
+                          { campo: CAMPOS[ent][0].campo, op: "igual", valor: "" },
+                        ],
+                      })
+                    }
+                  >
+                    <Plus className="mr-1 h-3 w-3" /> Condição
+                  </Button>
+                </div>
+                <p className="text-[11px] text-muted-foreground">
+                  Filtro na entrada. Para dividir o caminho depois, use um bloco “Se…”.
+                </p>
+                {a.condicoes.length === 0 && (
+                  <p className="text-[11px] text-muted-foreground">
+                    Sem condição: vale para todos.
+                  </p>
+                )}
+                {a.condicoes.map((c, i) => (
+                  <LinhaCondicao
+                    key={i}
+                    c={c}
+                    entidade={ent}
+                    catalogo={catalogo}
+                    onChange={(n) =>
+                      setA({ ...a, condicoes: a.condicoes.map((x, j) => (j === i ? n : x)) })
+                    }
+                    onRemove={() =>
+                      setA({ ...a, condicoes: a.condicoes.filter((_x, j) => j !== i) })
+                    }
+                  />
+                ))}
+              </section>
+            )}
+
+            {sel.k === "passo" && passoSel && (
+              <section className="space-y-2">
+                <div className="flex items-start gap-2">
+                  <div className="min-w-0 flex-1">
+                    <p className="text-[12px] font-semibold">{PASSOS[passoSel.tipo].nome}</p>
+                    <p className="text-[11px] text-muted-foreground">
+                      {PASSOS[passoSel.tipo].ajuda}
+                    </p>
+                  </div>
+                  <div className="flex gap-0.5">
                     <button
                       type="button"
-                      disabled={i === 0}
-                      onClick={() => mover(i, -1)}
+                      title="Subir"
+                      disabled={sel.i === 0}
+                      onClick={() => {
+                        mudar(sel.lista, (l) => trocar(l, sel.i, sel.i - 1));
+                        setSel({ ...sel, i: sel.i - 1 });
+                      }}
                       className="p-1 disabled:opacity-30"
                     >
                       <ArrowUp className="h-3.5 w-3.5" />
                     </button>
                     <button
                       type="button"
-                      disabled={i === a.passos.length - 1}
-                      onClick={() => mover(i, 1)}
+                      title="Descer"
+                      disabled={sel.i >= listaNoCaminho(a.passos, sel.lista).length - 1}
+                      onClick={() => {
+                        mudar(sel.lista, (l) => trocar(l, sel.i, sel.i + 1));
+                        setSel({ ...sel, i: sel.i + 1 });
+                      }}
                       className="p-1 disabled:opacity-30"
                     >
                       <ArrowDown className="h-3.5 w-3.5" />
                     </button>
                     <button
                       type="button"
-                      onClick={() => setA({ ...a, passos: a.passos.filter((_x, j) => j !== i) })}
+                      title={passoSel.tipo === "se" ? "Excluir o “Se” e os dois ramos" : "Excluir"}
+                      onClick={() => {
+                        mudar(sel.lista, (l) => l.filter((_x, j) => j !== sel.i));
+                        setSel({ k: "gatilho" });
+                      }}
                       className="p-1 text-muted-foreground hover:text-destructive"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
                     </button>
                   </div>
                 </div>
-                <CamposDoPasso
-                  p={p}
-                  entidade={ent}
-                  catalogo={catalogo}
-                  onChange={(n) => setPasso(i, n)}
-                />
-              </div>
-            ))}
-          </section>
-
-          {/* Ajuste com IA */}
-          <section className="flex flex-wrap items-center gap-2 rounded-lg border border-dashed p-2">
-            <Sparkles className="h-3.5 w-3.5 text-muted-foreground" />
-            <Input
-              className="h-8 min-w-[240px] flex-1 text-[12px]"
-              value={ajuste}
-              onChange={(e) => setAjuste(e.target.value)}
-              placeholder="Pedir ajuste à IA: “mude o prazo para 5 dias e avise também a gestão”"
-            />
-            <Button
-              size="sm"
-              variant="outline"
-              disabled={ajustar.isPending || ajuste.trim().length < 8}
-              onClick={() => ajustar.mutate()}
-            >
-              {ajustar.isPending ? "Ajustando…" : "Ajustar"}
-            </Button>
-          </section>
-
-          {problemas.length > 0 && (
-            <ul className="space-y-0.5 text-[12px] text-amber-700 dark:text-amber-400">
-              {problemas.map((p) => (
-                <li key={p}>• {p}</li>
-              ))}
-            </ul>
-          )}
+                {passoSel.tipo === "se" ? (
+                  <CamposDoSe
+                    p={passoSel}
+                    entidade={ent}
+                    catalogo={catalogo}
+                    todos={todos}
+                    onChange={(n) =>
+                      mudar(sel.lista, (l) => l.map((x, j) => (j === sel.i ? n : x)))
+                    }
+                  />
+                ) : (
+                  <CamposDoPasso
+                    p={passoSel}
+                    entidade={ent}
+                    catalogo={catalogo}
+                    onChange={(n) =>
+                      mudar(sel.lista, (l) => l.map((x, j) => (j === sel.i ? n : x)))
+                    }
+                  />
+                )}
+                {passoSel.tipo !== "esperar" && passoSel.tipo !== "se" && (
+                  <p className="text-[10px] text-muted-foreground">
+                    Variáveis: {VARIAVEIS.map((v) => `{{${v.chave}}}`).join(" ")}
+                  </p>
+                )}
+              </section>
+            )}
+          </div>
         </div>
+
+        {/* Ajuste com IA */}
+        <section className="flex flex-wrap items-center gap-2 rounded-lg border border-dashed p-2">
+          <Sparkles className="h-3.5 w-3.5 text-muted-foreground" />
+          <Input
+            className="h-8 min-w-[240px] flex-1 text-[12px]"
+            value={ajuste}
+            onChange={(e) => setAjuste(e.target.value)}
+            placeholder="Pedir ajuste à IA: “se não abrir em 3 dias, mande outro e-mail e avise a SDR”"
+          />
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={ajustar.isPending || ajuste.trim().length < 8}
+            onClick={() => ajustar.mutate()}
+          >
+            {ajustar.isPending ? "Ajustando…" : "Ajustar"}
+          </Button>
+        </section>
+
+        {problemas.length > 0 && (
+          <ul className="space-y-0.5 text-[12px] text-amber-700 dark:text-amber-400">
+            {problemas.map((p) => (
+              <li key={p}>• {p}</li>
+            ))}
+          </ul>
+        )}
 
         <DialogFooter>
           <Button variant="ghost" onClick={onClose}>
@@ -817,6 +1060,288 @@ function Editor({
         </DialogFooter>
       </DialogContent>
     </Dialog>
+  );
+}
+
+function trocar<T>(l: T[], i: number, j: number): T[] {
+  if (j < 0 || j >= l.length) return l;
+  const c = [...l];
+  [c[i], c[j]] = [c[j], c[i]];
+  return c;
+}
+
+/* ----------------------------- Diagrama ----------------------------- */
+
+function Ligacao({ curta }: { curta?: boolean }) {
+  return <div className={`w-px bg-border ${curta ? "h-2" : "h-4"}`} />;
+}
+
+function NoDoDiagrama({
+  icone: Icone,
+  titulo,
+  texto,
+  ativo,
+  cor,
+  onClick,
+}: {
+  icone: typeof Bell;
+  titulo: string;
+  texto: string;
+  ativo: boolean;
+  cor?: "primary" | "ramo";
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={`flex w-[250px] items-start gap-2 rounded-lg border bg-background p-2.5 text-left shadow-sm transition hover:border-primary/50 ${
+        ativo ? "border-primary ring-2 ring-primary/30" : ""
+      } ${cor === "ramo" ? "border-amber-400/70 bg-amber-50 dark:bg-amber-950/30" : ""}`}
+    >
+      <span
+        className={`mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-md ${
+          cor === "primary"
+            ? "bg-primary text-primary-foreground"
+            : cor === "ramo"
+              ? "bg-amber-500 text-white"
+              : "bg-muted text-foreground"
+        }`}
+      >
+        <Icone className="h-3.5 w-3.5" />
+      </span>
+      <span className="min-w-0">
+        <span className="block text-[12px] font-semibold">{titulo}</span>
+        <span className="line-clamp-2 block text-[11px] text-muted-foreground">{texto}</span>
+      </span>
+    </button>
+  );
+}
+
+function BotaoInserir({
+  tipos,
+  onEscolher,
+}: {
+  tipos: readonly TipoPasso[];
+  onEscolher: (t: TipoPasso) => void;
+}) {
+  return (
+    <div className="flex flex-col items-center">
+      <Ligacao curta />
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <button
+            type="button"
+            title="Incluir passo aqui"
+            className="flex h-5 w-5 items-center justify-center rounded-full border bg-background text-muted-foreground hover:border-primary hover:text-primary"
+          >
+            <Plus className="h-3 w-3" />
+          </button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="center" className="w-64">
+          {tipos.map((t) => {
+            const I = ICONE_DO_PASSO[t];
+            return (
+              <DropdownMenuItem key={t} onSelect={() => onEscolher(t)} className="gap-2">
+                <I className="h-3.5 w-3.5" />
+                <span className="text-[12px]">{PASSOS[t].nome}</span>
+              </DropdownMenuItem>
+            );
+          })}
+        </DropdownMenuContent>
+      </DropdownMenu>
+      <Ligacao curta />
+    </div>
+  );
+}
+
+function FluxoDePassos({
+  passos,
+  lista,
+  todos,
+  catalogo,
+  tipos,
+  sel,
+  onSel,
+  onInserir,
+}: {
+  passos: Passo[];
+  lista: CaminhoDaLista;
+  todos: Passo[];
+  catalogo: CatalogoAutomacoes;
+  tipos: readonly TipoPasso[];
+  sel: Selecao;
+  onSel: (s: Selecao) => void;
+  onInserir: (lista: CaminhoDaLista, i: number, t: TipoPasso) => void;
+}) {
+  const ps = listaNoCaminho(passos, lista);
+  const mesmo = (i: number) =>
+    sel.k === "passo" &&
+    sel.i === i &&
+    sel.lista.length === lista.length &&
+    sel.lista.every((x, k) => x === lista[k]);
+  return (
+    <div className="flex flex-col items-center">
+      <BotaoInserir tipos={tipos} onEscolher={(t) => onInserir(lista, 0, t)} />
+      {ps.map((p, i) => (
+        <div key={p.id ?? i} className="flex flex-col items-center">
+          <NoDoDiagrama
+            icone={ICONE_DO_PASSO[p.tipo]}
+            cor={p.tipo === "se" ? "ramo" : undefined}
+            titulo={p.tipo === "se" ? "Se…" : PASSOS[p.tipo].nome}
+            texto={resumoDoPasso(p, catalogo, todos)}
+            ativo={mesmo(i)}
+            onClick={() => onSel({ k: "passo", lista, i })}
+          />
+          {p.tipo === "se" && (
+            <>
+              <Ligacao curta />
+              <div className="flex items-start gap-4 border-t border-border pt-0">
+                {(["entao", "senao"] as const).map((ramo) => (
+                  <div key={ramo} className="flex flex-col items-center">
+                    <Ligacao curta />
+                    <span
+                      className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                        ramo === "entao"
+                          ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300"
+                          : "bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300"
+                      }`}
+                    >
+                      {ramo === "entao" ? "Sim" : "Não"}
+                    </span>
+                    <FluxoDePassos
+                      passos={passos}
+                      lista={[...lista, i, ramo]}
+                      todos={todos}
+                      catalogo={catalogo}
+                      tipos={tipos}
+                      sel={sel}
+                      onSel={onSel}
+                      onInserir={onInserir}
+                    />
+                    {p[ramo].length === 0 && (
+                      <span className="text-[10px] text-muted-foreground">segue o fluxo</span>
+                    )}
+                  </div>
+                ))}
+              </div>
+              <div className="h-px w-24 bg-border" />
+            </>
+          )}
+          <BotaoInserir tipos={tipos} onEscolher={(t) => onInserir(lista, i + 1, t)} />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function CamposDoSe({
+  p,
+  entidade,
+  catalogo,
+  todos,
+  onChange,
+}: {
+  p: PassoSe;
+  entidade: Entidade;
+  catalogo: CatalogoAutomacoes;
+  todos: Passo[];
+  onChange: (p: PassoSe) => void;
+}) {
+  const emails = todos.filter((x) => x.tipo === "enviar_email" && x.id);
+  const c = p.condicao;
+  return (
+    <div className="space-y-2">
+      <select
+        className={SELECT}
+        value={c.tipo}
+        onChange={(e) => {
+          const tipo = e.target.value as CondicaoDoRamo["tipo"];
+          onChange({
+            ...p,
+            condicao:
+              tipo === "campos"
+                ? {
+                    tipo,
+                    condicoes: [{ campo: CAMPOS[entidade][0].campo, op: "igual", valor: "" }],
+                  }
+                : { tipo, passo: c.tipo === "campos" ? (emails.at(-1)?.id ?? "") : c.passo },
+          });
+        }}
+      >
+        <option value="abriu_email">Abriu um e-mail deste fluxo</option>
+        <option value="clicou_email">Clicou num link de um e-mail deste fluxo</option>
+        <option value="campos">Condição nos campos do registro (agora)</option>
+      </select>
+      {c.tipo !== "campos" ? (
+        <>
+          <select
+            className={SELECT}
+            value={c.passo}
+            onChange={(e) => onChange({ ...p, condicao: { ...c, passo: e.target.value } })}
+          >
+            <option value="">Qual e-mail?</option>
+            {emails.map((x) => (
+              <option key={x.id} value={x.id}>
+                {nomeDoEmail(todos, x.id!)}
+              </option>
+            ))}
+          </select>
+          {emails.length === 0 && (
+            <p className="text-[11px] text-amber-700 dark:text-amber-400">
+              Inclua antes um passo “Enviar e-mail”.
+            </p>
+          )}
+          <p className="text-[11px] text-muted-foreground">
+            Olha no momento em que o fluxo chega aqui: ponha um “Esperar” entre o e-mail e o “Se…”
+            para dar tempo de a pessoa abrir. No modo teste, segue pelo “Não”.
+          </p>
+        </>
+      ) : (
+        <div className="space-y-1.5">
+          {c.condicoes.map((x, i) => (
+            <LinhaCondicao
+              key={i}
+              c={x}
+              entidade={entidade}
+              catalogo={catalogo}
+              onChange={(n) =>
+                onChange({
+                  ...p,
+                  condicao: { ...c, condicoes: c.condicoes.map((y, j) => (j === i ? n : y)) },
+                })
+              }
+              onRemove={() =>
+                c.condicoes.length > 1 &&
+                onChange({
+                  ...p,
+                  condicao: { ...c, condicoes: c.condicoes.filter((_y, j) => j !== i) },
+                })
+              }
+            />
+          ))}
+          <Button
+            size="sm"
+            variant="ghost"
+            className="h-7 text-[12px]"
+            onClick={() =>
+              onChange({
+                ...p,
+                condicao: {
+                  ...c,
+                  condicoes: [
+                    ...c.condicoes,
+                    { campo: CAMPOS[entidade][0].campo, op: "igual", valor: "" },
+                  ],
+                },
+              })
+            }
+          >
+            <Plus className="mr-1 h-3 w-3" /> Condição
+          </Button>
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -1204,6 +1729,8 @@ function CamposDoPasso({
           placeholder="https://…"
         />
       );
+    case "se":
+      return null;
   }
 }
 

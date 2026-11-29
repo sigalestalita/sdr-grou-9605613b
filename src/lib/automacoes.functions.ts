@@ -14,6 +14,7 @@ import {
   OPERADORES,
   PASSOS,
   VARIAVEIS,
+  comIds,
   problemasDaAutomacao,
   type Automacao,
 } from "@/lib/automacoes/modelo";
@@ -33,17 +34,32 @@ async function admin(): Promise<Db> {
 
 /** O que a tela e a IA precisam conhecer: etapas, funis, pessoas, templates. */
 async function catalogo(db: Db) {
-  const [etapasLead, funis, etapasNegocio, perfis, templates] = await Promise.all([
-    db.from("stages").select("id, name, position").order("position"),
-    db.from("pipelines").select("id, nome, tipo, ordem").eq("ativo", true).order("ordem"),
-    db.from("pipeline_stages").select("id, nome, pipeline_id, ordem, kind").order("ordem"),
-    db.from("profiles").select("id, full_name, email"),
-    db
-      .from("whatsapp_templates")
-      .select("id, name, provider_template_name, status")
-      .eq("status", "approved"),
-  ]);
+  const [etapasLead, funis, etapasNegocio, perfis, templates, campanhas, automacoes] =
+    await Promise.all([
+      db.from("stages").select("id, name, position").order("position"),
+      db.from("pipelines").select("id, nome, tipo, ordem").eq("ativo", true).order("ordem"),
+      db.from("pipeline_stages").select("id, nome, pipeline_id, ordem, kind").order("ordem"),
+      db.from("profiles").select("id, full_name, email"),
+      db
+        .from("whatsapp_templates")
+        .select("id, name, provider_template_name, status")
+        .eq("status", "approved"),
+      db
+        .from("email_campanhas")
+        .select("id, nome, created_at")
+        .order("created_at", { ascending: false })
+        .limit(100),
+      db.from("automacoes").select("id, nome").order("nome"),
+    ]);
   return {
+    campanhas: ((campanhas.data ?? []) as Array<{ id: string; nome: string | null }>).map((c) => ({
+      id: c.id,
+      nome: c.nome || "Campanha",
+    })),
+    automacoes: ((automacoes.data ?? []) as Array<{ id: string; nome: string }>).map((a) => ({
+      id: a.id,
+      nome: a.nome,
+    })),
     etapasLead: ((etapasLead.data ?? []) as Array<{ id: string; name: string }>).map((e) => ({
       id: e.id,
       nome: e.name,
@@ -152,7 +168,7 @@ export const salvarAutomacao = createServerFn({ method: "POST" })
       descricao: data.automacao.descricao ?? "",
       gatilho: data.automacao.gatilho,
       condicoes: data.automacao.condicoes,
-      passos: data.automacao.passos,
+      passos: comIds(data.automacao.passos),
       limite_diario: data.automacao.limite_diario,
       atualizado_por: context.userId,
       updated_at: new Date().toISOString(),
@@ -260,6 +276,7 @@ function manualParaIa(c: CatalogoAutomacoes): string {
   );
   linhas.push(
     "gatilho.etapas: ids de etapa (só no tipo etapa). gatilho.dias: inteiro (tipos data e sem_atividade). " +
+      "email_aberto/email_clicado: gatilho.campanha_id (campanha de e-mail marketing) ou gatilho.automacao_id (e-mail de outra automação), ambos opcionais (vazio = qualquer e-mail). " +
       "O tipo data olha: " +
       Object.entries(CAMPO_DATA)
         .map(([e, d]) => `${e}=${d!.nome}`)
@@ -288,6 +305,11 @@ function manualParaIa(c: CatalogoAutomacoes): string {
       "mudar_campo{campo,valor}; adicionar_tag{tag}; criar_negocio{nome,pipeline_id?,valor?,para}; " +
       "abrir_ticket{titulo,prioridade:baixa|normal|alta|urgente}; webhook{url https}.",
   );
+  linhas.push(
+    "Todo passo pode ter id (texto curto, ex. 'boas_vindas'). Ramo: se{id,condicao,entao:[passos],senao:[passos]}. " +
+      "condicao: {tipo:'abriu_email',passo:<id de um enviar_email ANTERIOR>} | {tipo:'clicou_email',passo:<id>} | {tipo:'campos',condicoes:[...]}. " +
+      "Para testar abertura/clique, ponha antes um esperar (ex. 2 dias) depois do e-mail. Depois do ramo o fluxo segue no passo seguinte ao 'se'.",
+  );
   linhas.push("Destinos (para): " + DESTINOS.join(", ") + " ou o id de uma pessoa.");
   linhas.push(
     "Campos que mudar_campo aceita: " +
@@ -305,6 +327,8 @@ function manualParaIa(c: CatalogoAutomacoes): string {
         )
         .join("; "),
   );
+  linhas.push("CAMPANHAS DE E-MAIL: " + c.campanhas.map((x) => `${x.nome}=${x.id}`).join("; "));
+  linhas.push("AUTOMAÇÕES: " + c.automacoes.map((x) => `${x.nome}=${x.id}`).join("; "));
   linhas.push("PESSOAS: " + c.pessoas.map((p) => `${p.nome}=${p.id}`).join("; "));
   linhas.push(
     "TEMPLATES DE WHATSAPP APROVADOS: " +

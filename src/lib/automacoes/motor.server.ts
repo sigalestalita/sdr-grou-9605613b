@@ -10,6 +10,10 @@
  */
 import {
   CAMPOS_EDITAVEIS,
+  entrarNoRamo,
+  passoNoCursor,
+  proximoCursor,
+  type Cursor,
   passaNasCondicoes,
   preencher,
   type Automacao,
@@ -346,6 +350,31 @@ async function candidatos(admin: Admin, g: Gatilho, desde: string): Promise<Cand
     return (data ?? []).map((x: Linha) => ({ id: String(x.id), chave: String(x.reuniao_em) }));
   }
 
+  if (g.tipo === "email_aberto" || g.tipo === "email_clicado") {
+    const coluna = g.tipo === "email_aberto" ? "aberto_em" : "clicado_em";
+    let q = admin
+      .from("email_envios")
+      .select("id, lead_id, entidade, registro_id")
+      .gt(coluna, desde)
+      .order(coluna)
+      .limit(LIM);
+    if (g.campanha_id) q = q.eq("campanha_id", g.campanha_id);
+    if (g.automacao_id) q = q.eq("automacao_id", g.automacao_id);
+    const { data } = await q;
+    const out: Candidato[] = [];
+    for (const x of (data ?? []) as Linha[]) {
+      // E-mail de automação sabe de qual registro é; o de campanha, só do lead.
+      const id =
+        x.entidade === g.entidade && x.registro_id
+          ? String(x.registro_id)
+          : g.entidade === "lead" && x.lead_id
+            ? String(x.lead_id)
+            : null;
+      if (id) out.push({ id, chave: String(x.id) });
+    }
+    return out;
+  }
+
   // sem_atividade
   const dias = g.dias ?? 30;
   const corte = new Date(Date.now() - dias * DIA).toISOString();
@@ -592,12 +621,15 @@ async function executar(
   r: Registro,
   vars: Record<string, string>,
   pessoas: Map<string, Pessoa>,
-  automacaoId: string,
+  ctx: { automacaoId: string; execucaoId: string },
 ): Promise<string> {
   const t = (x: string) => preencher(x, vars);
+  const automacaoId = ctx.automacaoId;
   switch (p.tipo) {
     case "esperar":
       return "Esperou";
+    case "se":
+      return "Ramo";
     case "notificar": {
       const para = await destinatarios(admin, p.para, r);
       if (!para.length) return "Ninguém para avisar (papel vazio no registro)";
@@ -675,26 +707,65 @@ async function executar(
           ? `${resp!.nome} <${resp!.email}>`
           : "Grou <marketing@grougp.com.br>";
       const corpo = t(p.corpo);
+      /*
+       * Rastreado como o e-mail marketing (email_envios): é o que permite "se
+       * abriu" / "se clicou" no fluxo e o gatilho "quando abre um e-mail".
+       */
+      const { data: envio, error: eEnvio } = await admin
+        .from("email_envios")
+        .insert({
+          campanha_id: null,
+          automacao_id: automacaoId,
+          execucao_id: ctx.execucaoId,
+          passo_id: p.id ?? null,
+          entidade: r.entidade,
+          registro_id: r.id,
+          lead_id: r.entidade === "lead" ? r.id : null,
+          email: para,
+          nome: r.contato.nome,
+          empresa: r.empresa,
+          assunto: t(p.assunto),
+          status: "pendente",
+        })
+        .select("id, token")
+        .single();
+      if (eEnvio) throw new Error(eEnvio.message);
+      const { urlsDoEnvio } = await import("@/lib/email-marketing/envio.server");
+      const urls = urlsDoEnvio(envio.token);
+      const esc = (x: string) =>
+        x.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+      // Links do texto viram links rastreados.
+      const comLinks = (x: string) =>
+        esc(x).replace(
+          /https?:\/\/[^\s<]+/g,
+          (u) => `<a href="${urls.clique(u.replace(/&amp;/g, "&"))}">${u}</a>`,
+        );
       const html = corpo
         .split(/\n{2,}/)
-        .map(
-          (par) =>
-            `<p style="margin:0 0 12px">${par
-              .replace(/&/g, "&amp;")
-              .replace(/</g, "&lt;")
-              .replace(/>/g, "&gt;")
-              .replace(/\n/g, "<br/>")}</p>`,
-        )
+        .map((par) => `<p style="margin:0 0 12px">${comLinks(par).replace(/\n/g, "<br/>")}</p>`)
         .join("");
+      const rodape = `<p style="margin:24px 0 0;font-size:11px;color:#9ca3af">Não quer mais receber? <a href="${urls.descadastro}" style="color:#9ca3af">Descadastre-se</a>.</p><img src="${urls.abertura}" width="1" height="1" alt="" style="display:block;border:0"/>`;
       const { sendEmail } = await import("@/lib/sdr/meeting-invite.server");
-      await sendEmail({
-        from,
-        to: [para],
-        replyTo: doTime ? resp!.email : null,
-        subject: t(p.assunto),
-        html: `<div style="font-family:Arial,sans-serif;font-size:14px;line-height:1.55;color:#111827">${html}</div>`,
-        text: corpo,
-      });
+      try {
+        const resendId = await sendEmail({
+          from,
+          to: [para],
+          replyTo: doTime ? resp!.email : null,
+          subject: t(p.assunto),
+          html: `<div style="font-family:Arial,sans-serif;font-size:14px;line-height:1.55;color:#111827">${html}${rodape}</div>`,
+          text: `${corpo}\n\n—\nNão quer mais receber? ${urls.descadastro}`,
+        });
+        await admin
+          .from("email_envios")
+          .update({ status: "enviado", resend_id: resendId, enviado_em: new Date().toISOString() })
+          .eq("id", envio.id);
+      } catch (err) {
+        await admin
+          .from("email_envios")
+          .update({ status: "falhou", erro: err instanceof Error ? err.message : String(err) })
+          .eq("id", envio.id);
+        throw err;
+      }
       // Fica no histórico do registro.
       if (r.entidade === "negocio")
         await admin.from("deal_activities").insert({
@@ -859,7 +930,37 @@ function simular(p: Passo, vars: Record<string, string>): string {
       return `Abriria o ticket "${t(p.titulo)}"`;
     case "webhook":
       return `Chamaria ${p.url}`;
+    case "se":
+      return "Ramo";
   }
+}
+
+async function avaliarRamo(
+  admin: Admin,
+  p: Extract<Passo, { tipo: "se" }>,
+  execucaoId: string,
+  r: Registro,
+  teste: boolean,
+): Promise<{ sim: boolean; detalhe: string }> {
+  const cond = p.condicao;
+  if (cond.tipo === "campos") {
+    const sim = passaNasCondicoes(r.dados, cond.condicoes);
+    return { sim, detalhe: `Condição nos campos: ${sim ? "sim" : "não"}` };
+  }
+  if (teste) return { sim: false, detalhe: "Teste: sem e-mail de verdade, seguiria pelo “não”" };
+  const { data } = await admin
+    .from("email_envios")
+    .select("aberto_em, clicado_em")
+    .eq("execucao_id", execucaoId)
+    .eq("passo_id", cond.passo)
+    .order("created_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  const sim = cond.tipo === "abriu_email" ? !!data?.aberto_em : !!data?.clicado_em;
+  return {
+    sim,
+    detalhe: `${cond.tipo === "abriu_email" ? "Abriu" : "Clicou n"}o e-mail? ${sim ? "sim" : "não"}`,
+  };
 }
 
 /* --------------------------------- Fila -------------------------------- */
@@ -868,7 +969,7 @@ async function processarFila(admin: Admin, pessoas: Map<string, Pessoa>): Promis
   const agora = new Date();
   const { data: fila } = await admin
     .from("automacao_execucoes")
-    .select("id, automacao_id, entidade, registro_id, teste, passo_atual, log")
+    .select("id, automacao_id, entidade, registro_id, teste, passo_atual, cursor, log")
     .eq("status", "agendada")
     .lte("proxima_em", agora.toISOString())
     .order("proxima_em")
@@ -882,6 +983,7 @@ async function processarFila(admin: Admin, pessoas: Map<string, Pessoa>): Promis
     registro_id: string;
     teste: boolean;
     passo_atual: number;
+    cursor: Cursor | null;
     log: unknown[];
   }>) {
     if (!cache.has(e.automacao_id)) {
@@ -914,40 +1016,50 @@ async function processarFila(admin: Admin, pessoas: Map<string, Pessoa>): Promis
       continue;
     }
     const vars = variaveis(r, pessoas);
-    let i = e.passo_atual;
+    let cursor: Cursor | null = e.cursor?.length ? e.cursor : [e.passo_atual];
+    let feitosAqui = e.passo_atual;
     let status: "agendada" | "concluida" | "erro" = "concluida";
     let proxima = new Date().toISOString();
     let erro: string | null = null;
-    for (; i < a.passos.length; i++) {
-      const p = a.passos[i];
+    const registrar = (p: Passo, ok: boolean, detalhe: string) =>
+      log.push({ passo: feitosAqui, tipo: p.tipo, ok, detalhe, em: new Date().toISOString() });
+    for (let guarda = 0; cursor && guarda < 60; guarda++) {
+      const p = passoNoCursor(a.passos, cursor);
+      if (!p) {
+        cursor = null;
+        break;
+      }
       if (p.tipo === "esperar" && !e.teste) {
         const ms = (p.dias * 24 + p.horas) * 3600000;
         status = "agendada";
         proxima = new Date(Date.now() + ms).toISOString();
-        log.push({
-          passo: i,
-          tipo: p.tipo,
-          ok: true,
-          detalhe: `Esperando até ${new Date(proxima).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" })}`,
-          em: new Date().toISOString(),
-        });
-        i++;
+        registrar(
+          p,
+          true,
+          `Esperando até ${new Date(proxima).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" })}`,
+        );
+        feitosAqui++;
+        cursor = proximoCursor(a.passos, cursor);
+        if (!cursor) status = "concluida";
         break;
       }
       try {
+        if (p.tipo === "se") {
+          const { sim, detalhe } = await avaliarRamo(admin, p, e.id, r, e.teste);
+          registrar(p, true, `${e.teste ? "" : ""}${detalhe} → ${sim ? "Sim" : "Não"}`);
+          feitosAqui++;
+          cursor = entrarNoRamo(a.passos, cursor, sim ? "entao" : "senao");
+          continue;
+        }
         const detalhe = e.teste
           ? `Teste: ${simular(p, vars)}`
-          : await executar(admin, p, r, vars, pessoas, a.id);
-        log.push({ passo: i, tipo: p.tipo, ok: true, detalhe, em: new Date().toISOString() });
+          : await executar(admin, p, r, vars, pessoas, { automacaoId: a.id, execucaoId: e.id });
+        registrar(p, true, detalhe);
+        feitosAqui++;
+        cursor = proximoCursor(a.passos, cursor);
       } catch (err) {
         erro = err instanceof Error ? err.message : String(err);
-        log.push({
-          passo: i,
-          tipo: p.tipo,
-          ok: false,
-          detalhe: erro,
-          em: new Date().toISOString(),
-        });
+        registrar(p, false, erro);
         status = "erro";
         break;
       }
@@ -956,7 +1068,8 @@ async function processarFila(admin: Admin, pessoas: Map<string, Pessoa>): Promis
       .from("automacao_execucoes")
       .update({
         status,
-        passo_atual: i,
+        passo_atual: feitosAqui,
+        cursor: cursor ?? null,
         proxima_em: proxima,
         log,
         erro,

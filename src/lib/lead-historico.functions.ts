@@ -436,14 +436,15 @@ export const historicoDoLead = createServerFn({ method: "GET" })
     const { data: envios } = await db
       .from("email_envios")
       .select(
-        "id, enviado_em, aberto_em, clicado_em, descadastrou_em, aberturas, cliques, campanha:email_campanhas(nome, assunto)",
+        "id, assunto, enviado_em, aberto_em, clicado_em, descadastrou_em, aberturas, cliques, campanha:email_campanhas(nome, assunto)",
       )
       .in("lead_id", leadIds)
       .not("enviado_em", "is", null)
       .limit(500);
     for (const e of (envios ?? []) as Row[]) {
       const camp = (e.campanha ?? {}) as Row;
-      const assunto = s(camp.assunto) ?? s(camp.nome) ?? "campanha";
+      // Sem campanha = e-mail de automação, que guarda o próprio assunto.
+      const assunto = s(e.assunto) ?? s(camp.assunto) ?? s(camp.nome) ?? "campanha";
       push({
         id: `email-${e.id}`,
         tipo: "email",
