@@ -6373,6 +6373,38 @@ export type Database = {
           },
         ]
       }
+      resumos_conta: {
+        Row: {
+          company_id: string
+          gerado_em: string
+          gerado_por: string | null
+          modelo: string | null
+          texto: string
+        }
+        Insert: {
+          company_id: string
+          gerado_em?: string
+          gerado_por?: string | null
+          modelo?: string | null
+          texto: string
+        }
+        Update: {
+          company_id?: string
+          gerado_em?: string
+          gerado_por?: string | null
+          modelo?: string | null
+          texto?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "resumos_conta_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: true
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       reunioes_analisadas: {
         Row: {
           atualizado_em: string
@@ -7885,6 +7917,16 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      alertas_das_contas: {
+        Args: never
+        Returns: {
+          alerta: string
+          area: string
+          company_id: string
+          empresa: string
+          qtd: number
+        }[]
+      }
       assistente_colunas: {
         Args: { _tabelas: string[] }
         Returns: {
