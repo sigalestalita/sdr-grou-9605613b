@@ -203,6 +203,8 @@ async function handleInbound(
     mediaMime?: string;
     timestamp: number;
     senderName?: string;
+    acao?: import("@/lib/whatsapp/provider-types").AcaoEmMensagem;
+    extra?: Record<string, unknown>;
   },
   espelhada = false,
 ) {
@@ -220,6 +222,22 @@ async function handleInbound(
       .limit(1)
       .maybeSingle();
     if (jaEntrou) return;
+  }
+
+  /*
+   * Reação, edição e "apagar para todos" mexem num balão que já existe: não
+   * viram mensagem nova, nem acordam a IA ou os avisos. Edição de mensagem que
+   * o Compass não tem segue como balão normal, para o texto não se perder.
+   */
+  if (msg.acao) {
+    const { aplicarAcaoEmMensagem } = await import("@/lib/whatsapp/acoes-em-mensagem.server");
+    const aplicou = await aplicarAcaoEmMensagem(
+      admin,
+      msg.acao,
+      "cliente",
+      new Date(msg.timestamp).toISOString(),
+    );
+    if (aplicou || msg.acao.tipo !== "edicao") return;
   }
 
   const phone = msg.from.replace(/\D+/g, "");
@@ -381,7 +399,10 @@ async function handleInbound(
     body: msg.body ?? null,
     media_url: mediaUrl,
     media_mime: mediaMime,
-    metadata: mediaMetadata,
+    // Contato compartilhado, localização, figurinha: o detalhe fica junto da mensagem.
+    metadata: (msg.extra
+      ? { ...((mediaMetadata as Record<string, unknown> | null) ?? {}), ...msg.extra }
+      : mediaMetadata) as never,
     provider_message_id: msg.providerMessageId,
     status: "delivered",
     sent_at: ts,

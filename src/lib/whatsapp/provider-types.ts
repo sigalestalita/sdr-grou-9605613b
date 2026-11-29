@@ -2,7 +2,15 @@
 // A camada de envio/recebimento é desacoplada do CRM — para plugar um BSP novo,
 // implemente esta interface e registre em provider-registry.server.ts.
 
-export type WaMessageType = "text" | "image" | "file" | "audio" | "video" | "template";
+export type WaMessageType =
+  | "text"
+  | "image"
+  | "file"
+  | "audio"
+  | "video"
+  | "template"
+  /** Reação a uma mensagem (reactionTo = id da Meta; body = emoji, vazio tira). */
+  | "reaction";
 
 export interface WaAccountConfig {
   id: string;
@@ -21,6 +29,8 @@ export interface WaSendInput {
   body?: string;
   mediaUrl?: string;
   mediaMime?: string;
+  /** Para type "reaction": id da Meta da mensagem que recebe a reação. */
+  reactionTo?: string;
   templateName?: string;
   templateLanguage?: string;
   /** Parâmetros posicionais do cabeçalho do template HSM (HEADER {{1}}, {{2}}, …). */
@@ -65,6 +75,13 @@ export interface WaInboundMessage {
   timestamp: number; // ms
   senderName?: string;
   /**
+   * Mensagem que mexe em outra (reação, edição, apagar para todos): não vira
+   * balão novo, altera o balão original (pelo id da Meta).
+   */
+  acao?: AcaoEmMensagem;
+  /** Dados do tipo que não cabem no texto (contato compartilhado, localização). */
+  extra?: Record<string, unknown>;
+  /**
    * Número da Meta que recebeu a mensagem.
    *
    * A Meta entrega os eventos de TODAS as contas do app numa única URL de
@@ -73,6 +90,11 @@ export interface WaInboundMessage {
    */
   toPhoneNumberId?: string;
 }
+
+export type AcaoEmMensagem =
+  | { tipo: "reacao"; alvo: string; emoji: string }
+  | { tipo: "edicao"; alvo: string; novoTexto: string }
+  | { tipo: "apagada"; alvo: string };
 
 export interface WaStatusUpdate {
   providerMessageId: string;

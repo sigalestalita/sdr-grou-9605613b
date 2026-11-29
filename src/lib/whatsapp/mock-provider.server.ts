@@ -7,7 +7,11 @@ export const mockProvider: WhatsAppProvider = {
   id: "mock",
   async sendMessage(input: WaSendInput): Promise<WaSendResult> {
     const id = `mock_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
-    console.log("[WA mock] send", { to: input.to, type: input.type, body: input.body?.slice(0, 80) });
+    console.log("[WA mock] send", {
+      to: input.to,
+      type: input.type,
+      body: input.body?.slice(0, 80),
+    });
     return { providerMessageId: id, status: "sent" };
   },
   parseWebhook(rawBody): WaWebhookEvent[] {

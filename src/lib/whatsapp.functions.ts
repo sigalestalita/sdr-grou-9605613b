@@ -1292,3 +1292,80 @@ export const listProfilesForAssignment = createServerFn({ method: "GET" })
     if (error) throw new Error(error.message);
     return { profiles: data ?? [] };
   });
+
+/*
+ * Reagir a uma mensagem do cliente pelo Compass, como no celular. A reação sai
+ * pela conta da conversa e fica no balão (metadata.reacoes, lado "time").
+ * Emoji vazio tira a reação.
+ */
+export const reagirMensagem = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) =>
+    z
+      .object({
+        messageId: z.string().uuid(),
+        emoji: z.string().max(16),
+      })
+      .parse(d),
+  )
+  .handler(async ({ data, context }) => {
+    // Lê com o login de quem reage: só reage quem enxerga a mensagem.
+    const { data: msg, error } = await context.supabase
+      .from("whatsapp_messages")
+      .select("id, provider_message_id, conversation_id")
+      .eq("id", data.messageId)
+      .maybeSingle();
+    if (error) throw new Error(error.message);
+    const m = msg as {
+      id: string;
+      provider_message_id: string | null;
+      conversation_id: string;
+    } | null;
+    if (!m?.provider_message_id)
+      throw new Error("Esta mensagem não tem id do WhatsApp para reagir");
+
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data: conv } = await supabaseAdmin
+      .from("whatsapp_conversations")
+      .select("account_id, leads:lead_id(phone), contato:contact_id(phone)")
+      .eq("id", m.conversation_id)
+      .maybeSingle();
+    const c = conv as {
+      account_id: string | null;
+      leads: { phone: string | null } | null;
+      contato: { phone: string | null } | null;
+    } | null;
+    const telefone = c?.contato?.phone ?? c?.leads?.phone ?? null;
+    if (!c?.account_id || !telefone) throw new Error("Conversa sem número para reagir");
+    const { data: account } = await supabaseAdmin
+      .from("whatsapp_accounts")
+      .select("*")
+      .eq("id", c.account_id)
+      .maybeSingle();
+    if (!account) throw new Error("Conta de WhatsApp não encontrada");
+    const { getProvider } = await import("./whatsapp/provider-registry.server");
+    const r = await getProvider(account.provider).sendMessage({
+      account: {
+        id: account.id,
+        phone_number: account.phone_number,
+        provider: account.provider,
+        provider_instance_id: account.provider_instance_id,
+        provider_base_url: account.provider_base_url,
+        access_token: account.access_token,
+        webhook_secret: account.webhook_secret,
+      },
+      to: normPhone(telefone),
+      type: "reaction",
+      reactionTo: m.provider_message_id,
+      body: data.emoji,
+    });
+    if (r.status === "failed") throw new Error(r.error ?? "O WhatsApp recusou a reação");
+    const { aplicarAcaoEmMensagem } = await import("./whatsapp/acoes-em-mensagem.server");
+    await aplicarAcaoEmMensagem(
+      supabaseAdmin,
+      { tipo: "reacao", alvo: m.provider_message_id, emoji: data.emoji },
+      "time",
+      new Date().toISOString(),
+    );
+    return { ok: true };
+  });
