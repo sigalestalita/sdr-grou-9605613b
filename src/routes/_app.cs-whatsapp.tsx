@@ -5,6 +5,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { Building2, Ticket } from "lucide-react";
 import { listConversations } from "@/lib/whatsapp.functions";
 import { ConversationView } from "@/components/whatsapp/conversation-view";
+import { AbrirTicketDaConversa } from "@/components/cs/abrir-ticket-da-conversa";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 
@@ -98,7 +99,23 @@ function CsWhatsappPage() {
 
       <div className="min-w-0 flex-1">
         {atual ? (
-          <ConversationView conversationId={atual.id} />
+          <div className="flex h-full min-h-0 flex-col">
+            {(atual as { client_uid?: string | null }).client_uid && (
+              <div className="flex items-center justify-end gap-2 border-b border-border px-3 py-1.5">
+                <span className="mr-auto truncate text-[12px] text-muted-foreground">
+                  Pedido de suporte? Vira ticket ligado a esta conversa.
+                </span>
+                <AbrirTicketDaConversa
+                  conversationId={atual.id}
+                  clientUid={(atual as { client_uid: string }).client_uid}
+                  sugestao={atual.last_preview}
+                />
+              </div>
+            )}
+            <div className="min-h-0 flex-1">
+              <ConversationView conversationId={atual.id} />
+            </div>
+          </div>
         ) : (
           <div className="grid h-full place-items-center p-8 text-center text-[13px] text-muted-foreground">
             Escolha uma conversa à esquerda

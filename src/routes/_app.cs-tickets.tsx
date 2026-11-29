@@ -74,8 +74,9 @@ function TicketsPage() {
           Tickets do CS
         </h1>
         <p className="mt-1 text-[13px] text-muted-foreground">
-          Os pedidos de suporte dos clientes. Nascem da conversa de WhatsApp — a IA abre sozinha o
-          que precisa de gente — ou à mão, pela ficha do cliente.
+          Os pedidos de suporte dos clientes. Nascem da conversa de WhatsApp — sozinhos, quando o
+          cliente pede suporte, ou pelo botão “Abrir ticket” na conversa — ou à mão, pela ficha do
+          cliente.
         </p>
       </header>
 

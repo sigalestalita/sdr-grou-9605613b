@@ -223,6 +223,15 @@ export async function abrirTicketPelaIa(input: {
   prioridade?: (typeof PRIORIDADES)[number];
 }): Promise<{ numero: number } | null> {
   const admin = await db();
+  // Um pedido, um ticket: se a conversa já tem ticket em aberto, é o mesmo pedido.
+  const { data: aberto } = await (admin as unknown as ClienteSolto)
+    .from("cs_tickets")
+    .select("numero")
+    .eq("conversation_id", input.conversationId)
+    .in("status", [...STATUS_EM_ABERTO])
+    .limit(1)
+    .maybeSingle();
+  if (aberto) return { numero: (aberto as { numero: number }).numero };
   const { data: cliente } = await admin
     .from("cs_clients")
     .select("cs_responsavel_id")
@@ -245,5 +254,15 @@ export async function abrirTicketPelaIa(input: {
     .select("numero")
     .single();
   if (error) return null;
-  return { numero: (novo as { numero: number }).numero };
+  const numero = (novo as { numero: number }).numero;
+  await admin.from("cs_timeline_events").insert({
+    client_uid: input.clientUid,
+    author_id: null,
+    event_type: "nota",
+    channel: "whatsapp",
+    title: `Ticket #${numero} aberto pela IA: ${input.titulo.slice(0, 160)}`,
+    description: input.descricao,
+    occurred_at: new Date().toISOString(),
+  } as never);
+  return { numero };
 }

@@ -482,6 +482,35 @@ async function handleInbound(
    * fornecedor seria pior do que não responder nada.
    */
   /*
+   * Cliente escrevendo no número da Grou: pedido de suporte vira ticket, com ou
+   * sem a IA respondendo (ela pode estar desligada). Só classifica e abre o
+   * ticket; não manda nada. No número pessoal quem faz isso é o bloco abaixo.
+   */
+  if (!espelhada) {
+    try {
+      let uid = (conv as { client_uid?: string | null }).client_uid ?? null;
+      if (!uid) {
+        const { data: doLead } = leadId
+          ? await admin.from("leads").select("company_id").eq("id", leadId).maybeSingle()
+          : { data: null };
+        const { clienteDoTelefone } = await import("@/lib/cs/atendimento.server");
+        const cli = await clienteDoTelefone(
+          admin,
+          phone,
+          (doLead as { company_id?: string | null } | null)?.company_id ?? null,
+        );
+        uid = cli?.clientUid ?? null;
+      }
+      if (uid) {
+        const { detectarTicketNaConversa } = await import("@/lib/cs-ai.functions");
+        await detectarTicketNaConversa(admin, conv.id, uid);
+      }
+    } catch (e) {
+      console.error("[wa webhook] ticket automático", e);
+    }
+  }
+
+  /*
    * Número pessoal (coexistência) de quem é do CS: cliente pedindo suporte é
    * atendido pela IA do CS até onde o playbook cobre; o que ela não resolve
    * vira ticket e passa para uma pessoa. Vale com ou sem lead, e antes da IA do

@@ -1,3 +1,4 @@
+import { AbrirTicketDaConversa } from "@/components/cs/abrir-ticket-da-conversa";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { z } from "zod";
@@ -432,6 +433,14 @@ function WhatsappInbox() {
                       ))}
                     </SelectContent>
                   </Select>
+                  {/* Cliente (ficha do CS) no número pessoal: o pedido pode virar ticket aqui. */}
+                  {(selectedConv as { client_uid?: string | null }).client_uid && (
+                    <AbrirTicketDaConversa
+                      conversationId={selectedConv.id}
+                      clientUid={(selectedConv as { client_uid: string }).client_uid}
+                      sugestao={selectedConv.last_preview}
+                    />
+                  )}
                   <Button
                     size="sm"
                     variant={selectedConv.status === "closed" ? "default" : "outline"}
