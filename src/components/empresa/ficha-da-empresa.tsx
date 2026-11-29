@@ -34,6 +34,7 @@ import { ResumoDaConta } from "@/components/empresa/resumo-da-conta";
 import { ReunioesAnalisadas } from "@/components/reunioes-analisadas";
 import { PoliticaFaturamentoCard } from "@/components/faturamento/politica-card";
 import { FichaCadastralCard } from "@/components/fichas/ficha-cadastral";
+import { NovoNegocioButton } from "@/components/comercial/novo-negocio";
 
 /*
  * Ficha da empresa que ainda não é cliente.
@@ -204,6 +205,11 @@ export function FichaDaEmpresa({ companyId }: { companyId: string }) {
           </p>
         </div>
         <div className="flex items-center gap-2">
+          <NovoNegocioButton
+            variant="outline"
+            className="h-8"
+            empresa={{ id: e.id, nome: e.nome, cnpj: e.cnpj }}
+          />
           <Button
             size="sm"
             onClick={() => {

@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { abrirFichaDaEmpresa } from "@/lib/empresa-unificada.functions";
 import { TudoDaEmpresaPanel } from "@/components/empresa/tudo-da-empresa";
 import { FichaDaEmpresa } from "@/components/empresa/ficha-da-empresa";
+import { NovoNegocioButton } from "@/components/comercial/novo-negocio";
 import { ResumoDaConta } from "@/components/empresa/resumo-da-conta";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -306,6 +307,16 @@ function FichaDoCliente({ clientUid }: { clientUid: string }) {
           </p>
         </div>
         <div className="flex items-center gap-2">
+          {/* Mesmo botão da ficha de quem ainda não é cliente: o negócio nasce nesta empresa. */}
+          <NovoNegocioButton
+            variant="outline"
+            className="h-8"
+            empresa={
+              client.company_id
+                ? { id: client.company_id, nome: client.nome_empresa, cnpj: client.cnpj ?? null }
+                : null
+            }
+          />
           <Button
             size="sm"
             variant="outline"
