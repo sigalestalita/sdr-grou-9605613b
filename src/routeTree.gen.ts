@@ -18,6 +18,7 @@ import { Route as PrivacidadeRouteImport } from './routes/privacidade'
 import { Route as ResetPasswordRouteImport } from './routes/reset-password'
 import { Route as AppAgendaRouteImport } from './routes/_app.agenda'
 import { Route as AppAnalyticsChatRouteImport } from './routes/_app.analytics-chat'
+import { Route as AppAutomacoesRouteImport } from './routes/_app.automacoes'
 import { Route as AppCadenciaRouteImport } from './routes/_app.cadencia'
 import { Route as AppCampanhasRouteImport } from './routes/_app.campanhas'
 import { Route as AppCarteiraComercialRouteImport } from './routes/_app.carteira-comercial'
@@ -96,6 +97,7 @@ import { Route as ApiPublicCsEmailInboundRouteImport } from './routes/api/public
 import { Route as ApiPublicEmailDescadastroRouteImport } from './routes/api/public/email/descadastro'
 import { Route as ApiPublicFichasWebhookRouteImport } from './routes/api/public/fichas/webhook'
 import { Route as ApiPublicGoogleCallbackRouteImport } from './routes/api/public/google/callback'
+import { Route as ApiPublicHooksAutomacoesRouteImport } from './routes/api/public/hooks/automacoes'
 import { Route as ApiPublicHooksCampanhasAgendadasRouteImport } from './routes/api/public/hooks/campanhas-agendadas'
 import { Route as ApiPublicHooksEmailCampanhasRouteImport } from './routes/api/public/hooks/email-campanhas'
 import { Route as ApiPublicHooksEspelhoSdrRouteImport } from './routes/api/public/hooks/espelho-sdr'
@@ -171,6 +173,11 @@ const AppAgendaRoute = AppAgendaRouteImport.update({
 const AppAnalyticsChatRoute = AppAnalyticsChatRouteImport.update({
   id: '/analytics-chat',
   path: '/analytics-chat',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppAutomacoesRoute = AppAutomacoesRouteImport.update({
+  id: '/automacoes',
+  path: '/automacoes',
   getParentRoute: () => AppRoute,
 } as any)
 const AppCadenciaRoute = AppCadenciaRouteImport.update({
@@ -569,6 +576,12 @@ const ApiPublicGoogleCallbackRoute = ApiPublicGoogleCallbackRouteImport.update({
   path: '/api/public/google/callback',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiPublicHooksAutomacoesRoute =
+  ApiPublicHooksAutomacoesRouteImport.update({
+    id: '/api/public/hooks/automacoes',
+    path: '/api/public/hooks/automacoes',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiPublicHooksCampanhasAgendadasRoute =
   ApiPublicHooksCampanhasAgendadasRouteImport.update({
     id: '/api/public/hooks/campanhas-agendadas',
@@ -763,6 +776,7 @@ export interface FileRoutesByFullPath {
   '/reset-password': typeof ResetPasswordRoute
   '/agenda': typeof AppAgendaRoute
   '/analytics-chat': typeof AppAnalyticsChatRouteWithChildren
+  '/automacoes': typeof AppAutomacoesRoute
   '/cadencia': typeof AppCadenciaRoute
   '/campanhas': typeof AppCampanhasRoute
   '/carteira-comercial': typeof AppCarteiraComercialRoute
@@ -841,6 +855,7 @@ export interface FileRoutesByFullPath {
   '/api/public/email/descadastro': typeof ApiPublicEmailDescadastroRoute
   '/api/public/fichas/webhook': typeof ApiPublicFichasWebhookRoute
   '/api/public/google/callback': typeof ApiPublicGoogleCallbackRoute
+  '/api/public/hooks/automacoes': typeof ApiPublicHooksAutomacoesRoute
   '/api/public/hooks/campanhas-agendadas': typeof ApiPublicHooksCampanhasAgendadasRoute
   '/api/public/hooks/email-campanhas': typeof ApiPublicHooksEmailCampanhasRoute
   '/api/public/hooks/espelho-sdr': typeof ApiPublicHooksEspelhoSdrRoute
@@ -883,6 +898,7 @@ export interface FileRoutesByTo {
   '/reset-password': typeof ResetPasswordRoute
   '/agenda': typeof AppAgendaRoute
   '/analytics-chat': typeof AppAnalyticsChatRouteWithChildren
+  '/automacoes': typeof AppAutomacoesRoute
   '/cadencia': typeof AppCadenciaRoute
   '/campanhas': typeof AppCampanhasRoute
   '/carteira-comercial': typeof AppCarteiraComercialRoute
@@ -959,6 +975,7 @@ export interface FileRoutesByTo {
   '/api/public/email/descadastro': typeof ApiPublicEmailDescadastroRoute
   '/api/public/fichas/webhook': typeof ApiPublicFichasWebhookRoute
   '/api/public/google/callback': typeof ApiPublicGoogleCallbackRoute
+  '/api/public/hooks/automacoes': typeof ApiPublicHooksAutomacoesRoute
   '/api/public/hooks/campanhas-agendadas': typeof ApiPublicHooksCampanhasAgendadasRoute
   '/api/public/hooks/email-campanhas': typeof ApiPublicHooksEmailCampanhasRoute
   '/api/public/hooks/espelho-sdr': typeof ApiPublicHooksEspelhoSdrRoute
@@ -1003,6 +1020,7 @@ export interface FileRoutesById {
   '/reset-password': typeof ResetPasswordRoute
   '/_app/agenda': typeof AppAgendaRoute
   '/_app/analytics-chat': typeof AppAnalyticsChatRouteWithChildren
+  '/_app/automacoes': typeof AppAutomacoesRoute
   '/_app/cadencia': typeof AppCadenciaRoute
   '/_app/campanhas': typeof AppCampanhasRoute
   '/_app/carteira-comercial': typeof AppCarteiraComercialRoute
@@ -1081,6 +1099,7 @@ export interface FileRoutesById {
   '/api/public/email/descadastro': typeof ApiPublicEmailDescadastroRoute
   '/api/public/fichas/webhook': typeof ApiPublicFichasWebhookRoute
   '/api/public/google/callback': typeof ApiPublicGoogleCallbackRoute
+  '/api/public/hooks/automacoes': typeof ApiPublicHooksAutomacoesRoute
   '/api/public/hooks/campanhas-agendadas': typeof ApiPublicHooksCampanhasAgendadasRoute
   '/api/public/hooks/email-campanhas': typeof ApiPublicHooksEmailCampanhasRoute
   '/api/public/hooks/espelho-sdr': typeof ApiPublicHooksEspelhoSdrRoute
@@ -1125,6 +1144,7 @@ export interface FileRouteTypes {
     | '/reset-password'
     | '/agenda'
     | '/analytics-chat'
+    | '/automacoes'
     | '/cadencia'
     | '/campanhas'
     | '/carteira-comercial'
@@ -1203,6 +1223,7 @@ export interface FileRouteTypes {
     | '/api/public/email/descadastro'
     | '/api/public/fichas/webhook'
     | '/api/public/google/callback'
+    | '/api/public/hooks/automacoes'
     | '/api/public/hooks/campanhas-agendadas'
     | '/api/public/hooks/email-campanhas'
     | '/api/public/hooks/espelho-sdr'
@@ -1245,6 +1266,7 @@ export interface FileRouteTypes {
     | '/reset-password'
     | '/agenda'
     | '/analytics-chat'
+    | '/automacoes'
     | '/cadencia'
     | '/campanhas'
     | '/carteira-comercial'
@@ -1321,6 +1343,7 @@ export interface FileRouteTypes {
     | '/api/public/email/descadastro'
     | '/api/public/fichas/webhook'
     | '/api/public/google/callback'
+    | '/api/public/hooks/automacoes'
     | '/api/public/hooks/campanhas-agendadas'
     | '/api/public/hooks/email-campanhas'
     | '/api/public/hooks/espelho-sdr'
@@ -1364,6 +1387,7 @@ export interface FileRouteTypes {
     | '/reset-password'
     | '/_app/agenda'
     | '/_app/analytics-chat'
+    | '/_app/automacoes'
     | '/_app/cadencia'
     | '/_app/campanhas'
     | '/_app/carteira-comercial'
@@ -1442,6 +1466,7 @@ export interface FileRouteTypes {
     | '/api/public/email/descadastro'
     | '/api/public/fichas/webhook'
     | '/api/public/google/callback'
+    | '/api/public/hooks/automacoes'
     | '/api/public/hooks/campanhas-agendadas'
     | '/api/public/hooks/email-campanhas'
     | '/api/public/hooks/espelho-sdr'
@@ -1492,6 +1517,7 @@ export interface RootRouteChildren {
   ApiPublicEmailDescadastroRoute: typeof ApiPublicEmailDescadastroRoute
   ApiPublicFichasWebhookRoute: typeof ApiPublicFichasWebhookRoute
   ApiPublicGoogleCallbackRoute: typeof ApiPublicGoogleCallbackRoute
+  ApiPublicHooksAutomacoesRoute: typeof ApiPublicHooksAutomacoesRoute
   ApiPublicHooksCampanhasAgendadasRoute: typeof ApiPublicHooksCampanhasAgendadasRoute
   ApiPublicHooksEmailCampanhasRoute: typeof ApiPublicHooksEmailCampanhasRoute
   ApiPublicHooksEspelhoSdrRoute: typeof ApiPublicHooksEspelhoSdrRoute
@@ -1589,6 +1615,13 @@ declare module '@tanstack/react-router' {
       path: '/analytics-chat'
       fullPath: '/analytics-chat'
       preLoaderRoute: typeof AppAnalyticsChatRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/automacoes': {
+      id: '/_app/automacoes'
+      path: '/automacoes'
+      fullPath: '/automacoes'
+      preLoaderRoute: typeof AppAutomacoesRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/cadencia': {
@@ -2137,6 +2170,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPublicGoogleCallbackRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/public/hooks/automacoes': {
+      id: '/api/public/hooks/automacoes'
+      path: '/api/public/hooks/automacoes'
+      fullPath: '/api/public/hooks/automacoes'
+      preLoaderRoute: typeof ApiPublicHooksAutomacoesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/hooks/campanhas-agendadas': {
       id: '/api/public/hooks/campanhas-agendadas'
       path: '/api/public/hooks/campanhas-agendadas'
@@ -2438,6 +2478,7 @@ const AppWhatsappRouteWithChildren = AppWhatsappRoute._addFileChildren(
 interface AppRouteChildren {
   AppAgendaRoute: typeof AppAgendaRoute
   AppAnalyticsChatRoute: typeof AppAnalyticsChatRouteWithChildren
+  AppAutomacoesRoute: typeof AppAutomacoesRoute
   AppCadenciaRoute: typeof AppCadenciaRoute
   AppCampanhasRoute: typeof AppCampanhasRoute
   AppCarteiraComercialRoute: typeof AppCarteiraComercialRoute
@@ -2496,6 +2537,7 @@ interface AppRouteChildren {
 const AppRouteChildren: AppRouteChildren = {
   AppAgendaRoute: AppAgendaRoute,
   AppAnalyticsChatRoute: AppAnalyticsChatRouteWithChildren,
+  AppAutomacoesRoute: AppAutomacoesRoute,
   AppCadenciaRoute: AppCadenciaRoute,
   AppCampanhasRoute: AppCampanhasRoute,
   AppCarteiraComercialRoute: AppCarteiraComercialRoute,
@@ -2569,6 +2611,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiPublicEmailDescadastroRoute: ApiPublicEmailDescadastroRoute,
   ApiPublicFichasWebhookRoute: ApiPublicFichasWebhookRoute,
   ApiPublicGoogleCallbackRoute: ApiPublicGoogleCallbackRoute,
+  ApiPublicHooksAutomacoesRoute: ApiPublicHooksAutomacoesRoute,
   ApiPublicHooksCampanhasAgendadasRoute: ApiPublicHooksCampanhasAgendadasRoute,
   ApiPublicHooksEmailCampanhasRoute: ApiPublicHooksEmailCampanhasRoute,
   ApiPublicHooksEspelhoSdrRoute: ApiPublicHooksEspelhoSdrRoute,

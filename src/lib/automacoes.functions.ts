@@ -1,0 +1,439 @@
+import { createServerFn } from "@tanstack/react-start";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { z } from "zod";
+import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import {
+  AutomacaoSchema,
+  CAMPOS,
+  CAMPOS_EDITAVEIS,
+  CAMPO_DATA,
+  DESTINOS,
+  ENTIDADES,
+  GATILHOS,
+  NOME_ENTIDADE,
+  OPERADORES,
+  PASSOS,
+  VARIAVEIS,
+  problemasDaAutomacao,
+  type Automacao,
+} from "@/lib/automacoes/modelo";
+
+/*
+ * Automações (só a gestão): listar, salvar, ligar/testar/desligar, histórico,
+ * rodar agora e a IA que monta uma automação a partir de uma descrição.
+ */
+type Db = SupabaseClient;
+async function exigirGestao(supabase: unknown, userId: string) {
+  const { data } = await (supabase as Db).rpc("is_manager", { _user_id: userId });
+  if (!data) throw new Error("Só a gestão cria e mexe em automações");
+}
+async function admin(): Promise<Db> {
+  return (await import("@/integrations/supabase/client.server")).supabaseAdmin as unknown as Db;
+}
+
+/** O que a tela e a IA precisam conhecer: etapas, funis, pessoas, templates. */
+async function catalogo(db: Db) {
+  const [etapasLead, funis, etapasNegocio, perfis, templates] = await Promise.all([
+    db.from("stages").select("id, name, position").order("position"),
+    db.from("pipelines").select("id, nome, tipo, ordem").eq("ativo", true).order("ordem"),
+    db.from("pipeline_stages").select("id, nome, pipeline_id, ordem, kind").order("ordem"),
+    db.from("profiles").select("id, full_name, email"),
+    db
+      .from("whatsapp_templates")
+      .select("id, name, provider_template_name, status")
+      .eq("status", "approved"),
+  ]);
+  return {
+    etapasLead: ((etapasLead.data ?? []) as Array<{ id: string; name: string }>).map((e) => ({
+      id: e.id,
+      nome: e.name,
+    })),
+    funis: ((funis.data ?? []) as Array<{ id: string; nome: string; tipo: string }>).map((f) => ({
+      id: f.id,
+      nome: f.nome,
+      tipo: f.tipo,
+    })),
+    etapasNegocio: (
+      (etapasNegocio.data ?? []) as Array<{
+        id: string;
+        nome: string;
+        pipeline_id: string;
+        kind: string;
+      }>
+    ).map((e) => ({
+      id: e.id,
+      nome: e.nome,
+      funil: e.pipeline_id,
+      kind: e.kind,
+    })),
+    pessoas: (
+      (perfis.data ?? []) as Array<{ id: string; full_name: string | null; email: string | null }>
+    )
+      .map((p) => ({ id: p.id, nome: p.full_name || p.email || "—" }))
+      .sort((a, b) => a.nome.localeCompare(b.nome)),
+    templates: (
+      (templates.data ?? []) as Array<{
+        id: string;
+        name: string | null;
+        provider_template_name: string | null;
+      }>
+    ).map((t) => ({
+      id: t.id,
+      nome: t.name || t.provider_template_name || "template",
+    })),
+  };
+}
+export type CatalogoAutomacoes = Awaited<ReturnType<typeof catalogo>>;
+
+export const listarAutomacoes = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    await exigirGestao(context.supabase, context.userId);
+    const db = await admin();
+    const { data: lista, error } = await db
+      .from("automacoes")
+      .select("*")
+      .order("created_at", { ascending: false });
+    if (error) throw new Error(error.message);
+    const ids = ((lista ?? []) as Array<{ id: string }>).map((a) => a.id);
+    const desde = new Date(Date.now() - 7 * 86400000).toISOString();
+    const { data: execs } = ids.length
+      ? await db
+          .from("automacao_execucoes")
+          .select("automacao_id, status, teste, created_at")
+          .in("automacao_id", ids)
+          .gte("created_at", desde)
+          .limit(20000)
+      : { data: [] };
+    const stats = new Map<
+      string,
+      { semana: number; erros: number; emAndamento: number; testes: number }
+    >();
+    for (const e of (execs ?? []) as Array<{
+      automacao_id: string;
+      status: string;
+      teste: boolean;
+    }>) {
+      const s = stats.get(e.automacao_id) ?? { semana: 0, erros: 0, emAndamento: 0, testes: 0 };
+      s.semana++;
+      if (e.status === "erro") s.erros++;
+      if (e.status === "agendada") s.emAndamento++;
+      if (e.teste) s.testes++;
+      stats.set(e.automacao_id, s);
+    }
+    return {
+      automacoes: ((lista ?? []) as Array<Record<string, unknown> & { id: string }>).map((a) => ({
+        ...a,
+        stats: stats.get(a.id) ?? { semana: 0, erros: 0, emAndamento: 0, testes: 0 },
+      })),
+      catalogo: await catalogo(db),
+    };
+  });
+
+export const salvarAutomacao = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) =>
+    z
+      .object({
+        id: z.string().uuid().optional(),
+        automacao: AutomacaoSchema,
+        cenario: z.string().max(60).optional(),
+        criadaComIa: z.boolean().optional(),
+      })
+      .parse(d),
+  )
+  .handler(async ({ data, context }) => {
+    await exigirGestao(context.supabase, context.userId);
+    const problemas = problemasDaAutomacao(data.automacao);
+    if (problemas.length) throw new Error(problemas.join(" "));
+    const db = await admin();
+    const linha = {
+      nome: data.automacao.nome,
+      descricao: data.automacao.descricao ?? "",
+      gatilho: data.automacao.gatilho,
+      condicoes: data.automacao.condicoes,
+      passos: data.automacao.passos,
+      limite_diario: data.automacao.limite_diario,
+      atualizado_por: context.userId,
+      updated_at: new Date().toISOString(),
+    };
+    if (data.id) {
+      const { error } = await db.from("automacoes").update(linha).eq("id", data.id);
+      if (error) throw new Error(error.message);
+      return { id: data.id };
+    }
+    const { data: nova, error } = await db
+      .from("automacoes")
+      .insert({
+        ...linha,
+        // Nasce desligada: a gestão revisa, testa e liga.
+        estado: "desligada",
+        cenario: data.cenario ?? null,
+        criada_com_ia: !!data.criadaComIa,
+        criado_por: context.userId,
+      })
+      .select("id")
+      .single();
+    if (error) throw new Error(error.message);
+    return { id: (nova as { id: string }).id };
+  });
+
+export const mudarEstadoAutomacao = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) =>
+    z.object({ id: z.string().uuid(), estado: z.enum(["desligada", "teste", "ligada"]) }).parse(d),
+  )
+  .handler(async ({ data, context }) => {
+    await exigirGestao(context.supabase, context.userId);
+    const db = await admin();
+    const { data: atual } = await db
+      .from("automacoes")
+      .select("estado")
+      .eq("id", data.id)
+      .maybeSingle();
+    const antes = (atual as { estado?: string } | null)?.estado;
+    const patch: Record<string, unknown> = {
+      estado: data.estado,
+      atualizado_por: context.userId,
+      updated_at: new Date().toISOString(),
+    };
+    // Ao ligar ou testar, só entra o que acontecer daqui em diante (sem disparo no histórico).
+    if (data.estado !== "desligada" && antes !== data.estado)
+      patch.ultimo_check = new Date().toISOString();
+    if (data.estado === "ligada" && antes === "teste") {
+      // O que entrou no teste pode entrar de verdade.
+      await db.from("automacao_execucoes").delete().eq("automacao_id", data.id).eq("teste", true);
+    }
+    const { error } = await db.from("automacoes").update(patch).eq("id", data.id);
+    if (error) throw new Error(error.message);
+    return { ok: true };
+  });
+
+export const excluirAutomacao = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => z.object({ id: z.string().uuid() }).parse(d))
+  .handler(async ({ data, context }) => {
+    await exigirGestao(context.supabase, context.userId);
+    const db = await admin();
+    const { error } = await db.from("automacoes").delete().eq("id", data.id);
+    if (error) throw new Error(error.message);
+    return { ok: true };
+  });
+
+export const execucoesDaAutomacao = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => z.object({ id: z.string().uuid() }).parse(d))
+  .handler(async ({ data, context }) => {
+    await exigirGestao(context.supabase, context.userId);
+    const db = await admin();
+    const { data: lista, error } = await db
+      .from("automacao_execucoes")
+      .select(
+        "id, entidade, registro_id, titulo, teste, status, passo_atual, proxima_em, log, erro, created_at, updated_at",
+      )
+      .eq("automacao_id", data.id)
+      .order("created_at", { ascending: false })
+      .limit(200);
+    if (error) throw new Error(error.message);
+    return lista ?? [];
+  });
+
+/** Roda o motor na hora (para testar sem esperar os 5 minutos). */
+export const rodarAutomacoesAgora = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    await exigirGestao(context.supabase, context.userId);
+    const { rodarAutomacoes } = await import("@/lib/automacoes/motor.server");
+    return rodarAutomacoes();
+  });
+
+/* ------------------------------- IA ---------------------------------- */
+
+function manualParaIa(c: CatalogoAutomacoes): string {
+  const linhas: string[] = [];
+  linhas.push("ENTIDADES: " + ENTIDADES.map((e) => `${e} (${NOME_ENTIDADE[e]})`).join("; "));
+  linhas.push(
+    "GATILHOS (gatilho.tipo → entidades): " +
+      Object.entries(GATILHOS)
+        .map(([k, g]) => `${k} → ${g.entidades.join("/")}: ${g.ajuda}`)
+        .join(" | "),
+  );
+  linhas.push(
+    "gatilho.etapas: ids de etapa (só no tipo etapa). gatilho.dias: inteiro (tipos data e sem_atividade). " +
+      "O tipo data olha: " +
+      Object.entries(CAMPO_DATA)
+        .map(([e, d]) => `${e}=${d!.nome}`)
+        .join(", "),
+  );
+  linhas.push(
+    "CAMPOS para condições: " +
+      ENTIDADES.map(
+        (e) =>
+          `${e}: ` +
+          CAMPOS[e]
+            .map((f) => `${f.campo}(${f.nome}${f.opcoes ? ": " + f.opcoes.join("/") : ""})`)
+            .join(", "),
+      ).join(" || "),
+  );
+  linhas.push("OPERADORES: " + OPERADORES.join(", ") + ". Em 'em', valor é lista de textos.");
+  linhas.push(
+    "PASSOS (tipo → entidades): " +
+      Object.entries(PASSOS)
+        .map(([k, p]) => `${k} → ${p.entidades.join("/")}: ${p.ajuda}`)
+        .join(" | "),
+  );
+  linhas.push(
+    "Formato dos passos: esperar{dias,horas}; notificar{para,titulo,mensagem?}; criar_tarefa{para,titulo,prazo_dias}; " +
+      "enviar_email{para:'contato'|destino,remetente:'responsavel'|'grou',assunto,corpo}; enviar_whatsapp{template_id}; " +
+      "mudar_campo{campo,valor}; adicionar_tag{tag}; criar_negocio{nome,pipeline_id?,valor?,para}; " +
+      "abrir_ticket{titulo,prioridade:baixa|normal|alta|urgente}; webhook{url https}.",
+  );
+  linhas.push("Destinos (para): " + DESTINOS.join(", ") + " ou o id de uma pessoa.");
+  linhas.push(
+    "Campos que mudar_campo aceita: " +
+      ENTIDADES.map((e) => `${e}: ${CAMPOS_EDITAVEIS[e].join(", ")}`).join("; "),
+  );
+  linhas.push("Variáveis nos textos: " + VARIAVEIS.map((v) => `{{${v.chave}}}`).join(", "));
+  linhas.push("ETAPAS DE LEAD: " + c.etapasLead.map((e) => `${e.nome}=${e.id}`).join("; "));
+  linhas.push(
+    "FUNIS: " +
+      c.funis.map((f) => `${f.nome}(${f.tipo})=${f.id}`).join("; ") +
+      ". ETAPAS DE NEGÓCIO: " +
+      c.etapasNegocio
+        .map(
+          (e) => `${e.nome}[funil ${c.funis.find((f) => f.id === e.funil)?.nome ?? "?"}]=${e.id}`,
+        )
+        .join("; "),
+  );
+  linhas.push("PESSOAS: " + c.pessoas.map((p) => `${p.nome}=${p.id}`).join("; "));
+  linhas.push(
+    "TEMPLATES DE WHATSAPP APROVADOS: " +
+      (c.templates.map((t) => `${t.nome}=${t.id}`).join("; ") || "nenhum"),
+  );
+  return linhas.join("\n");
+}
+
+const FERRAMENTA = {
+  type: "function",
+  function: {
+    name: "propor_automacao",
+    description: "Devolve a automação montada e uma explicação curta para a gestão.",
+    parameters: {
+      type: "object",
+      properties: {
+        explicacao: {
+          type: "string",
+          description: "Em português, 2 a 4 frases: o que a automação faz e o que conferir.",
+        },
+        automacao: {
+          type: "object",
+          properties: {
+            nome: { type: "string" },
+            descricao: { type: "string" },
+            gatilho: { type: "object" },
+            condicoes: { type: "array", items: { type: "object" } },
+            passos: { type: "array", items: { type: "object" } },
+            limite_diario: { type: "integer" },
+          },
+          required: ["nome", "gatilho", "passos"],
+        },
+      },
+      required: ["explicacao", "automacao"],
+    },
+  },
+};
+
+export const montarAutomacaoComIa = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) =>
+    z
+      .object({
+        pedido: z.string().trim().min(8).max(3000),
+        /** Para ajustar uma automação já montada ("mude o prazo para 5 dias"). */
+        atual: AutomacaoSchema.optional(),
+      })
+      .parse(d),
+  )
+  .handler(async ({ data, context }) => {
+    await exigirGestao(context.supabase, context.userId);
+    const key = process.env.LOVABLE_API_KEY;
+    if (!key) throw new Error("IA indisponível: falta a chave da IA no Compass");
+    const c = await catalogo(await admin());
+    const sistema = [
+      "Você monta automações do Compass, o CRM da Grou (SDR, comercial, CS, administrativo e trainers).",
+      "Responda SEMPRE chamando propor_automacao. Use só os gatilhos, campos, passos, ids e variáveis do manual abaixo; não invente ids.",
+      "Prefira poucos passos e claros. Textos de e-mail e tarefa em português do Brasil, tom próximo e profissional da Grou, com variáveis.",
+      "Se o pedido precisar de algo que o manual não tem, monte o mais próximo possível e diga na explicação o que ficou de fora.",
+      "limite_diario: um número prudente (padrão 100; e-mail em massa, 50).",
+      "",
+      manualParaIa(c),
+    ].join("\n");
+    const mensagens: Array<{ role: string; content: string }> = [
+      { role: "system", content: sistema },
+      {
+        role: "user",
+        content: data.atual
+          ? `Automação atual:\n${JSON.stringify(data.atual)}\n\nAjuste pedido: ${data.pedido}`
+          : data.pedido,
+      },
+    ];
+    let ultimoErro = "";
+    for (let tentativa = 0; tentativa < 2; tentativa++) {
+      const res = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+        body: JSON.stringify({
+          model: "google/gemini-2.5-pro",
+          messages: mensagens,
+          tools: [FERRAMENTA],
+          tool_choice: { type: "function", function: { name: "propor_automacao" } },
+        }),
+      });
+      if (!res.ok) throw new Error(`A IA respondeu ${res.status}. Tente de novo em instantes.`);
+      const j = (await res.json()) as {
+        choices?: Array<{ message?: { tool_calls?: Array<{ function: { arguments: string } }> } }>;
+      };
+      const args = j.choices?.[0]?.message?.tool_calls?.[0]?.function.arguments;
+      if (!args) {
+        ultimoErro = "A IA não devolveu uma automação.";
+        continue;
+      }
+      let bruto: { explicacao?: string; automacao?: unknown };
+      try {
+        bruto = JSON.parse(args);
+      } catch {
+        ultimoErro = "Resposta da IA em formato inválido.";
+        continue;
+      }
+      const parsed = AutomacaoSchema.safeParse(bruto.automacao);
+      if (!parsed.success) {
+        ultimoErro = parsed.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ");
+        mensagens.push(
+          { role: "assistant", content: args },
+          {
+            role: "user",
+            content: `Corrija estes problemas e chame propor_automacao de novo: ${ultimoErro}`,
+          },
+        );
+        continue;
+      }
+      const problemas = problemasDaAutomacao(parsed.data);
+      if (problemas.length && tentativa === 0) {
+        mensagens.push(
+          { role: "assistant", content: args },
+          {
+            role: "user",
+            content: `Corrija e chame propor_automacao de novo: ${problemas.join(" ")}`,
+          },
+        );
+        ultimoErro = problemas.join(" ");
+        continue;
+      }
+      return {
+        automacao: parsed.data as Automacao,
+        explicacao: bruto.explicacao ?? "",
+        problemas,
+      };
+    }
+    throw new Error(`A IA não conseguiu montar uma automação válida. ${ultimoErro}`);
+  });

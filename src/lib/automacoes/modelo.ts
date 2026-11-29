@@ -1,0 +1,634 @@
+import { z } from "zod";
+
+/*
+ * Automações do Compass: "quando X acontecer, se Y, faça Z".
+ *
+ * Substitui o que hoje roda no Make, na Pluga e nos fluxos do RD. Só a gestão
+ * cria e liga. Este arquivo é a parte pura (sem banco): o formato de uma
+ * automação, o catálogo de gatilhos, campos e ações (que a tela e a IA usam),
+ * as condições, as variáveis dos textos e os cenários prontos. O motor que
+ * roda fica em motor.server.ts.
+ */
+
+export const ENTIDADES = ["lead", "negocio", "cliente", "ticket"] as const;
+export type Entidade = (typeof ENTIDADES)[number];
+export const NOME_ENTIDADE: Record<Entidade, string> = {
+  lead: "Lead (SDR)",
+  negocio: "Negócio",
+  cliente: "Cliente (CS)",
+  ticket: "Ticket do CS",
+};
+
+/* ------------------------------ Gatilhos ------------------------------ */
+
+export const TIPOS_GATILHO = [
+  "criado",
+  "etapa",
+  "ganho",
+  "perdido",
+  "data",
+  "sem_atividade",
+] as const;
+export type TipoGatilho = (typeof TIPOS_GATILHO)[number];
+
+export const GATILHOS: Record<TipoGatilho, { nome: string; ajuda: string; entidades: Entidade[] }> =
+  {
+    criado: {
+      nome: "Quando é criado",
+      ajuda: "Lead que entra, negócio aberto, cliente novo no CS, ticket aberto.",
+      entidades: ["lead", "negocio", "cliente", "ticket"],
+    },
+    etapa: {
+      nome: "Quando entra numa etapa",
+      ajuda: "Lead ou negócio chega numa das etapas escolhidas.",
+      entidades: ["lead", "negocio"],
+    },
+    ganho: { nome: "Quando o negócio é ganho", ajuda: "Venda registrada.", entidades: ["negocio"] },
+    perdido: {
+      nome: "Quando o negócio é perdido",
+      ajuda: "Perda registrada.",
+      entidades: ["negocio"],
+    },
+    data: {
+      nome: "X dias antes de uma data",
+      ajuda: "Renovação do cliente ou reunião do negócio chegando.",
+      entidades: ["cliente", "negocio"],
+    },
+    sem_atividade: {
+      nome: "Sem atividade há X dias",
+      ajuda: "Cliente sem contato, negócio aberto parado, lead sem toque.",
+      entidades: ["cliente", "negocio", "lead"],
+    },
+  };
+
+/** Campo de data que o gatilho "data" olha, por entidade. */
+export const CAMPO_DATA: Partial<Record<Entidade, { campo: string; nome: string }>> = {
+  cliente: { campo: "data_renovacao", nome: "Renovação do contrato" },
+  negocio: { campo: "reuniao_em", nome: "Reunião marcada" },
+};
+
+export const GatilhoSchema = z.object({
+  tipo: z.enum(TIPOS_GATILHO),
+  entidade: z.enum(ENTIDADES),
+  /** etapa: ids das etapas (pipeline_stages para negócio, stages para lead). */
+  etapas: z.array(z.string()).max(30).optional(),
+  /** data: quantos dias antes; sem_atividade: há quantos dias. */
+  dias: z.number().int().min(0).max(730).optional(),
+});
+export type Gatilho = z.infer<typeof GatilhoSchema>;
+
+/* ------------------------------ Condições ----------------------------- */
+
+export const OPERADORES = [
+  "igual",
+  "diferente",
+  "contem",
+  "em",
+  "maior",
+  "menor",
+  "vazio",
+  "preenchido",
+] as const;
+export type Operador = (typeof OPERADORES)[number];
+export const NOME_OPERADOR: Record<Operador, string> = {
+  igual: "é igual a",
+  diferente: "é diferente de",
+  contem: "contém",
+  em: "é um destes",
+  maior: "é maior que",
+  menor: "é menor que",
+  vazio: "está vazio",
+  preenchido: "está preenchido",
+};
+
+export type TipoCampo = "texto" | "numero" | "pessoa" | "etapa" | "lista" | "data";
+export type Campo = { campo: string; nome: string; tipo: TipoCampo; opcoes?: string[] };
+
+/** Campos que dá para usar em condições (e que a IA conhece), por entidade. */
+export const CAMPOS: Record<Entidade, Campo[]> = {
+  lead: [
+    { campo: "name", nome: "Nome", tipo: "texto" },
+    { campo: "email", nome: "E-mail", tipo: "texto" },
+    { campo: "company_name", nome: "Empresa", tipo: "texto" },
+    {
+      campo: "lead_type",
+      nome: "Tipo",
+      tipo: "lista",
+      opcoes: ["empresa", "pessoa_fisica", "consultoria"],
+    },
+    { campo: "company_size", nome: "Porte", tipo: "texto" },
+    { campo: "priority", nome: "Prioridade", tipo: "lista", opcoes: ["alta", "media", "baixa"] },
+    { campo: "source", nome: "Origem", tipo: "texto" },
+    { campo: "campaign", nome: "Campanha", tipo: "texto" },
+    { campo: "form_name", nome: "Formulário", tipo: "texto" },
+    { campo: "assigned_to", nome: "SDR", tipo: "pessoa" },
+    { campo: "stage_id", nome: "Etapa", tipo: "etapa" },
+  ],
+  negocio: [
+    { campo: "nome", nome: "Nome do negócio", tipo: "texto" },
+    { campo: "amount", nome: "Valor", tipo: "numero" },
+    { campo: "pipeline_id", nome: "Funil", tipo: "texto" },
+    { campo: "stage_id", nome: "Etapa", tipo: "etapa" },
+    {
+      campo: "temperatura",
+      nome: "Temperatura",
+      tipo: "lista",
+      opcoes: ["fria", "morna", "quente"],
+    },
+    { campo: "fonte", nome: "Fonte", tipo: "texto" },
+    { campo: "produtos_texto", nome: "Produtos", tipo: "texto" },
+    { campo: "executivo_user_id", nome: "Executivo", tipo: "pessoa" },
+    { campo: "owner_user_id", nome: "Dono", tipo: "pessoa" },
+  ],
+  cliente: [
+    { campo: "nome_empresa", nome: "Empresa", tipo: "texto" },
+    { campo: "tipo_servico", nome: "Serviço", tipo: "texto" },
+    { campo: "journey_stage", nome: "Etapa da jornada", tipo: "texto" },
+    {
+      campo: "current_signal",
+      nome: "Sinaleira",
+      tipo: "lista",
+      opcoes: ["verde", "amarelo", "vermelho", "preto", "sem_dado"],
+    },
+    { campo: "health_score", nome: "Saúde (0-100)", tipo: "numero" },
+    { campo: "aporte_valor", nome: "Valor do contrato", tipo: "numero" },
+    { campo: "porte", nome: "Porte", tipo: "texto" },
+    { campo: "setor", nome: "Setor", tipo: "texto" },
+    { campo: "cs_responsavel_id", nome: "CS responsável", tipo: "pessoa" },
+    { campo: "comercial_responsavel_id", nome: "Executivo da conta", tipo: "pessoa" },
+  ],
+  ticket: [
+    { campo: "titulo", nome: "Título", tipo: "texto" },
+    {
+      campo: "prioridade",
+      nome: "Prioridade",
+      tipo: "lista",
+      opcoes: ["baixa", "normal", "alta", "urgente"],
+    },
+    { campo: "categoria", nome: "Categoria", tipo: "texto" },
+    { campo: "status", nome: "Status", tipo: "texto" },
+    { campo: "responsavel_id", nome: "Responsável", tipo: "pessoa" },
+  ],
+};
+
+export const CondicaoSchema = z.object({
+  campo: z.string().min(1).max(60),
+  op: z.enum(OPERADORES),
+  valor: z.union([z.string(), z.number(), z.array(z.string())]).optional(),
+});
+export type Condicao = z.infer<typeof CondicaoSchema>;
+
+const norm = (v: unknown) =>
+  String(v ?? "")
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .toLowerCase()
+    .trim();
+
+/** Todas as condições valem (E). Campo desconhecido não passa. */
+export function passaNasCondicoes(
+  registro: Record<string, unknown>,
+  condicoes: Condicao[],
+): boolean {
+  return condicoes.every((c) => {
+    const v = registro[c.campo];
+    const vazio = v === null || v === undefined || (typeof v === "string" && !v.trim());
+    switch (c.op) {
+      case "vazio":
+        return vazio;
+      case "preenchido":
+        return !vazio;
+      case "igual":
+        return norm(v) === norm(c.valor);
+      case "diferente":
+        return norm(v) !== norm(c.valor);
+      case "contem":
+        return norm(v).includes(norm(c.valor));
+      case "em": {
+        const lista = Array.isArray(c.valor) ? c.valor : String(c.valor ?? "").split(",");
+        return lista.map(norm).includes(norm(v));
+      }
+      case "maior":
+        return !vazio && Number(v) > Number(c.valor);
+      case "menor":
+        return !vazio && Number(v) < Number(c.valor);
+    }
+  });
+}
+
+/* -------------------------------- Ações ------------------------------- */
+
+export const TIPOS_PASSO = [
+  "esperar",
+  "notificar",
+  "criar_tarefa",
+  "enviar_email",
+  "enviar_whatsapp",
+  "mudar_campo",
+  "adicionar_tag",
+  "criar_negocio",
+  "abrir_ticket",
+  "webhook",
+] as const;
+export type TipoPasso = (typeof TIPOS_PASSO)[number];
+
+/** Quem recebe: um papel do registro ou uma pessoa (id). */
+export const DESTINOS = ["responsavel", "cs", "executivo", "sdr", "gestao"] as const;
+export const NOME_DESTINO: Record<(typeof DESTINOS)[number], string> = {
+  responsavel: "Responsável do registro",
+  cs: "CS da conta",
+  executivo: "Executivo",
+  sdr: "SDR",
+  gestao: "Gestão",
+};
+
+export const PASSOS: Record<TipoPasso, { nome: string; ajuda: string; entidades: Entidade[] }> = {
+  esperar: {
+    nome: "Esperar",
+    ajuda: "Dias e/ou horas antes do próximo passo.",
+    entidades: [...ENTIDADES],
+  },
+  notificar: {
+    nome: "Avisar no sino",
+    ajuda: "Notificação no Compass para alguém do time.",
+    entidades: [...ENTIDADES],
+  },
+  criar_tarefa: {
+    nome: "Criar tarefa",
+    ajuda: "Cliente: tarefa do CS. Negócio: próximo passo. Lead: próximo follow-up.",
+    entidades: ["cliente", "negocio", "lead"],
+  },
+  enviar_email: {
+    nome: "Enviar e-mail",
+    ajuda: "Para o contato do registro (respeita descadastro) ou para alguém do time.",
+    entidades: ["lead", "negocio", "cliente"],
+  },
+  enviar_whatsapp: {
+    nome: "Enviar template de WhatsApp",
+    ajuda: "Template aprovado na Meta, pelo número do responsável.",
+    entidades: ["lead"],
+  },
+  mudar_campo: {
+    nome: "Mudar um campo",
+    ajuda: "Etapa, dono, temperatura, prioridade…",
+    entidades: [...ENTIDADES],
+  },
+  adicionar_tag: {
+    nome: "Adicionar tag",
+    ajuda: "Tag na ficha do cliente.",
+    entidades: ["cliente"],
+  },
+  criar_negocio: {
+    nome: "Criar negócio",
+    ajuda: "Ex.: renovação ou upsell, na empresa do registro.",
+    entidades: ["cliente", "lead", "negocio"],
+  },
+  abrir_ticket: {
+    nome: "Abrir ticket",
+    ajuda: "Ticket do CS para o cliente.",
+    entidades: ["cliente"],
+  },
+  webhook: {
+    nome: "Chamar outro sistema",
+    ajuda: "POST com os dados do registro numa URL (https).",
+    entidades: [...ENTIDADES],
+  },
+};
+
+/** Campos que a ação "mudar campo" pode mexer, por entidade. */
+export const CAMPOS_EDITAVEIS: Record<Entidade, string[]> = {
+  lead: ["stage_id", "assigned_to", "priority"],
+  negocio: ["stage_id", "temperatura", "executivo_user_id", "owner_user_id"],
+  cliente: ["journey_stage", "cs_responsavel_id", "comercial_responsavel_id"],
+  ticket: ["status", "prioridade", "responsavel_id"],
+};
+
+const Destino = z.union([z.enum(DESTINOS), z.string().uuid()]);
+
+export const PassoSchema = z.discriminatedUnion("tipo", [
+  z.object({
+    tipo: z.literal("esperar"),
+    dias: z.number().int().min(0).max(365).default(0),
+    horas: z.number().int().min(0).max(23).default(0),
+  }),
+  z.object({
+    tipo: z.literal("notificar"),
+    para: Destino,
+    titulo: z.string().min(1).max(180),
+    mensagem: z.string().max(1500).optional(),
+  }),
+  z.object({
+    tipo: z.literal("criar_tarefa"),
+    para: Destino.default("responsavel"),
+    titulo: z.string().min(1).max(180),
+    prazo_dias: z.number().int().min(0).max(180).default(1),
+  }),
+  z.object({
+    tipo: z.literal("enviar_email"),
+    para: z.union([z.literal("contato"), Destino]).default("contato"),
+    remetente: z.enum(["responsavel", "grou"]).default("responsavel"),
+    assunto: z.string().min(1).max(180),
+    corpo: z.string().min(1).max(8000),
+  }),
+  z.object({ tipo: z.literal("enviar_whatsapp"), template_id: z.string().uuid() }),
+  z.object({
+    tipo: z.literal("mudar_campo"),
+    campo: z.string().min(1).max(60),
+    valor: z.string().max(200),
+  }),
+  z.object({ tipo: z.literal("adicionar_tag"), tag: z.string().min(1).max(60) }),
+  z.object({
+    tipo: z.literal("criar_negocio"),
+    nome: z.string().min(1).max(180),
+    pipeline_id: z.string().uuid().optional(),
+    valor: z.number().min(0).max(100_000_000).optional(),
+    para: Destino.default("executivo"),
+  }),
+  z.object({
+    tipo: z.literal("abrir_ticket"),
+    titulo: z.string().min(1).max(180),
+    prioridade: z.enum(["baixa", "normal", "alta", "urgente"]).default("normal"),
+  }),
+  z.object({ tipo: z.literal("webhook"), url: z.string().url().startsWith("https://") }),
+]);
+export type Passo = z.infer<typeof PassoSchema>;
+
+export const AutomacaoSchema = z.object({
+  nome: z.string().trim().min(3).max(120),
+  descricao: z.string().max(1000).optional().default(""),
+  gatilho: GatilhoSchema,
+  condicoes: z.array(CondicaoSchema).max(15).default([]),
+  passos: z.array(PassoSchema).min(1).max(20),
+  /** Máximo de registros que entram por dia (segurança contra disparo em massa). */
+  limite_diario: z.number().int().min(1).max(5000).default(100),
+});
+export type Automacao = z.infer<typeof AutomacaoSchema>;
+
+/** O que não faz sentido junto (a tela e a IA mostram antes de salvar). */
+export function problemasDaAutomacao(a: Automacao): string[] {
+  const p: string[] = [];
+  const g = GATILHOS[a.gatilho.tipo];
+  if (!g.entidades.includes(a.gatilho.entidade))
+    p.push(`"${g.nome}" não vale para ${NOME_ENTIDADE[a.gatilho.entidade]}.`);
+  if (a.gatilho.tipo === "etapa" && !a.gatilho.etapas?.length)
+    p.push("Escolha ao menos uma etapa.");
+  if ((a.gatilho.tipo === "data" || a.gatilho.tipo === "sem_atividade") && a.gatilho.dias == null)
+    p.push("Informe o número de dias do gatilho.");
+  const campos = new Set(CAMPOS[a.gatilho.entidade].map((c) => c.campo));
+  for (const c of a.condicoes)
+    if (!campos.has(c.campo))
+      p.push(`Campo "${c.campo}" não existe em ${NOME_ENTIDADE[a.gatilho.entidade]}.`);
+  a.passos.forEach((s, i) => {
+    if (!PASSOS[s.tipo].entidades.includes(a.gatilho.entidade))
+      p.push(
+        `Passo ${i + 1} (${PASSOS[s.tipo].nome}) não vale para ${NOME_ENTIDADE[a.gatilho.entidade]}.`,
+      );
+    if (s.tipo === "mudar_campo" && !CAMPOS_EDITAVEIS[a.gatilho.entidade].includes(s.campo))
+      p.push(`Passo ${i + 1}: o campo "${s.campo}" não pode ser mudado por automação.`);
+  });
+  if (a.passos.every((s) => s.tipo === "esperar"))
+    p.push("Inclua ao menos uma ação além de esperar.");
+  return p;
+}
+
+/* ------------------------------ Variáveis ----------------------------- */
+
+export const VARIAVEIS = [
+  { chave: "nome", ajuda: "Nome do lead, do contato ou do negócio" },
+  { chave: "primeiro_nome", ajuda: "Primeiro nome do contato" },
+  { chave: "empresa", ajuda: "Nome da empresa" },
+  { chave: "responsavel", ajuda: "Primeiro nome de quem cuida" },
+  { chave: "valor", ajuda: "Valor do negócio ou do contrato" },
+  { chave: "data", ajuda: "Data do gatilho (renovação, reunião)" },
+  { chave: "link", ajuda: "Link do registro no Compass" },
+];
+
+/** {{chave}} → valor; o que não existir fica vazio. */
+export function preencher(texto: string, vars: Record<string, string | null | undefined>): string {
+  return texto.replace(/\{\{\s*([a-z_]+)\s*\}\}/gi, (_m, k: string) => vars[k.toLowerCase()] ?? "");
+}
+
+/* ------------------------------ Resumo -------------------------------- */
+
+export function resumoDoGatilho(g: Gatilho, nomeEtapa?: (id: string) => string): string {
+  const ent = NOME_ENTIDADE[g.entidade];
+  switch (g.tipo) {
+    case "criado":
+      return `${ent} criado`;
+    case "etapa":
+      return `${ent} entra em ${(g.etapas ?? []).map((e) => nomeEtapa?.(e) ?? e).join(", ") || "—"}`;
+    case "ganho":
+      return "Negócio ganho";
+    case "perdido":
+      return "Negócio perdido";
+    case "data":
+      return `${g.dias ?? 0} dia(s) antes de: ${CAMPO_DATA[g.entidade]?.nome ?? "data"}`;
+    case "sem_atividade":
+      return `${ent} sem atividade há ${g.dias ?? 0} dia(s)`;
+  }
+}
+
+/* -------------------------- Cenários prontos -------------------------- */
+
+export type Cenario = { id: string; titulo: string; para: string; automacao: Automacao };
+
+const esperar = (dias: number, horas = 0): Passo => ({ tipo: "esperar", dias, horas });
+
+export const CENARIOS: Cenario[] = [
+  {
+    id: "renovacao-60",
+    titulo: "Renovação: 60 dias antes",
+    para: "CS + Comercial",
+    automacao: {
+      nome: "Renovação: 60 dias antes",
+      descricao:
+        "Abre o negócio de renovação, avisa o executivo e cria tarefa para o CS preparar a conta.",
+      gatilho: { tipo: "data", entidade: "cliente", dias: 60 },
+      condicoes: [],
+      limite_diario: 50,
+      passos: [
+        { tipo: "criar_negocio", nome: "Renovação {{empresa}}", para: "executivo" },
+        {
+          tipo: "notificar",
+          para: "executivo",
+          titulo: "Renovação de {{empresa}} em 60 dias",
+          mensagem: "O negócio de renovação já foi aberto. Contrato atual: {{valor}}.",
+        },
+        {
+          tipo: "criar_tarefa",
+          para: "cs",
+          titulo: "Preparar a renovação de {{empresa}} (saúde, uso, entregas)",
+          prazo_dias: 7,
+        },
+      ],
+    },
+  },
+  {
+    id: "cliente-sem-contato",
+    titulo: "Cliente sem contato há 30 dias",
+    para: "CS",
+    automacao: {
+      nome: "Cliente sem contato há 30 dias",
+      descricao: "Cria tarefa de contato para o CS da conta.",
+      gatilho: { tipo: "sem_atividade", entidade: "cliente", dias: 30 },
+      condicoes: [],
+      limite_diario: 100,
+      passos: [
+        {
+          tipo: "criar_tarefa",
+          para: "cs",
+          titulo: "Retomar contato com {{empresa}} (30 dias sem conversa)",
+          prazo_dias: 2,
+        },
+      ],
+    },
+  },
+  {
+    id: "sinaleira-vermelha",
+    titulo: "Cliente em vermelho: plano de ação",
+    para: "CS + Gestão",
+    automacao: {
+      nome: "Cliente em vermelho: plano de ação",
+      descricao:
+        "Cliente novo no CS já com sinaleira vermelha ou preta: tarefa para o CS e aviso à gestão.",
+      gatilho: { tipo: "sem_atividade", entidade: "cliente", dias: 14 },
+      condicoes: [{ campo: "current_signal", op: "em", valor: ["vermelho", "preto"] }],
+      limite_diario: 30,
+      passos: [
+        {
+          tipo: "criar_tarefa",
+          para: "cs",
+          titulo: "Plano de ação para {{empresa}} (sinaleira vermelha)",
+          prazo_dias: 2,
+        },
+        {
+          tipo: "notificar",
+          para: "gestao",
+          titulo: "{{empresa}} em vermelho e sem contato há 14 dias",
+        },
+      ],
+    },
+  },
+  {
+    id: "negocio-parado",
+    titulo: "Negócio aberto parado há 14 dias",
+    para: "Comercial",
+    automacao: {
+      nome: "Negócio parado há 14 dias",
+      descricao: "Avisa o executivo e sugere o próximo passo.",
+      gatilho: { tipo: "sem_atividade", entidade: "negocio", dias: 14 },
+      condicoes: [],
+      limite_diario: 100,
+      passos: [
+        {
+          tipo: "criar_tarefa",
+          para: "executivo",
+          titulo: "Retomar {{nome}}: 14 dias sem atividade",
+          prazo_dias: 1,
+        },
+        { tipo: "notificar", para: "executivo", titulo: "{{nome}} está parado há 14 dias" },
+      ],
+    },
+  },
+  {
+    id: "ganho-onboarding",
+    titulo: "Venda ganha: passagem para o CS",
+    para: "Comercial → CS",
+    automacao: {
+      nome: "Venda ganha: passagem para o CS",
+      descricao: "Avisa o CS e cria a tarefa de kickoff três dias depois da venda.",
+      gatilho: { tipo: "ganho", entidade: "negocio" },
+      condicoes: [],
+      limite_diario: 100,
+      passos: [
+        {
+          tipo: "notificar",
+          para: "cs",
+          titulo: "Venda ganha: {{nome}} ({{valor}})",
+          mensagem: "Hora de preparar o onboarding.",
+        },
+        esperar(3),
+        { tipo: "criar_tarefa", para: "cs", titulo: "Kickoff de {{empresa}}", prazo_dias: 2 },
+      ],
+    },
+  },
+  {
+    id: "perdido-reativacao",
+    titulo: "Negócio perdido: reativar em 90 dias",
+    para: "Comercial",
+    automacao: {
+      nome: "Negócio perdido: reativar em 90 dias",
+      descricao:
+        "Depois de 90 dias, manda um e-mail de reaproximação e cria tarefa para o executivo.",
+      gatilho: { tipo: "perdido", entidade: "negocio" },
+      condicoes: [],
+      limite_diario: 50,
+      passos: [
+        esperar(90),
+        {
+          tipo: "enviar_email",
+          para: "contato",
+          remetente: "responsavel",
+          assunto: "{{primeiro_nome}}, como estão as coisas por aí?",
+          corpo:
+            "Oi, {{primeiro_nome}}! Tudo bem?\n\nConversamos há alguns meses sobre o desenvolvimento do time da {{empresa}}. Queria saber como estão as prioridades agora e se faz sentido retomarmos a conversa.\n\nAbraço,\n{{responsavel}}",
+        },
+        {
+          tipo: "criar_tarefa",
+          para: "executivo",
+          titulo: "Reativação: ligar para {{empresa}}",
+          prazo_dias: 3,
+        },
+      ],
+    },
+  },
+  {
+    id: "lead-novo-email",
+    titulo: "Lead novo: e-mail de boas-vindas",
+    para: "SDR / Marketing",
+    automacao: {
+      nome: "Lead novo: e-mail de boas-vindas",
+      descricao:
+        "E-mail logo que o lead entra, assinado pela SDR, e lembrete se não houver toque em 2 dias.",
+      gatilho: { tipo: "criado", entidade: "lead" },
+      condicoes: [{ campo: "email", op: "preenchido" }],
+      limite_diario: 300,
+      passos: [
+        {
+          tipo: "enviar_email",
+          para: "contato",
+          remetente: "responsavel",
+          assunto: "{{primeiro_nome}}, recebemos seu contato",
+          corpo:
+            "Oi, {{primeiro_nome}}!\n\nObrigada pelo interesse na Grou. Vou te chamar em breve para entender o momento da {{empresa}}.\n\nAbraço,\n{{responsavel}}",
+        },
+        esperar(2),
+        {
+          tipo: "notificar",
+          para: "sdr",
+          titulo: "Lead {{nome}} entrou há 2 dias: confira o primeiro toque",
+        },
+      ],
+    },
+  },
+  {
+    id: "ticket-urgente",
+    titulo: "Ticket urgente: avisar a gestão",
+    para: "CS + Gestão",
+    automacao: {
+      nome: "Ticket urgente: avisar a gestão",
+      descricao: "Ticket aberto com prioridade urgente chega na hora para a gestão.",
+      gatilho: { tipo: "criado", entidade: "ticket" },
+      condicoes: [{ campo: "prioridade", op: "igual", valor: "urgente" }],
+      limite_diario: 50,
+      passos: [
+        {
+          tipo: "notificar",
+          para: "gestao",
+          titulo: "Ticket urgente: {{nome}}",
+          mensagem: "Cliente: {{empresa}}",
+        },
+      ],
+    },
+  },
+];
