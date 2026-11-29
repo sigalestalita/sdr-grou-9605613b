@@ -12,6 +12,16 @@ export function podeVerLogsDeUso(email: string | null | undefined): boolean {
   return !!email && ACESSO_LOGS_USO.includes(email.trim().toLowerCase());
 }
 
+/**
+ * Quem vê e decide a revisão de valores (/revisao-valores). Também é lista de
+ * e-mails: nem gestão nem ADM entram por papel.
+ */
+export const ACESSO_REVISAO_VALORES = ["talita.sigales@grougp.com.br"];
+
+export function podeRevisarValores(email: string | null | undefined): boolean {
+  return !!email && ACESSO_REVISAO_VALORES.includes(email.trim().toLowerCase());
+}
+
 export const MINUTOS_POR_SINAL = 5;
 export const MAX_ROTA = 300;
 

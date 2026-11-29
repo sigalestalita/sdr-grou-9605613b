@@ -69,7 +69,7 @@ import { NotificacoesBell } from "@/components/app-shell/notificacoes-bell";
 import { CsFollowUpNotifier } from "@/components/app-shell/cs-followup-notifier";
 import { useCurrentRole } from "@/lib/use-role";
 import { useRegistroDeUso } from "@/lib/use-registro-uso";
-import { ACESSO_LOGS_USO } from "@/lib/uso";
+import { ACESSO_LOGS_USO, ACESSO_REVISAO_VALORES } from "@/lib/uso";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { TEAM_LABEL, teamForPath, type AppRole, type AppTeam } from "@/lib/teams";
 
@@ -251,7 +251,7 @@ const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
         to: "/revisao-valores",
         label: "Revisão de valores",
         icon: Receipt,
-        team: "administrativo",
+        emails: ACESSO_REVISAO_VALORES,
       },
       {
         to: "/requerimentos",

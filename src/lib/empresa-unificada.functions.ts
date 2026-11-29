@@ -68,12 +68,12 @@ async function tudoDaEmpresaHandler(
   sb: import("@supabase/supabase-js").SupabaseClient,
   companyId: string,
 ) {
-  const [empresa, deals, propostas, leads, faturas, reqs, stages, profiles, contatos] =
+  const [empresa, deals, propostas, leads, faturas, reqs, stages, profiles, contatos, atividades] =
     await Promise.all([
       sb
         .from("companies")
         .select(
-          "id, nome, cnpj, segmento, porte, cidade, estado, site_url, linkedin_url, telefone, lifecycle, owner_user_id, sdr_user_id",
+          "id, nome, cnpj, segmento, porte, cidade, estado, site_url, linkedin_url, telefone, lifecycle, owner_user_id, sdr_user_id, fonte_original, num_funcionarios, created_at, provenance, tipo_lead, uid",
         )
         .eq("id", companyId)
         .maybeSingle(),
@@ -117,6 +117,13 @@ async function tudoDaEmpresaHandler(
         .eq("company_id", companyId)
         .eq("ativo", true)
         .order("nome")
+        .limit(200),
+      // Histórico da própria empresa (notas e ligações do RD, registros feitos aqui).
+      sb
+        .from("company_activities")
+        .select("id, tipo, descricao, occurred_at, author_id, rd_autor, rd_funil")
+        .eq("company_id", companyId)
+        .order("occurred_at", { ascending: false })
         .limit(200),
     ]);
 
@@ -163,6 +170,12 @@ async function tudoDaEmpresaHandler(
     lifecycle: string | null;
     owner_user_id: string | null;
     sdr_user_id: string | null;
+    fonte_original: string | null;
+    tipo_lead: string | null;
+    uid: string | null;
+    num_funcionarios: number | null;
+    created_at: string;
+    provenance: Record<string, string> | null;
   } | null;
 
   return {
@@ -220,6 +233,30 @@ async function tudoDaEmpresaHandler(
       servico: string | null;
       created_at: string;
     }>,
+    // Para escolher dono e SDR na ficha.
+    pessoas: (
+      (profiles.data ?? []) as Array<{ id: string; full_name: string | null; email: string | null }>
+    )
+      .map((p) => ({ id: p.id, nome: p.full_name || p.email || "—" }))
+      .sort((a, b) => a.nome.localeCompare(b.nome)),
+    atividades: (
+      (atividades.data ?? []) as Array<{
+        id: string;
+        tipo: string;
+        descricao: string | null;
+        occurred_at: string;
+        author_id: string | null;
+        rd_autor: string | null;
+        rd_funil: string | null;
+      }>
+    ).map((a) => ({
+      id: a.id,
+      tipo: a.tipo,
+      descricao: a.descricao,
+      quando: a.occurred_at,
+      autor: (a.author_id ? nome.get(a.author_id) : null) ?? a.rd_autor ?? null,
+      funil: a.rd_funil,
+    })),
     contatos: (contatos.data ?? []) as Array<{
       id: string;
       nome: string | null;
@@ -269,4 +306,100 @@ export const listEmpresasDaBase = createServerFn({ method: "GET" })
       };
     };
     return fetchAllRows<EmpresaDaBase>((from, to) => sb.rpc("empresas_da_base").range(from, to));
+  });
+
+/*
+ * Ficha da empresa que ainda não é cliente: editar os dados e registrar o que
+ * foi feito com ela, como no negócio. Editar marca o campo como "manual" para a
+ * releitura do RD não desfazer. Quem pode editar é a regra do banco (gestão,
+ * comercial, CS).
+ */
+const CAMPOS_EMPRESA = [
+  "cnpj",
+  "segmento",
+  "porte",
+  "cidade",
+  "estado",
+  "telefone",
+  "site_url",
+  "linkedin_url",
+  "owner_user_id",
+  "sdr_user_id",
+] as const;
+
+export const salvarDadosDaEmpresa = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) =>
+    z
+      .object({
+        companyId: z.string().uuid(),
+        campo: z.enum(CAMPOS_EMPRESA),
+        valor: z.string().trim().max(300).nullable(),
+      })
+      .parse(d),
+  )
+  .handler(async ({ data, context }) => {
+    if (
+      (data.campo === "owner_user_id" || data.campo === "sdr_user_id") &&
+      data.valor &&
+      !z.string().uuid().safeParse(data.valor).success
+    )
+      throw new Error("Pessoa inválida");
+    const sb = context.supabase as unknown as import("@supabase/supabase-js").SupabaseClient;
+    const { data: atual } = await sb
+      .from("companies")
+      .select("provenance")
+      .eq("id", data.companyId)
+      .maybeSingle();
+    const prov = ((atual as { provenance?: Record<string, string> } | null)?.provenance ??
+      {}) as Record<string, string>;
+    const { data: feito, error } = await sb
+      .from("companies")
+      .update({
+        [data.campo]: data.valor || null,
+        provenance: { ...prov, [data.campo]: "manual" },
+        updated_at: new Date().toISOString(),
+      } as never)
+      .eq("id", data.companyId)
+      .select("id");
+    if (error) throw new Error(error.message);
+    if (!feito?.length) throw new Error("Você não tem permissão para editar esta empresa");
+    return { ok: true };
+  });
+
+export const TIPOS_ATIVIDADE_EMPRESA = [
+  { valor: "nota", rotulo: "Nota" },
+  { valor: "ligacao", rotulo: "Ligação" },
+  { valor: "whatsapp", rotulo: "WhatsApp" },
+  { valor: "email", rotulo: "E-mail" },
+  { valor: "reuniao", rotulo: "Reunião" },
+] as const;
+
+export const registrarAtividadeDaEmpresa = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) =>
+    z
+      .object({
+        companyId: z.string().uuid(),
+        tipo: z.enum(["nota", "ligacao", "whatsapp", "email", "reuniao"]),
+        descricao: z.string().trim().min(1).max(5000),
+      })
+      .parse(d),
+  )
+  .handler(async ({ data, context }) => {
+    // O histórico da empresa só é gravado pelo servidor (sem política de escrita).
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { error } = await (
+      supabaseAdmin as unknown as import("@supabase/supabase-js").SupabaseClient
+    )
+      .from("company_activities")
+      .insert({
+        company_id: data.companyId,
+        tipo: data.tipo,
+        descricao: data.descricao,
+        occurred_at: new Date().toISOString(),
+        author_id: context.userId,
+      });
+    if (error) throw new Error(error.message);
+    return { ok: true };
   });

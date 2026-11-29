@@ -12,6 +12,7 @@ const base = (): DadosDaConta => ({
   agora,
   leads: [],
   toques: [],
+  atividadesEmpresa: [],
   negocios: [],
   atividadesNegocio: [],
   propostas: [],

@@ -2,7 +2,8 @@ import { AnalistasPdaTab } from "@/components/cs/analistas-pda-tab";
 import { createFileRoute, Link, useNavigate, useParams } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import { abrirFichaDaEmpresa } from "@/lib/empresa-unificada.functions";
-import { EmpresaSemFicha, TudoDaEmpresaPanel } from "@/components/empresa/tudo-da-empresa";
+import { TudoDaEmpresaPanel } from "@/components/empresa/tudo-da-empresa";
+import { FichaDaEmpresa } from "@/components/empresa/ficha-da-empresa";
 import { ResumoDaConta } from "@/components/empresa/resumo-da-conta";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -104,7 +105,7 @@ function CompanyPage() {
   }, [alvo, uid, navigate]);
   if (isLoading || (alvo?.tipo === "cliente" && alvo.clientUid !== uid))
     return <p className="p-6 text-sm text-muted-foreground">Carregando empresa…</p>;
-  if (alvo?.tipo === "empresa") return <EmpresaSemFicha companyId={alvo.companyId} />;
+  if (alvo?.tipo === "empresa") return <FichaDaEmpresa companyId={alvo.companyId} />;
   return <FichaDoCliente clientUid={uid} />;
 }
 
