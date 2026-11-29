@@ -69,6 +69,14 @@ export type DadosDaConta = {
     resultado: string | null;
     quem: string | null;
   }>;
+  /** Histórico da própria empresa (RD e registros feitos no Compass); o time vem do funil do RD. */
+  atividadesEmpresa: Array<{
+    quando: string;
+    tipo: string | null;
+    descricao: string | null;
+    quem: string | null;
+    funil: string | null;
+  }>;
   // Comercial
   negocios: Array<{
     id: string;
@@ -316,6 +324,26 @@ export function linhaDoTempo(d: DadosDaConta): Evento[] {
         quem: l.sdr,
         link: `/lead/${l.id}`,
       });
+
+  const ROTULO: Record<string, string> = {
+    nota: "Nota",
+    ligacao: "Ligação",
+    whatsapp: "WhatsApp",
+    email: "E-mail",
+    reuniao: "Reunião",
+  };
+  for (const a of d.atividadesEmpresa) {
+    const f = a.funil ?? "";
+    const time: Time = /\[SDR\]/i.test(f) ? "sdr" : /\[CS\]/i.test(f) ? "cs" : "comercial";
+    ev.push({
+      time,
+      quando: a.quando,
+      titulo: `${ROTULO[a.tipo ?? ""] ?? "Registro"} na empresa`,
+      detalhe: a.descricao?.slice(0, 160) ?? null,
+      quem: a.quem,
+      link: null,
+    });
+  }
 
   const nomeNegocio = new Map(d.negocios.map((n) => [n.id, n.nome]));
   for (const n of d.negocios) {

@@ -1,12 +1,8 @@
 import { Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { ArrowLeft, Building2, ExternalLink } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { tudoDaEmpresa } from "@/lib/empresa-unificada.functions";
-import { FichaCadastralCard } from "@/components/fichas/ficha-cadastral";
-import { PoliticaFaturamentoCard } from "@/components/faturamento/politica-card";
-import { ResumoDaConta } from "@/components/empresa/resumo-da-conta";
 import { ReunioesAnalisadas } from "@/components/reunioes-analisadas";
 
 /*
@@ -183,109 +179,6 @@ export function TudoDaEmpresaPanel({ companyId }: { companyId: string }) {
           ))}
         </div>
       </Bloco>
-    </div>
-  );
-}
-
-/**
- * A mesma ficha para a empresa que ainda não é cliente (não tem ficha do CS):
- * dados da base, contatos e tudo o que comercial, SDR e ADM têm dela.
- */
-export function EmpresaSemFicha({ companyId }: { companyId: string }) {
-  const { data: d, isLoading } = useTudo(companyId);
-  if (isLoading) return <p className="p-6 text-sm text-muted-foreground">Carregando empresa…</p>;
-  const e = d?.empresa;
-  if (!e) return <p className="p-6 text-sm text-destructive">Empresa não encontrada.</p>;
-  return (
-    <div className="mx-auto max-w-[1400px] space-y-4 p-4 lg:p-6">
-      <div>
-        <Link
-          to="/cs"
-          className="inline-flex items-center gap-1 text-[12px] text-muted-foreground transition-colors hover:text-primary"
-        >
-          <ArrowLeft className="h-3.5 w-3.5" /> Empresas
-        </Link>
-        <div className="mt-1 flex flex-wrap items-center gap-2">
-          <span className="grid h-9 w-9 place-items-center rounded-md bg-primary/10 text-primary">
-            <Building2 className="h-4.5 w-4.5" strokeWidth={1.75} />
-          </span>
-          <h1 className="truncate text-xl font-semibold">{e.nome}</h1>
-          <Badge variant="outline" className="text-[10px]">
-            Ainda não é cliente
-          </Badge>
-        </div>
-        <p className="mt-1 text-xs text-muted-foreground">
-          {[
-            e.cnpj ? `CNPJ ${e.cnpj}` : null,
-            e.segmento,
-            e.porte,
-            [e.cidade, e.estado].filter(Boolean).join("/") || null,
-            e.dono ? `Dono: ${e.dono}` : null,
-            e.sdr ? `SDR: ${e.sdr}` : null,
-          ]
-            .filter(Boolean)
-            .join(" · ")}
-        </p>
-        <p className="mt-1 text-[11px] text-muted-foreground">
-          Quando virar cliente, esta mesma página ganha a parte do CS (saúde, sinaleira, reuniões,
-          tarefas).
-        </p>
-      </div>
-
-      <ResumoDaConta companyId={companyId} />
-
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
-        <section className="surface-panel p-4">
-          <h2 className="section-label mb-3">Todos os times</h2>
-          <TudoDaEmpresaPanel companyId={companyId} />
-        </section>
-        <div className="space-y-4">
-          <section className="surface-panel p-4">
-            <h2 className="section-label mb-2">Contatos ({d.contatos.length})</h2>
-            {d.contatos.length === 0 ? (
-              <p className="text-[12px] text-muted-foreground">Nenhum contato na base.</p>
-            ) : (
-              <ul className="space-y-1.5">
-                {d.contatos.slice(0, 30).map((c) => (
-                  <li key={c.id} className="text-[12px]">
-                    <span className="font-medium">{c.nome ?? "—"}</span>
-                    {c.cargo && <span className="text-muted-foreground"> · {c.cargo}</span>}
-                    <span className="block text-muted-foreground">
-                      {[c.email, c.telefone].filter(Boolean).join(" · ") || "sem contato"}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
-          {(e.site_url || e.linkedin_url) && (
-            <section className="surface-panel space-y-1 p-4 text-[12px]">
-              {e.site_url && (
-                <a
-                  href={e.site_url}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="flex items-center gap-1 text-primary hover:underline"
-                >
-                  Site <ExternalLink className="h-3 w-3" />
-                </a>
-              )}
-              {e.linkedin_url && (
-                <a
-                  href={e.linkedin_url}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="flex items-center gap-1 text-primary hover:underline"
-                >
-                  LinkedIn <ExternalLink className="h-3 w-3" />
-                </a>
-              )}
-            </section>
-          )}
-          <PoliticaFaturamentoCard companyId={companyId} />
-          <FichaCadastralCard companyId={companyId} />
-        </div>
-      </div>
     </div>
   );
 }

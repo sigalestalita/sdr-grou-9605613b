@@ -5,7 +5,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { formatDistanceToNow } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import { toast } from "sonner";
-import { AlertTriangle, RefreshCw, Sparkles } from "lucide-react";
+import { AlertTriangle, ChevronDown, ChevronRight, RefreshCw, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { gerarResumoDaConta, resumoDaConta } from "@/lib/resumo-conta.functions";
 import { TIMES, type Cartao, type Time } from "@/lib/empresa/resumo-por-time";
@@ -26,12 +26,34 @@ const dataCurta = (iso: string) =>
     timeZone: "America/Sao_Paulo",
   });
 
+const CHAVE_RECOLHIDO = "resumo-da-conta:recolhido";
+
 export function ResumoDaConta({ companyId }: { companyId: string }) {
   const qc = useQueryClient();
   const fn = useServerFn(resumoDaConta);
   const gerarFn = useServerFn(gerarResumoDaConta);
   const [filtro, setFiltro] = useState<Time | "todos">("todos");
   const [mostrar, setMostrar] = useState(30);
+  /*
+   * Recolhido ou aberto: preferência de cada pessoa, a mesma em todas as fichas
+   * (quem recolhe uma vez não precisa recolher em cada empresa).
+   */
+  const [recolhido, setRecolhido] = useState<boolean>(() => {
+    try {
+      return window.localStorage.getItem(CHAVE_RECOLHIDO) === "1";
+    } catch {
+      return false;
+    }
+  });
+  const alternar = () =>
+    setRecolhido((v) => {
+      try {
+        window.localStorage.setItem(CHAVE_RECOLHIDO, v ? "0" : "1");
+      } catch {
+        /* sem armazenamento: vale só nesta visita */
+      }
+      return !v;
+    });
   const { data, isLoading, error } = useQuery({
     queryKey: ["resumo-da-conta", companyId],
     queryFn: () => fn({ data: { companyId } }),
@@ -56,6 +78,47 @@ export function ResumoDaConta({ companyId }: { companyId: string }) {
       </section>
     );
 
+  if (recolhido) {
+    const comAlerta = data.cartoes.filter((c) => c.alertas.length > 0);
+    return (
+      <section className="surface-panel flex flex-wrap items-center gap-x-3 gap-y-1.5 px-4 py-2.5">
+        <button
+          type="button"
+          onClick={alternar}
+          className="inline-flex items-center gap-1 text-[12px] font-semibold uppercase tracking-wide text-muted-foreground hover:text-foreground"
+          aria-expanded={false}
+        >
+          <ChevronRight className="h-3.5 w-3.5" /> Resumo da conta
+        </button>
+        {data.cartoes.map((c) => (
+          <span
+            key={c.time}
+            className="inline-flex items-center gap-1 text-[11px] text-muted-foreground"
+          >
+            <span className={`h-2 w-2 rounded-full ${COR_DO_TIME[c.time as Time].ponto}`} />
+            {c.nome}
+            {c.alertas.length > 0 && (
+              <span className="text-amber-700 dark:text-amber-400">· {c.alertas.length}</span>
+            )}
+          </span>
+        ))}
+        {comAlerta.length > 0 && (
+          <span className="inline-flex items-center gap-1 text-[11px] text-amber-700 dark:text-amber-400">
+            <AlertTriangle className="h-3 w-3" />
+            {comAlerta.map((c) => c.alertas[0]).join(" · ")}
+          </span>
+        )}
+        <button
+          type="button"
+          onClick={alternar}
+          className="ml-auto text-[12px] text-primary hover:underline"
+        >
+          Mostrar
+        </button>
+      </section>
+    );
+  }
+
   const eventos = data.eventos.filter((e) => filtro === "todos" || e.time === filtro);
   const agora = Date.now();
 
@@ -63,11 +126,26 @@ export function ResumoDaConta({ companyId }: { companyId: string }) {
     <section className="surface-panel space-y-4 p-4">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
-          <h2 className="section-label">Resumo da conta</h2>
+          <button
+            type="button"
+            onClick={alternar}
+            className="inline-flex items-center gap-1 hover:text-foreground"
+            aria-expanded
+          >
+            <ChevronDown className="h-3.5 w-3.5 text-muted-foreground" />
+            <h2 className="section-label">Resumo da conta</h2>
+          </button>
           <p className="text-[12px] text-muted-foreground">
             O que cada time fez com {data.empresa}. Clique num time para ver só o que é dele.
           </p>
         </div>
+        <button
+          type="button"
+          onClick={alternar}
+          className="text-[12px] text-primary hover:underline"
+        >
+          Recolher
+        </button>
       </div>
 
       {/* Resumo em texto (IA) */}

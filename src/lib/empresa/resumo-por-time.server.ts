@@ -115,6 +115,7 @@ export async function lerDadosDaConta(
   const vazio = { data: [] as Linha[] };
 
   const [
+    atividadesEmpresa,
     toques,
     atividades,
     reunioesCs,
@@ -125,6 +126,12 @@ export async function lerDadosDaConta(
     parcelas,
     sessoes,
   ] = await Promise.all([
+    db
+      .from("company_activities")
+      .select("occurred_at, tipo, descricao, author_id, rd_autor, rd_funil")
+      .eq("company_id", companyId)
+      .order("occurred_at", { ascending: false })
+      .limit(300),
     leadIds.length
       ? db
           .from("lead_touches")
@@ -248,6 +255,13 @@ export async function lerDadosDaConta(
       reuniaoEm: s(l.meeting_at),
       followUpEm: s(l.next_follow_up_at),
       etapa: l.stage_id ? (etapa.get(String(l.stage_id)) ?? null) : null,
+    })),
+    atividadesEmpresa: ((atividadesEmpresa.data ?? []) as Linha[]).map((a) => ({
+      quando: String(a.occurred_at),
+      tipo: s(a.tipo),
+      descricao: s(a.descricao),
+      quem: pessoa(a.author_id) ?? s(a.rd_autor),
+      funil: s(a.rd_funil),
     })),
     toques: ((toques.data ?? []) as Linha[]).map((t) => ({
       leadId: String(t.lead_id),

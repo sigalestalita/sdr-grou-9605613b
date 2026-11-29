@@ -7,16 +7,17 @@ import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
  * Revisão de valores de negócios antigos (/revisao-valores). O campo "[backup] Valor"
  * do RD perdeu a vírgula dos centavos (R$ 2.456,10 virou 24561). A lista está em
  * revisao_valores (montada pela migração 20261127130000); quem revisa escolhe ÷10,
- * ÷100, manter ou outro valor, e a decisão já corrige o negócio. Gestão e ADM.
+ * ÷100, manter ou outro valor, e a decisão já corrige o negócio. Só quem está em
+ * ACESSO_REVISAO_VALORES (src/lib/uso.ts).
  */
 const solto = (s: unknown) => s as SupabaseClient;
 
-async function podeRevisar(db: SupabaseClient, userId: string) {
-  const [{ data: gestor }, { data: adm }] = await Promise.all([
-    db.rpc("is_manager", { _user_id: userId }),
-    db.rpc("has_team", { _user_id: userId, _team: "administrativo" }),
-  ]);
-  return !!gestor || !!adm;
+// Só quem está em ACESSO_REVISAO_VALORES (lista de e-mails), nem gestão nem ADM por papel.
+async function podeRevisar(_db: SupabaseClient, userId: string) {
+  const { podeRevisarValores } = await import("@/lib/uso");
+  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  const { data, error } = await supabaseAdmin.auth.admin.getUserById(userId);
+  return !error && podeRevisarValores(data.user?.email);
 }
 
 export type LinhaRevisao = {
@@ -50,7 +51,7 @@ export const listarRevisaoValores = createServerFn({ method: "GET" })
   .handler(async ({ data, context }) => {
     const db = solto(context.supabase);
     if (!(await podeRevisar(db, context.userId)))
-      throw new Error("Só a gestão e o administrativo revisam valores");
+      throw new Error("A revisão de valores é restrita");
     const POR_PAGINA = 50;
     let q = db
       .from("revisao_valores")
@@ -154,7 +155,7 @@ export const decidirRevisaoValor = createServerFn({ method: "POST" })
   )
   .handler(async ({ data, context }) => {
     if (!(await podeRevisar(solto(context.supabase), context.userId)))
-      throw new Error("Só a gestão e o administrativo revisam valores");
+      throw new Error("A revisão de valores é restrita");
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const db = solto(supabaseAdmin);
     const { data: linha, error } = await db
