@@ -57,6 +57,7 @@ import {
   BadgeDollarSign,
   GraduationCap,
   FileText,
+  Workflow,
 } from "lucide-react";
 import lidiLogo from "@/assets/lidi-logo-white.png";
 import grouLogo from "@/assets/grou-logo.png";
@@ -321,6 +322,7 @@ const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
     label: "Administração",
     items: [
       { to: "/usuarios", label: "Usuários", icon: Users, managerOnly: true },
+      { to: "/automacoes", label: "Automações", icon: Workflow, managerOnly: true },
       { to: "/configuracoes", label: "Configurações", icon: SettingsIcon, managerOnly: true },
       { to: "/uso", label: "Logs de uso", icon: ScrollText, emails: ACESSO_LOGS_USO },
       {

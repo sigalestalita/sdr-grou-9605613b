@@ -229,6 +229,8 @@ const ROUTE_ACCESS: RouteAccess[] = [
   // Faturamento: Administrativo (e gestão). O servidor confere de novo.
   { prefix: "/faturamento", teams: ["administrativo"] },
   { prefix: "/revisao-valores", teams: ["administrativo"] },
+  // Automações: só a gestão (lista de times vazia = só quem acessa tudo).
+  { prefix: "/automacoes", teams: [] },
   // Turmas: o ADM monta e aprova; comercial/CS inscrevem; a trainer faz check-in.
   {
     prefix: "/turmas",
