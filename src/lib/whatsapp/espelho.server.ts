@@ -78,8 +78,35 @@ async function registrarDoContato(
       .in("provider_message_id", ids.slice(i, i + 100));
     for (const r of jaEntraram ?? []) vistos.add(r.provider_message_id);
   }
-  const novas = msgs.filter((m) => !vistos.has(m.providerMessageId));
-  if (!novas.length) return;
+  const todasNovas = msgs.filter((m) => !vistos.has(m.providerMessageId));
+  /*
+   * Reação, edição e "apagar para todos" (do celular ou do histórico) mexem no
+   * balão original. Edição sem o original no Compass vira balão com o texto.
+   */
+  const { aplicarAcaoEmMensagem } = await import("./acoes-em-mensagem.server");
+  const acoes = todasNovas.filter((m) => m.acao);
+  // Aplicadas depois de gravar o lote: no histórico, o original e a reação vêm juntos.
+  const aplicarAcoes = async () => {
+    const sobra: typeof todasNovas = [];
+    for (const m of acoes) {
+      const aplicou = await aplicarAcaoEmMensagem(
+        admin,
+        m.acao!,
+        m.fromBusiness ? "time" : "cliente",
+        new Date(m.timestamp).toISOString(),
+      );
+      if (!aplicou && m.acao!.tipo === "edicao") sobra.push(m);
+    }
+    return sobra;
+  };
+  const novas = todasNovas.filter((m) => !m.acao);
+  if (!novas.length) {
+    const sobra = await aplicarAcoes();
+    if (!sobra.length) return;
+    // Edição de mensagem que o Compass não tem: vira balão com o texto novo.
+    novas.push(...sobra);
+    acoes.length = 0;
+  }
 
   const { acharLeadPorTelefone, acharContatoPorTelefone } = await import("./lead-match.server");
   let contato = await acharContatoPorTelefone(admin, telefone);
@@ -176,6 +203,9 @@ async function registrarDoContato(
     } else if (m.mediaId) {
       metadata = { ...(metadata as object), provider_media_id: m.mediaId };
     }
+    if (m.extra) {
+      metadata = { ...(metadata as object), ...(m.extra as Record<string, Json>) };
+    }
 
     const status = statusDoEspelho(m);
     linhas.push({
@@ -206,6 +236,7 @@ async function registrarDoContato(
       await admin.from("whatsapp_messages").insert(linha as never);
     }
   }
+  if (acoes.length) await aplicarAcoes();
 
   const ultima = novas[novas.length - 1];
   const ultimaEm = new Date(ultima.timestamp).toISOString();

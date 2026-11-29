@@ -35,7 +35,11 @@ async function readConfig(admin: Admin): Promise<InboundAlertConfig> {
   };
 }
 
-async function log(admin: Admin, status: "ok" | "error" | "skipped", detail: Record<string, unknown>) {
+async function log(
+  admin: Admin,
+  status: "ok" | "error" | "skipped",
+  detail: Record<string, unknown>,
+) {
   try {
     await admin
       .from("integration_logs")

@@ -7,6 +7,7 @@ import {
   sendMediaFromStorage,
   sendTemplateToConversation,
   ocultarMensagemNoCrm,
+  reagirMensagem,
 } from "@/lib/whatsapp.functions";
 import { listTemplates } from "@/lib/whatsapp-templates.functions";
 import { explainWhatsappError } from "@/lib/whatsapp/send-error";
@@ -38,6 +39,7 @@ import {
   Paperclip,
   Target,
   EyeOff,
+  SmilePlus,
 } from "lucide-react";
 
 type Msg = {
@@ -54,12 +56,20 @@ type Msg = {
   delivered_at: string | null;
   read_at: string | null;
   media_url: string | null;
+  provider_message_id?: string | null;
   metadata?: {
     source?: string | null;
     template_name?: string | null;
     rendered_body?: string | null;
+    reacoes?: Array<{ emoji: string; de: "cliente" | "time"; em: string }>;
+    editada_em?: string | null;
+    texto_original?: string | null;
+    apagada_em?: string | null;
+    figurinha?: boolean;
   } | null;
 };
+
+const EMOJIS_RAPIDOS = ["👍", "❤️", "😂", "😮", "😢", "🙏"];
 
 export function ConversationView({ conversationId }: { conversationId: string }) {
   const listFn = useServerFn(listMessages);
@@ -78,6 +88,17 @@ export function ConversationView({ conversationId }: { conversationId: string })
    * mensagem entregue. Some do histórico para a conversa não confundir quem
    * for atender, e o registro continua no banco.
    */
+  const reagirFn = useServerFn(reagirMensagem);
+  const reagir = useMutation({
+    mutationFn: (v: { messageId: string; emoji: string }) => reagirFn({ data: v }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["wa-messages", conversationId] }),
+    onError: (e) =>
+      toast.error(
+        e instanceof Error
+          ? `Não deu para reagir: ${e.message}`
+          : "Não deu para reagir (fora da janela de 24h, o WhatsApp não aceita)",
+      ),
+  });
   const ocultar = useMutation({
     mutationFn: (messageId: string) => ocultarFn({ data: { messageId, oculta: true } }),
     onSuccess: () => {
@@ -257,6 +278,11 @@ export function ConversationView({ conversationId }: { conversationId: string })
                 m={msg}
                 leadName={data.lead?.name ?? null}
                 onOcultar={() => ocultar.mutate(msg.id)}
+                onReagir={
+                  msg.provider_message_id
+                    ? (emoji) => reagir.mutate({ messageId: msg.id, emoji })
+                    : undefined
+                }
               />
             </Fragment>
           );
@@ -492,10 +518,13 @@ function MessageBubble({
   m,
   leadName,
   onOcultar,
+  onReagir,
 }: {
   m: Msg;
   leadName?: string | null;
   onOcultar?: () => void;
+  /** Reagir como no celular (emoji vazio tira a reação do time). */
+  onReagir?: (emoji: string) => void;
 }) {
   const mine =
     m.sender_type === "sdr" ||
@@ -510,6 +539,11 @@ function MessageBubble({
       : null;
   const displayBody = templateFallback ?? m.body;
   const isAudio = m.message_type === "audio" || m.media_mime?.startsWith("audio/");
+  const isImagem = m.message_type === "image" || !!m.media_mime?.startsWith("image/");
+  const isVideo = m.message_type === "video" || !!m.media_mime?.startsWith("video/");
+  const figurinha = !!m.metadata?.figurinha;
+  const reacoes = m.metadata?.reacoes ?? [];
+  const minhaReacao = reacoes.find((r) => r.de === "time")?.emoji ?? null;
   const senderLabel =
     m.sender_type === "bot"
       ? "IA"
@@ -557,6 +591,22 @@ function MessageBubble({
               <source src={m.media_url} type={m.media_mime ?? undefined} />
               Seu navegador não suporta reprodução de áudio.
             </audio>
+          ) : isImagem ? (
+            <a href={m.media_url} target="_blank" rel="noreferrer" className="mb-1 block">
+              <img
+                src={m.media_url}
+                alt={figurinha ? "Figurinha" : "Imagem"}
+                loading="lazy"
+                className={`rounded-lg object-contain ${figurinha ? "h-28 w-28" : "max-h-72 max-w-[260px]"}`}
+              />
+            </a>
+          ) : isVideo ? (
+            <video
+              controls
+              preload="metadata"
+              className="mb-1 max-h-72 max-w-[280px] rounded-lg"
+              src={m.media_url}
+            />
           ) : (
             <a
               href={m.media_url}
@@ -575,7 +625,16 @@ function MessageBubble({
             <span>Áudio recebido sem arquivo disponível</span>
           </div>
         ) : null}
-        {displayBody && <p className="whitespace-pre-wrap break-words">{displayBody}</p>}
+        {displayBody && (
+          <p
+            className={`whitespace-pre-wrap break-words ${m.metadata?.apagada_em ? "line-through opacity-60" : ""}`}
+          >
+            {displayBody}
+          </p>
+        )}
+        {m.metadata?.apagada_em && (
+          <p className="mt-0.5 text-[10px] italic opacity-70">Apagada por quem enviou</p>
+        )}
         <div
           className={`flex items-center gap-1 mt-1 text-[10px] ${mine ? "text-primary-foreground/70" : "text-muted-foreground"}`}
         >
@@ -585,10 +644,56 @@ function MessageBubble({
               minute: "2-digit",
             })}
           </span>
+          {m.metadata?.editada_em && (
+            <span
+              className="italic"
+              title={m.metadata.texto_original ? `Antes: ${m.metadata.texto_original}` : "Editada"}
+            >
+              · editada
+            </span>
+          )}
           {mine && <StatusIcon status={m.status} />}
         </div>
         {mine && m.status === "failed" && <FailureNote error={m.error} />}
+        {reacoes.length > 0 && (
+          <div className={`-mb-1 mt-1 flex gap-1 ${mine ? "justify-end" : "justify-start"}`}>
+            {reacoes.map((r) => (
+              <span
+                key={`${r.de}-${r.emoji}`}
+                title={r.de === "time" ? "Reação do time" : "Reação do cliente"}
+                className="rounded-full bg-background/90 px-1.5 text-[13px] leading-5 text-foreground shadow ring-1 ring-border"
+              >
+                {r.emoji}
+              </span>
+            ))}
+          </div>
+        )}
       </div>
+      {onReagir && (
+        <Popover>
+          <PopoverTrigger asChild>
+            <button
+              type="button"
+              title="Reagir"
+              className={`text-muted-foreground opacity-0 transition-opacity hover:text-foreground group-hover:opacity-100 ${mine ? "order-first" : ""}`}
+            >
+              <SmilePlus className="h-3.5 w-3.5" />
+            </button>
+          </PopoverTrigger>
+          <PopoverContent className="flex w-auto gap-1 p-1.5" side="top">
+            {EMOJIS_RAPIDOS.map((e) => (
+              <button
+                key={e}
+                type="button"
+                onClick={() => onReagir(minhaReacao === e ? "" : e)}
+                className={`rounded-md px-1.5 py-1 text-lg hover:bg-muted ${minhaReacao === e ? "bg-muted" : ""}`}
+              >
+                {e}
+              </button>
+            ))}
+          </PopoverContent>
+        </Popover>
+      )}
     </div>
   );
 }

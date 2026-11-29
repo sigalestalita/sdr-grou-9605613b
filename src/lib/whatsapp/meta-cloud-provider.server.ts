@@ -18,6 +18,7 @@ import type {
   WaInboundMessage,
   WaStatusUpdate,
   WaMessageType,
+  AcaoEmMensagem,
 } from "./provider-types";
 
 const DEFAULT_BASE = "https://graph.facebook.com/v21.0";
@@ -46,6 +47,12 @@ function buildPayload(input: WaSendInput): Record<string, unknown> {
       return { ...base, type: "audio", audio: { link: input.mediaUrl } };
     case "file":
       return { ...base, type: "document", document: { link: input.mediaUrl, caption: input.body } };
+    case "reaction":
+      return {
+        ...base,
+        type: "reaction",
+        reaction: { message_id: input.reactionTo, emoji: input.body ?? "" },
+      };
     case "template": {
       const components: Array<Record<string, unknown>> = [];
       const header = input.templateHeaderParams?.map((v) => String(v ?? "")) ?? [];
@@ -109,13 +116,18 @@ type MensagemMeta = {
 };
 
 /** Tipo, texto e mídia de uma mensagem — igual para recebida, eco e histórico. */
-function lerConteudo(m: MensagemMeta): {
+export function lerConteudo(m: MensagemMeta): {
   type: WaMessageType;
   body?: string;
   mediaId?: string;
   mediaUrl?: string;
   mediaMime?: string;
+  acao?: AcaoEmMensagem;
+  extra?: Record<string, unknown>;
 } {
+  // Campos dos tipos menos comuns: a Meta muda os nomes com o tempo, então a leitura é tolerante.
+  const x = m as unknown as Record<string, Record<string, unknown> | undefined>;
+  const txt = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : undefined);
   switch (m.type) {
     case "text":
       return { type: "text", body: m.text?.body };
@@ -127,6 +139,17 @@ function lerConteudo(m: MensagemMeta): {
         mediaUrl: m.image?.url,
         mediaMime: m.image?.mime_type,
       };
+    case "sticker": {
+      // Figurinha é uma imagem (webp): baixa e mostra como imagem.
+      const st = x.sticker as { id?: string; url?: string; mime_type?: string } | undefined;
+      return {
+        type: "image",
+        mediaId: st?.id,
+        mediaUrl: st?.url,
+        mediaMime: st?.mime_type ?? "image/webp",
+        extra: { figurinha: true },
+      };
+    }
     case "video":
       return {
         type: "video",
@@ -150,8 +173,121 @@ function lerConteudo(m: MensagemMeta): {
         mediaUrl: m.document?.url,
         mediaMime: m.document?.mime_type,
       };
+    case "location": {
+      const l = (x.location ?? {}) as {
+        latitude?: number;
+        longitude?: number;
+        name?: string;
+        address?: string;
+      };
+      const mapa =
+        l.latitude != null && l.longitude != null
+          ? `https://www.google.com/maps?q=${l.latitude},${l.longitude}`
+          : "";
+      return {
+        type: "text",
+        body: ["📍 Localização", l.name, l.address, mapa].filter(Boolean).join("\n"),
+        extra: { localizacao: l },
+      };
+    }
+    case "contacts": {
+      const lista = ((m as unknown as { contacts?: unknown[] }).contacts ?? []) as Array<{
+        name?: { formatted_name?: string; first_name?: string };
+        phones?: Array<{ phone?: string; wa_id?: string }>;
+        emails?: Array<{ email?: string }>;
+        org?: { company?: string };
+      }>;
+      const contatos = lista.map((c) => ({
+        nome: c.name?.formatted_name ?? c.name?.first_name ?? null,
+        telefones: (c.phones ?? []).map((p) => p.phone ?? p.wa_id).filter(Boolean),
+        emails: (c.emails ?? []).map((e) => e.email).filter(Boolean),
+        empresa: c.org?.company ?? null,
+      }));
+      return {
+        type: "text",
+        body: contatos.length
+          ? contatos
+              .map((c) =>
+                [`👤 ${c.nome ?? "Contato"}`, c.empresa, ...c.telefones, ...c.emails]
+                  .filter(Boolean)
+                  .join(" · "),
+              )
+              .join("\n")
+          : "👤 Contato compartilhado",
+        extra: { contatos },
+      };
+    }
+    case "button":
+      return { type: "text", body: txt(x.button?.text) ?? txt(x.button?.payload) ?? "[botão]" };
+    case "interactive": {
+      const i = (x.interactive ?? {}) as {
+        button_reply?: { title?: string };
+        list_reply?: { title?: string; description?: string };
+      };
+      return {
+        type: "text",
+        body: txt(i.button_reply?.title) ?? txt(i.list_reply?.title) ?? "[resposta de botão]",
+      };
+    }
+    case "reaction": {
+      const r = (x.reaction ?? {}) as { message_id?: string; emoji?: string };
+      return {
+        type: "text",
+        body: r.emoji ? `Reagiu ${r.emoji}` : "Tirou a reação",
+        ...(r.message_id
+          ? { acao: { tipo: "reacao", alvo: r.message_id, emoji: r.emoji ?? "" } }
+          : {}),
+      };
+    }
+    case "edit": {
+      const e = (x.edit ?? {}) as {
+        original_message_id?: string;
+        message_id?: string;
+        id?: string;
+        message?: { text?: { body?: string }; caption?: string };
+        text?: { body?: string };
+      };
+      const alvo = e.original_message_id ?? e.message_id ?? e.id;
+      const novoTexto =
+        txt(e.message?.text?.body) ?? txt(e.text?.body) ?? txt(e.message?.caption) ?? "";
+      return {
+        type: "text",
+        body: novoTexto ? `✏️ ${novoTexto}` : "✏️ Mensagem editada",
+        ...(alvo && novoTexto ? { acao: { tipo: "edicao", alvo, novoTexto } } : {}),
+      };
+    }
+    case "revoke": {
+      const r = (x.revoke ?? {}) as {
+        original_message_id?: string;
+        message_id?: string;
+        id?: string;
+      };
+      const alvo = r.original_message_id ?? r.message_id ?? r.id;
+      return {
+        type: "text",
+        body: "🚫 Mensagem apagada por quem enviou",
+        ...(alvo ? { acao: { tipo: "apagada", alvo } } : {}),
+      };
+    }
+    case "media_placeholder":
+      return {
+        type: "text",
+        body: "📎 Mídia do histórico do celular (a Meta não envia o arquivo: veja no aparelho)",
+      };
+    case "unsupported":
+    case "errors":
+      return {
+        type: "text",
+        body: "⚠️ Mensagem que o WhatsApp não repassa ao sistema (ex.: enquete, visualização única)",
+        extra: { bruto: { type: m.type, errors: (m as unknown as { errors?: unknown }).errors } },
+      };
     default:
-      return { type: "text", body: `[${m.type} não suportado]` };
+      // Tipo novo: guarda o corpo cru para dar para tratar depois.
+      return {
+        type: "text",
+        body: `[${m.type}]`,
+        extra: { bruto: m as unknown as Record<string, unknown> },
+      };
   }
 }
 
