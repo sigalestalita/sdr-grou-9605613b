@@ -39,7 +39,7 @@ export const getNegocio = createServerFn({ method: "GET" })
     const { data: negocio, error } = await supabase
       .from("deals")
       .select(
-        `${DEAL_COLS}, companies:company_id(id, nome, segmento, num_funcionarios, cidade, estado)`,
+        `${DEAL_COLS}, provenance, companies:company_id(id, nome, segmento, num_funcionarios, cidade, estado)`,
       )
       .eq("id", data.id)
       .maybeSingle();
