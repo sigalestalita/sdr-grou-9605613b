@@ -324,6 +324,8 @@ export async function sendEmail(input: {
   html: string;
   text: string;
   attachments?: Attachment[];
+  /** Cabeçalhos extras (ex.: In-Reply-To/References numa resposta). */
+  headers?: Record<string, string>;
 }): Promise<string | null> {
   const key = process.env.RESEND_API_KEY;
   const lovableKey = process.env.LOVABLE_API_KEY;
@@ -345,6 +347,7 @@ export async function sendEmail(input: {
       html: input.html,
       text: input.text,
       ...(input.attachments?.length ? { attachments: input.attachments } : {}),
+      ...(input.headers && Object.keys(input.headers).length ? { headers: input.headers } : {}),
     }),
   });
   const body = await res.text();
