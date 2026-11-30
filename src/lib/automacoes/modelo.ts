@@ -30,6 +30,7 @@ export const TIPOS_GATILHO = [
   "sem_atividade",
   "email_aberto",
   "email_clicado",
+  "publico",
 ] as const;
 export type TipoGatilho = (typeof TIPOS_GATILHO)[number];
 
@@ -72,6 +73,12 @@ export const GATILHOS: Record<TipoGatilho, { nome: string; ajuda: string; entida
       ajuda: "Clique em e-mail de campanha (lead) ou de outra automação (lead, negócio, cliente).",
       entidades: ["lead", "negocio", "cliente"],
     },
+    publico: {
+      nome: "Quem se encaixa no filtro (público)",
+      ajuda:
+        "Entra todo registro que passa no filtro, inclusive os antigos (ex.: negócios ganhos de 01/10 a 31/10, leads que abriram o e-mail X). Cada um entra uma vez; quem passar a se encaixar depois também entra.",
+      entidades: ["lead", "negocio", "cliente", "ticket"],
+    },
   };
 
 /** Campo de data que o gatilho "data" olha, por entidade. */
@@ -102,8 +109,15 @@ export const OPERADORES = [
   "em",
   "maior",
   "menor",
+  "entre",
+  "ultimos_dias",
+  "proximos_dias",
+  "antes",
+  "depois",
   "vazio",
   "preenchido",
+  "aconteceu",
+  "nao_aconteceu",
 ] as const;
 export type Operador = (typeof OPERADORES)[number];
 export const NOME_OPERADOR: Record<Operador, string> = {
@@ -113,77 +127,250 @@ export const NOME_OPERADOR: Record<Operador, string> = {
   em: "é um destes",
   maior: "é maior que",
   menor: "é menor que",
+  entre: "está entre",
+  ultimos_dias: "nos últimos (dias)",
+  proximos_dias: "nos próximos (dias)",
+  antes: "antes de",
+  depois: "depois de",
   vazio: "está vazio",
   preenchido: "está preenchido",
+  aconteceu: "sim",
+  nao_aconteceu: "não",
 };
 
-export type TipoCampo = "texto" | "numero" | "pessoa" | "etapa" | "lista" | "data";
-export type Campo = { campo: string; nome: string; tipo: TipoCampo; opcoes?: string[] };
+export type TipoCampo =
+  | "texto"
+  | "numero"
+  | "pessoa"
+  | "etapa"
+  | "lista"
+  | "data"
+  | "funil"
+  /** Aconteceu ou não (e-mail recebido, WhatsApp respondido…), com período e referência opcionais. */
+  | "sinal";
+export type Campo = {
+  campo: string;
+  nome: string;
+  tipo: TipoCampo;
+  opcoes?: string[];
+  /** Grupo no seletor: "Lead", "Empresa", "E-mail", "WhatsApp"… */
+  grupo?: string;
+  /** Sinal com referência: qual campanha de e-mail ou qual formulário/página. */
+  ref?: "campanha" | "formulario";
+};
 
-/** Campos que dá para usar em condições (e que a IA conhece), por entidade. */
+/** Operadores que fazem sentido para cada tipo de campo. */
+export const OPERADORES_POR_TIPO: Record<TipoCampo, Operador[]> = {
+  texto: ["igual", "diferente", "contem", "em", "vazio", "preenchido"],
+  lista: ["igual", "diferente", "em", "vazio", "preenchido"],
+  pessoa: ["igual", "diferente", "em", "vazio", "preenchido"],
+  etapa: ["igual", "diferente", "em"],
+  funil: ["igual", "diferente", "em"],
+  numero: ["igual", "diferente", "maior", "menor", "entre", "vazio", "preenchido"],
+  data: [
+    "entre",
+    "ultimos_dias",
+    "proximos_dias",
+    "antes",
+    "depois",
+    "igual",
+    "vazio",
+    "preenchido",
+  ],
+  sinal: ["aconteceu", "nao_aconteceu"],
+};
+
+/* Campos de outras partes, que valem para várias entidades (o banco resolve). */
+const CAMPOS_EMPRESA: Campo[] = [
+  { campo: "empresa.nome", nome: "Nome da empresa", tipo: "texto", grupo: "Empresa" },
+  { campo: "empresa.segmento", nome: "Segmento", tipo: "texto", grupo: "Empresa" },
+  { campo: "empresa.porte", nome: "Porte", tipo: "texto", grupo: "Empresa" },
+  {
+    campo: "empresa.num_funcionarios",
+    nome: "Nº de funcionários",
+    tipo: "numero",
+    grupo: "Empresa",
+  },
+  { campo: "empresa.cidade", nome: "Cidade", tipo: "texto", grupo: "Empresa" },
+  { campo: "empresa.estado", nome: "Estado (UF)", tipo: "texto", grupo: "Empresa" },
+  { campo: "empresa.fonte_original", nome: "Fonte original", tipo: "texto", grupo: "Empresa" },
+  { campo: "empresa.cliente", nome: "É cliente ativo do CS", tipo: "sinal", grupo: "Empresa" },
+  { campo: "empresa.comprou", nome: "Já comprou (negócio ganho)", tipo: "sinal", grupo: "Empresa" },
+];
+const CAMPOS_EMAIL: Campo[] = [
+  {
+    campo: "email.recebeu",
+    nome: "Recebeu e-mail",
+    tipo: "sinal",
+    grupo: "E-mail",
+    ref: "campanha",
+  },
+  { campo: "email.abriu", nome: "Abriu e-mail", tipo: "sinal", grupo: "E-mail", ref: "campanha" },
+  {
+    campo: "email.clicou",
+    nome: "Clicou em e-mail",
+    tipo: "sinal",
+    grupo: "E-mail",
+    ref: "campanha",
+  },
+  { campo: "email.descadastrou", nome: "Pediu descadastro", tipo: "sinal", grupo: "E-mail" },
+];
+const CAMPOS_WHATSAPP: Campo[] = [
+  { campo: "whatsapp.respondeu", nome: "Respondeu no WhatsApp", tipo: "sinal", grupo: "WhatsApp" },
+  {
+    campo: "whatsapp.recebeu",
+    nome: "Recebeu mensagem no WhatsApp",
+    tipo: "sinal",
+    grupo: "WhatsApp",
+  },
+];
+const CAMPO_FORMULARIO: Campo = {
+  campo: "formulario.converteu",
+  nome: "Converteu em formulário/página",
+  tipo: "sinal",
+  grupo: "Formulários",
+  ref: "formulario",
+};
+
+/**
+ * Campos que dá para usar em filtros e condições (e que a IA conhece), por
+ * entidade. O banco tem a mesma lista em automacao_expr — mudou aqui, mude lá.
+ */
 export const CAMPOS: Record<Entidade, Campo[]> = {
   lead: [
-    { campo: "name", nome: "Nome", tipo: "texto" },
-    { campo: "email", nome: "E-mail", tipo: "texto" },
-    { campo: "company_name", nome: "Empresa", tipo: "texto" },
-    {
-      campo: "lead_type",
-      nome: "Tipo",
-      tipo: "lista",
-      opcoes: ["empresa", "pessoa_fisica", "consultoria"],
-    },
-    { campo: "company_size", nome: "Porte", tipo: "texto" },
-    { campo: "priority", nome: "Prioridade", tipo: "lista", opcoes: ["alta", "media", "baixa"] },
-    { campo: "source", nome: "Origem", tipo: "texto" },
-    { campo: "campaign", nome: "Campanha", tipo: "texto" },
-    { campo: "form_name", nome: "Formulário", tipo: "texto" },
-    { campo: "assigned_to", nome: "SDR", tipo: "pessoa" },
-    { campo: "stage_id", nome: "Etapa", tipo: "etapa" },
+    ...(
+      [
+        { campo: "name", nome: "Nome", tipo: "texto" },
+        { campo: "email", nome: "E-mail", tipo: "texto" },
+        { campo: "phone", nome: "Telefone", tipo: "texto" },
+        { campo: "company_name", nome: "Empresa (como veio no lead)", tipo: "texto" },
+        {
+          campo: "lead_type",
+          nome: "Tipo",
+          tipo: "lista",
+          opcoes: ["empresa", "pessoa_fisica", "consultoria"],
+        },
+        { campo: "company_size", nome: "Porte", tipo: "texto" },
+        { campo: "company_segment", nome: "Segmento", tipo: "texto" },
+        { campo: "position", nome: "Cargo", tipo: "texto" },
+        {
+          campo: "priority",
+          nome: "Prioridade",
+          tipo: "lista",
+          opcoes: ["alta", "media", "baixa"],
+        },
+        { campo: "source", nome: "Origem", tipo: "texto" },
+        { campo: "channel", nome: "Canal", tipo: "texto" },
+        { campo: "campaign", nome: "Campanha", tipo: "texto" },
+        { campo: "ad_name", nome: "Anúncio", tipo: "texto" },
+        { campo: "form_name", nome: "Formulário (Meta/RD)", tipo: "texto" },
+        { campo: "assigned_to", nome: "SDR", tipo: "pessoa" },
+        { campo: "executivo_id", nome: "Executivo", tipo: "pessoa" },
+        { campo: "stage_id", nome: "Etapa", tipo: "etapa" },
+        { campo: "lost_reason", nome: "Motivo de perda", tipo: "texto" },
+        { campo: "score", nome: "Pontuação", tipo: "numero" },
+        { campo: "cadence_status", nome: "Status da cadência", tipo: "texto" },
+        { campo: "created_at", nome: "Entrou em", tipo: "data" },
+        { campo: "converted_at", nome: "Converteu em", tipo: "data" },
+        { campo: "first_approach_at", nome: "1º contato em", tipo: "data" },
+        { campo: "meeting_booked_at", nome: "Reunião marcada em", tipo: "data" },
+        { campo: "meeting_at", nome: "Data da reunião", tipo: "data" },
+        { campo: "last_touch_at", nome: "Último toque em", tipo: "data" },
+      ] as Campo[]
+    ).map((c) => ({ ...c, grupo: "Lead" })),
+    ...CAMPOS_EMPRESA,
+    ...CAMPOS_EMAIL,
+    ...CAMPOS_WHATSAPP,
+    CAMPO_FORMULARIO,
   ],
   negocio: [
-    { campo: "nome", nome: "Nome do negócio", tipo: "texto" },
-    { campo: "amount", nome: "Valor", tipo: "numero" },
-    { campo: "pipeline_id", nome: "Funil", tipo: "texto" },
-    { campo: "stage_id", nome: "Etapa", tipo: "etapa" },
-    {
-      campo: "temperatura",
-      nome: "Temperatura",
-      tipo: "lista",
-      opcoes: ["fria", "morna", "quente"],
-    },
-    { campo: "fonte", nome: "Fonte", tipo: "texto" },
-    { campo: "produtos_texto", nome: "Produtos", tipo: "texto" },
-    { campo: "executivo_user_id", nome: "Executivo", tipo: "pessoa" },
-    { campo: "owner_user_id", nome: "Dono", tipo: "pessoa" },
+    ...(
+      [
+        { campo: "nome", nome: "Nome do negócio", tipo: "texto" },
+        { campo: "status", nome: "Situação", tipo: "lista", opcoes: ["open", "won", "lost"] },
+        { campo: "amount", nome: "Valor", tipo: "numero" },
+        { campo: "pipeline_id", nome: "Funil", tipo: "funil" },
+        { campo: "stage_id", nome: "Etapa", tipo: "etapa" },
+        {
+          campo: "temperatura",
+          nome: "Temperatura",
+          tipo: "lista",
+          opcoes: ["fria", "morna", "quente"],
+        },
+        { campo: "fonte", nome: "Origem (fonte)", tipo: "texto" },
+        { campo: "campanha", nome: "Campanha", tipo: "texto" },
+        {
+          campo: "tipo_venda",
+          nome: "Tipo de venda",
+          tipo: "lista",
+          opcoes: ["novos", "novos_consultoria", "upsell", "cross_sell", "indicacao", "self_guru"],
+        },
+        { campo: "categoria_venda", nome: "Categoria da venda", tipo: "texto" },
+        { campo: "produtos_texto", nome: "Produtos", tipo: "texto" },
+        { campo: "lost_reason", nome: "Motivo de perda", tipo: "texto" },
+        { campo: "executivo_user_id", nome: "Executivo", tipo: "pessoa" },
+        { campo: "owner_user_id", nome: "Dono", tipo: "pessoa" },
+        { campo: "sdr_user_id", nome: "SDR", tipo: "pessoa" },
+        { campo: "created_at", nome: "Criado em", tipo: "data" },
+        { campo: "closed_at", nome: "Fechado em (ganho/perdido)", tipo: "data" },
+        { campo: "reuniao_em", nome: "Reunião em", tipo: "data" },
+        { campo: "proposta_aceita_em", nome: "Proposta aceita em", tipo: "data" },
+        { campo: "faturado_em", nome: "Faturado em", tipo: "data" },
+      ] as Campo[]
+    ).map((c) => ({ ...c, grupo: "Negócio" })),
+    ...CAMPOS_EMPRESA,
+    ...CAMPOS_EMAIL,
+    ...CAMPOS_WHATSAPP,
+    CAMPO_FORMULARIO,
   ],
   cliente: [
-    { campo: "nome_empresa", nome: "Empresa", tipo: "texto" },
-    { campo: "tipo_servico", nome: "Serviço", tipo: "texto" },
-    { campo: "journey_stage", nome: "Etapa da jornada", tipo: "texto" },
-    {
-      campo: "current_signal",
-      nome: "Sinaleira",
-      tipo: "lista",
-      opcoes: ["verde", "amarelo", "vermelho", "preto", "sem_dado"],
-    },
-    { campo: "health_score", nome: "Saúde (0-100)", tipo: "numero" },
-    { campo: "aporte_valor", nome: "Valor do contrato", tipo: "numero" },
-    { campo: "porte", nome: "Porte", tipo: "texto" },
-    { campo: "setor", nome: "Setor", tipo: "texto" },
-    { campo: "cs_responsavel_id", nome: "CS responsável", tipo: "pessoa" },
-    { campo: "comercial_responsavel_id", nome: "Executivo da conta", tipo: "pessoa" },
+    ...(
+      [
+        { campo: "nome_empresa", nome: "Empresa", tipo: "texto" },
+        { campo: "tipo_servico", nome: "Serviço", tipo: "texto" },
+        { campo: "journey_stage", nome: "Etapa da jornada", tipo: "texto" },
+        {
+          campo: "current_signal",
+          nome: "Sinaleira",
+          tipo: "lista",
+          opcoes: ["verde", "amarelo", "vermelho", "preto", "sem_dado"],
+        },
+        { campo: "health_score", nome: "Saúde (0-100)", tipo: "numero" },
+        { campo: "aporte_valor", nome: "Valor do contrato", tipo: "numero" },
+        { campo: "porte", nome: "Porte", tipo: "texto" },
+        { campo: "setor", nome: "Setor", tipo: "texto" },
+        { campo: "cs_responsavel_id", nome: "CS responsável", tipo: "pessoa" },
+        { campo: "comercial_responsavel_id", nome: "Executivo da conta", tipo: "pessoa" },
+        { campo: "ativo", nome: "Ativo", tipo: "lista", opcoes: ["sim", "nao"] },
+        { campo: "data_renovacao", nome: "Renovação do contrato", tipo: "data" },
+        { campo: "data_inicio_contrato", nome: "Início do contrato", tipo: "data" },
+        { campo: "last_contact_at", nome: "Último contato em", tipo: "data" },
+        { campo: "created_at", nome: "Cliente desde", tipo: "data" },
+      ] as Campo[]
+    ).map((c) => ({ ...c, grupo: "Cliente" })),
+    ...CAMPOS_EMPRESA,
+    ...CAMPOS_WHATSAPP,
+    CAMPO_FORMULARIO,
   ],
   ticket: [
-    { campo: "titulo", nome: "Título", tipo: "texto" },
-    {
-      campo: "prioridade",
-      nome: "Prioridade",
-      tipo: "lista",
-      opcoes: ["baixa", "normal", "alta", "urgente"],
-    },
-    { campo: "categoria", nome: "Categoria", tipo: "texto" },
-    { campo: "status", nome: "Status", tipo: "texto" },
-    { campo: "responsavel_id", nome: "Responsável", tipo: "pessoa" },
+    ...(
+      [
+        { campo: "titulo", nome: "Título", tipo: "texto" },
+        {
+          campo: "prioridade",
+          nome: "Prioridade",
+          tipo: "lista",
+          opcoes: ["baixa", "normal", "alta", "urgente"],
+        },
+        { campo: "categoria", nome: "Categoria", tipo: "texto" },
+        { campo: "status", nome: "Status", tipo: "texto" },
+        { campo: "canal", nome: "Canal", tipo: "texto" },
+        { campo: "responsavel_id", nome: "Responsável", tipo: "pessoa" },
+        { campo: "created_at", nome: "Aberto em", tipo: "data" },
+        { campo: "resolvido_em", nome: "Resolvido em", tipo: "data" },
+      ] as Campo[]
+    ).map((c) => ({ ...c, grupo: "Ticket" })),
+    ...CAMPOS_EMPRESA,
   ],
 };
 
@@ -191,6 +378,13 @@ export const CondicaoSchema = z.object({
   campo: z.string().min(1).max(60),
   op: z.enum(OPERADORES),
   valor: z.union([z.string(), z.number(), z.array(z.string())]).optional(),
+  /** "entre": de/até (datas aaaa-mm-dd ou números); sinais: período opcional. */
+  de: z.string().max(40).optional(),
+  ate: z.string().max(40).optional(),
+  /** "ultimos_dias"/"proximos_dias" e sinais "nos últimos N dias". */
+  dias: z.number().int().min(0).max(3650).optional(),
+  /** Sinal com referência: id da campanha de e-mail ou do formulário. */
+  ref: z.string().uuid().optional(),
 });
 export type Condicao = z.infer<typeof CondicaoSchema>;
 
@@ -354,9 +548,20 @@ const PassoSimplesSchema = z.discriminatedUnion("tipo", [
     id: Id,
     tipo: z.literal("enviar_email"),
     para: z.union([z.literal("contato"), Destino]).default("contato"),
-    remetente: z.enum(["responsavel", "grou"]).default("responsavel"),
-    assunto: z.string().min(1).max(180),
-    corpo: z.string().min(1).max(8000),
+    /** responsavel: e-mail de quem cuida; grou: marketing@; personalizado: nome/e-mail abaixo. */
+    remetente: z.enum(["responsavel", "grou", "personalizado"]).default("responsavel"),
+    remetente_nome: z.string().max(120).optional(),
+    remetente_email: z
+      .string()
+      .regex(/^[^@\s]+@grougp\.com\.br$/i, "O remetente precisa ser @grougp.com.br")
+      .optional(),
+    responder_para: z.string().email().optional(),
+    assunto: z.string().min(1).max(200),
+    preheader: z.string().max(200).nullable().optional(),
+    /** Mesmo formato do e-mail marketing: "texto" (marcações) ou "html". */
+    formato: z.enum(["texto", "html"]).optional(),
+    corpo: z.string().min(1).max(60000),
+    imagem_topo: z.string().url().nullable().optional(),
   }),
   z.object({ id: Id, tipo: z.literal("enviar_whatsapp"), template_id: z.string().uuid() }),
   z.object({
@@ -525,6 +730,33 @@ export const AutomacaoSchema = z.object({
 export type Automacao = z.infer<typeof AutomacaoSchema>;
 
 /** O que não faz sentido junto (a tela e a IA mostram antes de salvar). */
+/** Campo existe na entidade, operador combina com o tipo e há valor quando precisa. */
+export function problemasDasCondicoes(entidade: Entidade, condicoes: Condicao[]): string[] {
+  const p: string[] = [];
+  for (const c of condicoes) {
+    const campo = CAMPOS[entidade].find((f) => f.campo === c.campo);
+    if (!campo) {
+      p.push(`Campo "${c.campo}" não existe em ${NOME_ENTIDADE[entidade]}.`);
+      continue;
+    }
+    if (!OPERADORES_POR_TIPO[campo.tipo].includes(c.op)) {
+      p.push(`"${campo.nome}" não aceita "${NOME_OPERADOR[c.op]}".`);
+      continue;
+    }
+    const vazio = (x: unknown) => x == null || (typeof x === "string" && !x.trim());
+    if (c.op === "entre" && vazio(c.de) && vazio(c.ate))
+      p.push(`"${campo.nome}": informe o início e/ou o fim do período.`);
+    if ((c.op === "ultimos_dias" || c.op === "proximos_dias") && c.dias == null)
+      p.push(`"${campo.nome}": informe quantos dias.`);
+    if (
+      ["igual", "diferente", "contem", "em", "maior", "menor", "antes", "depois"].includes(c.op) &&
+      (vazio(c.valor) || (Array.isArray(c.valor) && !c.valor.length))
+    )
+      p.push(`"${campo.nome}": informe o valor.`);
+  }
+  return p;
+}
+
 export function problemasDaAutomacao(a: Automacao): string[] {
   const p: string[] = [];
   const g = GATILHOS[a.gatilho.tipo];
@@ -534,10 +766,9 @@ export function problemasDaAutomacao(a: Automacao): string[] {
     p.push("Escolha ao menos uma etapa.");
   if ((a.gatilho.tipo === "data" || a.gatilho.tipo === "sem_atividade") && a.gatilho.dias == null)
     p.push("Informe o número de dias do gatilho.");
-  const campos = new Set(CAMPOS[a.gatilho.entidade].map((c) => c.campo));
-  for (const c of a.condicoes)
-    if (!campos.has(c.campo))
-      p.push(`Campo "${c.campo}" não existe em ${NOME_ENTIDADE[a.gatilho.entidade]}.`);
+  p.push(...problemasDasCondicoes(a.gatilho.entidade, a.condicoes));
+  if (a.gatilho.tipo === "publico" && a.condicoes.length === 0)
+    p.push("No gatilho “público”, defina ao menos um filtro (senão entram todos os registros).");
   const todos = todosOsPassos(a.passos);
   const emails = new Set(todos.filter((s) => s.tipo === "enviar_email").map((s) => s.id));
   todos.forEach((s, i) => {
@@ -554,8 +785,8 @@ export function problemasDaAutomacao(a: Automacao): string[] {
       )
         p.push(`Passo ${i + 1}: o "se" aponta para um e-mail que não está no fluxo.`);
       if (s.condicao.tipo === "campos")
-        for (const c of s.condicao.condicoes)
-          if (!campos.has(c.campo)) p.push(`Passo ${i + 1}: campo "${c.campo}" não existe.`);
+        for (const x of problemasDasCondicoes(a.gatilho.entidade, s.condicao.condicoes))
+          p.push(`Passo ${i + 1}: ${x}`);
     }
   });
   if (todos.every((s) => s.tipo === "esperar" || s.tipo === "se"))
@@ -601,6 +832,8 @@ export function resumoDoGatilho(g: Gatilho, nomeEtapa?: (id: string) => string):
       return `${ent} abre e-mail${g.campanha_id ? " da campanha" : g.automacao_id ? " de uma automação" : ""}`;
     case "email_clicado":
       return `${ent} clica em e-mail${g.campanha_id ? " da campanha" : g.automacao_id ? " de uma automação" : ""}`;
+    case "publico":
+      return `${ent}: quem se encaixa no filtro`;
   }
 }
 
@@ -611,6 +844,30 @@ export type Cenario = { id: string; titulo: string; para: string; automacao: Aut
 const esperar = (dias: number, horas = 0): Passo => ({ tipo: "esperar", dias, horas });
 
 export const CENARIOS: Cenario[] = [
+  {
+    id: "abriu-sem-resposta",
+    titulo: "Abriu e-mail e não respondeu no WhatsApp",
+    para: "SDR",
+    automacao: {
+      nome: "Leads que abriram e-mail e não responderam",
+      descricao:
+        "Público: leads que abriram algum e-mail nos últimos 30 dias e não responderam no WhatsApp nesse período. Cria tarefa para a SDR ligar.",
+      gatilho: { tipo: "publico", entidade: "lead" },
+      condicoes: [
+        { campo: "email.abriu", op: "aconteceu", dias: 30 },
+        { campo: "whatsapp.respondeu", op: "nao_aconteceu", dias: 30 },
+      ],
+      limite_diario: 50,
+      passos: [
+        {
+          tipo: "criar_tarefa",
+          para: "sdr",
+          titulo: "Ligar para {{nome}}: abriu e-mail e não respondeu",
+          prazo_dias: 1,
+        },
+      ],
+    },
+  },
   {
     id: "renovacao-60",
     titulo: "Renovação: 60 dias antes",

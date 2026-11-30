@@ -5,13 +5,15 @@ import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import {
   AutomacaoSchema,
   CAMPOS,
+  CondicaoSchema,
+  problemasDasCondicoes,
+  OPERADORES_POR_TIPO,
   CAMPOS_EDITAVEIS,
   CAMPO_DATA,
   DESTINOS,
   ENTIDADES,
   GATILHOS,
   NOME_ENTIDADE,
-  OPERADORES,
   PASSOS,
   VARIAVEIS,
   comIds,
@@ -51,6 +53,11 @@ async function catalogo(db: Db) {
         .limit(100),
       db.from("automacoes").select("id, nome").order("nome"),
     ]);
+  const { data: ativos } = await db
+    .from("mkt_ativos")
+    .select("id, nome, tipo")
+    .order("nome")
+    .limit(200);
   return {
     campanhas: ((campanhas.data ?? []) as Array<{ id: string; nome: string | null }>).map((c) => ({
       id: c.id,
@@ -60,6 +67,9 @@ async function catalogo(db: Db) {
       id: a.id,
       nome: a.nome,
     })),
+    formularios: ((ativos ?? []) as Array<{ id: string; nome: string; tipo: string | null }>).map(
+      (f) => ({ id: f.id, nome: f.tipo ? `${f.nome} (${f.tipo})` : f.nome }),
+    ),
     etapasLead: ((etapasLead.data ?? []) as Array<{ id: string; name: string }>).map((e) => ({
       id: e.id,
       nome: e.name,
@@ -292,7 +302,18 @@ function manualParaIa(c: CatalogoAutomacoes): string {
             .join(", "),
       ).join(" || "),
   );
-  linhas.push("OPERADORES: " + OPERADORES.join(", ") + ". Em 'em', valor é lista de textos.");
+  linhas.push(
+    "TIPOS DE CAMPO e operadores: " +
+      Object.entries(OPERADORES_POR_TIPO)
+        .map(([t, ops]) => `${t}: ${ops.join("/")}`)
+        .join("; ") +
+      ". Condição = {campo, op, valor?, de?, ate?, dias?, ref?}. 'em': valor é lista. 'entre': de/ate (datas aaaa-mm-dd ou números). " +
+      "'ultimos_dias'/'proximos_dias': dias. Sinal (aconteceu/nao_aconteceu): de/ate ou dias opcionais = período; ref = id da campanha (email.*) ou do formulário (formulario.converteu). " +
+      "Campos com ponto (empresa.*, email.*, whatsapp.*, formulario.*) vêm de outras partes do CRM. Valores de status do negócio: open/won/lost.",
+  );
+  linhas.push(
+    "GATILHO publico: entra todo registro que passa nas condições (inclusive antigos), cada um uma vez; use-o para 'leads que X de tal a tal data', 'negócios ganhos de tal a tal data' etc. As condições viram o filtro do público.",
+  );
   linhas.push(
     "PASSOS (tipo → entidades): " +
       Object.entries(PASSOS)
@@ -301,7 +322,7 @@ function manualParaIa(c: CatalogoAutomacoes): string {
   );
   linhas.push(
     "Formato dos passos: esperar{dias,horas}; notificar{para,titulo,mensagem?}; criar_tarefa{para,titulo,prazo_dias}; " +
-      "enviar_email{para:'contato'|destino,remetente:'responsavel'|'grou',assunto,corpo}; enviar_whatsapp{template_id}; " +
+      "enviar_email{para:'contato'|destino,remetente:'responsavel'|'grou'|'personalizado',remetente_nome?,remetente_email?(@grougp.com.br),assunto,preheader?,formato:'texto'|'html',corpo} (corpo 'texto' usa as marcações do e-mail marketing: # título, **negrito**, [texto](url), [[Botão|https://url]], linha em branco separa parágrafos; variáveis {{primeiro_nome|padrão}}); enviar_whatsapp{template_id}; " +
       "mudar_campo{campo,valor}; adicionar_tag{tag}; criar_negocio{nome,pipeline_id?,valor?,para}; " +
       "abrir_ticket{titulo,prioridade:baixa|normal|alta|urgente}; webhook{url https}.",
   );
@@ -328,6 +349,7 @@ function manualParaIa(c: CatalogoAutomacoes): string {
         .join("; "),
   );
   linhas.push("CAMPANHAS DE E-MAIL: " + c.campanhas.map((x) => `${x.nome}=${x.id}`).join("; "));
+  linhas.push("FORMULÁRIOS/PÁGINAS: " + c.formularios.map((x) => `${x.nome}=${x.id}`).join("; "));
   linhas.push("AUTOMAÇÕES: " + c.automacoes.map((x) => `${x.nome}=${x.id}`).join("; "));
   linhas.push("PESSOAS: " + c.pessoas.map((p) => `${p.nome}=${p.id}`).join("; "));
   linhas.push(
@@ -460,4 +482,31 @@ export const montarAutomacaoComIa = createServerFn({ method: "POST" })
       };
     }
     throw new Error(`A IA não conseguiu montar uma automação válida. ${ultimoErro}`);
+  });
+
+/** Quantos registros passam no filtro agora (para conferir antes de ligar). */
+export const contarPublico = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) =>
+    z
+      .object({
+        entidade: z.enum(ENTIDADES),
+        condicoes: z.array(CondicaoSchema).max(20),
+      })
+      .parse(d),
+  )
+  .handler(async ({ data, context }) => {
+    await exigirGestao(context.supabase, context.userId);
+    const problemas = problemasDasCondicoes(data.entidade, data.condicoes);
+    if (problemas.length) return { total: null, problemas };
+    const { data: n, error } = await (
+      context.supabase as unknown as {
+        rpc: (
+          f: string,
+          a: unknown,
+        ) => Promise<{ data: unknown; error: { message: string } | null }>;
+      }
+    ).rpc("automacao_contar_publico", { _entidade: data.entidade, _condicoes: data.condicoes });
+    if (error) throw new Error(error.message);
+    return { total: Number(n ?? 0), problemas: [] as string[] };
   });

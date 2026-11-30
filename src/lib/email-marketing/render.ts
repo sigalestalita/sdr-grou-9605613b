@@ -35,6 +35,8 @@ export type OpcoesRender = {
   urlDescadastro: string;
   /** Imagem do topo da campanha (URL https). Sem ela, vai o logo da Grou. */
   imagemTopo?: string | null;
+  /** Variáveis além das do contato (ex.: {{responsavel}}, {{link}} nas automações). */
+  extras?: Record<string, string>;
 };
 
 /** Logo da Grou no topo de todo e-mail que não tem imagem própria. */
@@ -219,7 +221,9 @@ export function rastrearLinksHtml(html: string, link: (u: string) => string): st
 }
 
 export function renderEmail(o: OpcoesRender): { html: string; texto: string; assunto: string } {
-  const vars = variaveis(o.contato);
+  // extras (ex.: variáveis das automações); o que o contato tem preenchido vale mais.
+  const vars: Record<string, string> = { ...(o.extras ?? {}) };
+  for (const [k, v] of Object.entries(variaveis(o.contato))) if (v) vars[k] = v;
   const link = o.urlClique ?? ((u: string) => u);
   const corpo = trocar(o.corpo, vars);
   const miolo = o.formato === "html" ? rastrearLinksHtml(corpo, link) : textoParaHtml(corpo, link);
@@ -262,8 +266,8 @@ ${o.urlAbertura ? `<img src="${esc(o.urlAbertura)}" width="1" height="1" alt="" 
 }
 
 /** Variáveis usadas no texto que o Compass não conhece. */
-export function variaveisDesconhecidas(texto: string): string[] {
-  const conhecidas = new Set(["nome", "primeiro_nome", "empresa", "email"]);
+export function variaveisDesconhecidas(texto: string, extras: string[] = []): string[] {
+  const conhecidas = new Set(["nome", "primeiro_nome", "empresa", "email", ...extras]);
   const achadas = [...texto.matchAll(/\{\{\s*([a-z_]+)/gi)].map((m) => m[1].toLowerCase());
   return [...new Set(achadas.filter((v) => !conhecidas.has(v)))];
 }
