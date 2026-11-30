@@ -494,7 +494,19 @@ function NegocioPage() {
               {n.fonte ? (
                 <div className="flex justify-between gap-2">
                   <dt>Origem</dt>
-                  <dd className="text-foreground">{String(n.fonte)}</dd>
+                  <dd className="text-right text-foreground">
+                    {String(n.fonte)}
+                    {(n.provenance as { fonte?: string; fonte_de?: string } | null)?.fonte ===
+                      "derivada" && (
+                      <span
+                        className="block text-[10px] text-muted-foreground"
+                        title="O negócio não tinha origem; o Compass deduziu. Edite o negócio para trocar."
+                      >
+                        automática ·{" "}
+                        {(n.provenance as { fonte_de?: string }).fonte_de ?? "deduzida"}
+                      </span>
+                    )}
+                  </dd>
                 </div>
               ) : null}
               {n.ordem_compra_numero ? (

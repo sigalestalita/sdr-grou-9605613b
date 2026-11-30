@@ -291,6 +291,9 @@ function applyWithProvenance(
   const patch: Row = {};
   for (const [k, v] of Object.entries(incoming)) {
     if (prov[k] === "manual") continue;
+    // Origem deduzida pelo Compass (deals_fonte_derivada): o RD sem fonte não a apaga.
+    if (prov[k] === "derivada" && (v == null || v === "" || /^desconhecido$/i.test(String(v))))
+      continue;
     if (existing && mesmoValor(existing[k], v)) continue;
     patch[k] = v;
     prov[k] = source;
