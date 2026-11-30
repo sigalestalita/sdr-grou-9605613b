@@ -331,7 +331,12 @@ export async function storeInboundEmail(payload: InboundEmail) {
 
   const { error } = await supabaseAdmin.from("cs_emails").upsert(
     {
-      message_id: payload.messageId ?? `${from ?? "?"}-${payload.receivedAt ?? Date.now()}`,
+      // Alguns servidores (CipNet) mandam "<>": não serve de chave, senão um e-mail sobrescreve o outro.
+      message_id:
+        (payload.messageId && payload.messageId.replace(/[<>\s]/g, "").length > 3
+          ? payload.messageId
+          : null) ??
+        `${from ?? "?"}-${payload.receivedAt ?? Date.now()}-${(payload.subject ?? "").slice(0, 60)}`,
       direction: outbound ? "outbound" : "inbound",
       from_email: from,
       from_name: payload.fromName ?? null,

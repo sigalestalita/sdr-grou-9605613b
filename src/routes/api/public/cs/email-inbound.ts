@@ -52,6 +52,49 @@ export const Route = createFileRoute("/api/public/cs/email-inbound")({
           return [];
         };
 
+        /*
+         * devolver_para: além de gravar, entrega o e-mail na caixa da pessoa
+         * (e-mails retidos no redirecionamento; ver devolver-email.server.ts).
+         * Anexos chegam como att{n}_name / att{n}_type / att{n}_b64.
+         */
+        let devolvido: string | null = null;
+        const devolverPara = str("devolver_para");
+        if (devolverPara) {
+          const { podeDevolverPara, devolverEmail } =
+            await import("@/lib/cs/devolver-email.server");
+          if (!podeDevolverPara(devolverPara))
+            return new Response("devolver_para só aceita caixas @grougp.com.br", { status: 400 });
+          const anexos: Array<{ nome: string; tipo: string | null; base64: string }> = [];
+          for (let i = 1; i <= 10; i++) {
+            const b64 = (str(`att${i}_b64`) ?? "").replace(/\s+/g, "");
+            if (b64)
+              anexos.push({
+                nome: str(`att${i}_name`) ?? `anexo-${i}`,
+                tipo: str(`att${i}_type`),
+                base64: b64,
+              });
+          }
+          try {
+            devolvido = await devolverEmail({
+              para: devolverPara.trim().toLowerCase(),
+              fromEmail: str("from_email") ?? str("from"),
+              fromName: str("from_name"),
+              to: arr("to"),
+              cc: arr("cc"),
+              subject: str("subject"),
+              text: str("text"),
+              html: str("html"),
+              date: str("date") ?? str("received_at"),
+              anexos,
+            });
+          } catch (e) {
+            const message = e instanceof Error ? e.message : "erro";
+            console.error("[cs email devolver]", message);
+            // 500: o Make guarda o e-mail na fila e tenta de novo.
+            return new Response(`Falha ao devolver: ${message}`, { status: 500 });
+          }
+        }
+
         try {
           const result = await storeInboundEmail({
             messageId: str("message_id") ?? str("messageId"),
@@ -65,10 +108,13 @@ export const Route = createFileRoute("/api/public/cs/email-inbound")({
             receivedAt: str("received_at") ?? str("date"),
             mailbox: str("mailbox") ?? str("envelope_to"),
           });
-          return Response.json(result);
+          return Response.json({ ...result, devolvido });
         } catch (e) {
           const message = e instanceof Error ? e.message : "erro";
           console.error("[cs email inbound]", message);
+          // Já devolvido à caixa: não faz o Make repetir por causa do registro no CRM.
+          if (devolvido)
+            return Response.json({ ok: true, devolvido, gravado: false, erro: message });
           return new Response(message, { status: 500 });
         }
       },
