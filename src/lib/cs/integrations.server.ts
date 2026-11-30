@@ -247,6 +247,11 @@ export type InboundEmail = {
   html?: string | null;
   receivedAt?: string | null;
   mailbox?: string | null;
+  /** Para juntar a conversa (cabeçalhos In-Reply-To e References). */
+  inReplyTo?: string | null;
+  references?: string[] | null;
+  /** Só nomes dos anexos (o conteúdo fica no e-mail original). */
+  anexos?: string[] | null;
 };
 
 function emailDomain(address: string | null | undefined): string | null {
@@ -258,7 +263,7 @@ function emailDomain(address: string | null | undefined): string | null {
 const FREE_MAIL = ["gmail.com", "hotmail.com", "outlook.com", "yahoo.com", "icloud.com"];
 
 /** Cliente dono de um endereço: contato exato, senão domínio corporativo. */
-async function clientForAddress(address: string | null): Promise<string | null> {
+export async function clientForAddress(address: string | null): Promise<string | null> {
   if (!address) return null;
   const { data: contact } = await supabaseAdmin
     .from("cs_contacts")
@@ -350,8 +355,11 @@ export async function storeInboundEmail(payload: InboundEmail) {
       client_uid: clientUid,
       owner_user_id: ownerUserId,
       mailbox,
+      in_reply_to: payload.inReplyTo?.trim() || null,
+      referencias: payload.references?.length ? payload.references : null,
+      anexos: payload.anexos?.length ? payload.anexos.map((nome) => ({ nome })) : null,
       raw: payload as never,
-    },
+    } as never,
     { onConflict: "message_id" },
   );
   if (error) throw new Error(error.message);

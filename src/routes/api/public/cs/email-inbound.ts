@@ -107,6 +107,12 @@ export const Route = createFileRoute("/api/public/cs/email-inbound")({
             html: str("html") ?? str("body_html"),
             receivedAt: str("received_at") ?? str("date"),
             mailbox: str("mailbox") ?? str("envelope_to"),
+            inReplyTo: str("in_reply_to"),
+            references: (str("references") ?? "").split(/[\s,]+/).filter((x) => x.includes("@")),
+            anexos: (str("anexos") ?? "")
+              .split("|")
+              .map((x) => x.trim())
+              .filter(Boolean),
           });
           return Response.json({ ...result, devolvido });
         } catch (e) {
