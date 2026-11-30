@@ -1,7 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { ContasComAlerta } from "@/components/inicio/contas-com-alerta";
 import { useMemo, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { endOfMonth, endOfWeek, format, startOfMonth, startOfWeek } from "date-fns";
 import { ptBR } from "date-fns/locale";
@@ -12,18 +12,27 @@ import {
   KanbanSquare,
   LifeBuoy,
   Send,
+  SlidersHorizontal,
   Target,
   Trophy,
   Users,
 } from "lucide-react";
 import { useAuth } from "@/lib/use-auth";
 import { useCurrentRole } from "@/lib/use-role";
-import { getWelcome, type GestaoComercialMetrics } from "@/lib/welcome.functions";
+import {
+  getWelcome,
+  salvarBlocosDoInicio,
+  type BlocoInicio,
+  type GestaoComercialMetrics,
+} from "@/lib/welcome.functions";
 import { accessLabel, TEAM_COLORS } from "@/lib/teams";
 import { moeda } from "@/lib/comercial/metas";
 import { CsHomeSections, Empty, Section } from "@/components/cs/cs-home";
 import { InicioAcoes } from "@/components/inicio/inicio-acoes";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import {
   Select,
   SelectContent,
@@ -165,6 +174,9 @@ function WelcomePage() {
               </SelectContent>
             </Select>
           )}
+          {d && viewingSelf && (
+            <EscolherBlocos disponiveis={d.disponiveis} escolhidos={d.blocosEscolhidos} />
+          )}
           <Select value={period} onValueChange={(v) => setPeriod(v as Period)}>
             <SelectTrigger className="h-8 w-40 text-xs">
               <CalendarClock className="mr-1 h-3.5 w-3.5 text-muted-foreground" />
@@ -185,22 +197,25 @@ function WelcomePage() {
       {q.error && <Empty>{q.error instanceof Error ? q.error.message : "Erro ao carregar"}</Empty>}
 
       {d &&
+        !d.show.alertas &&
         !d.show.sdr &&
         !d.show.executivo &&
         !d.show.cs &&
         !d.show.gestaoSdr &&
         !d.show.gestaoComercial && (
-          <Section icon={LifeBuoy} title="Sem time ainda">
+          <Section icon={LifeBuoy} title={d.blocosEscolhidos ? "Nada escolhido" : "Sem time ainda"}>
             <Empty>
-              {viewingSelf
-                ? "Seu usuário ainda não está em nenhum time. Peça à gestão para incluir você em Administração → Usuários."
-                : "Essa pessoa ainda não está em nenhum time."}
+              {d.blocosEscolhidos
+                ? "Você escondeu todos os blocos. Use “Personalizar” no topo para escolher o que ver."
+                : viewingSelf
+                  ? "Seu usuário ainda não está em nenhum time. Peça à gestão para incluir você em Administração → Usuários."
+                  : "Essa pessoa ainda não está em nenhum time."}
             </Empty>
           </Section>
         )}
 
       {/* Gestão: contas com algo pedindo ação em algum time. */}
-      {d?.me.isManager && viewingSelf && <ContasComAlerta />}
+      {d?.show.alertas && viewingSelf && <ContasComAlerta />}
 
       {/* ---------------- SDR: o que fazer agora ---------------- */}
       {d?.sdr && (
@@ -490,6 +505,70 @@ function WelcomePage() {
       {/* Blocos do dia do CS (sempre sobre a pessoa logada) */}
       {d?.show.cs && viewingSelf && !role.loading && <CsHomeSections />}
     </div>
+  );
+}
+
+const NOME_DO_BLOCO: Record<BlocoInicio, string> = {
+  alertas: "Contas com alerta (gestão)",
+  sdr: "SDR: minhas métricas",
+  gestaoSdr: "Time de SDR (gestão)",
+  executivo: "Executivo comercial",
+  gestaoComercial: "Comercial do mês (gestão)",
+  cs: "Customer Success",
+};
+
+/**
+ * Quem tem vários papéis (gestão, super admin) escolhe o que quer ver no
+ * Início. Fica guardado por pessoa (visoes_salvas, objeto "inicio").
+ */
+function EscolherBlocos({
+  disponiveis,
+  escolhidos,
+}: {
+  disponiveis: Record<BlocoInicio, boolean>;
+  escolhidos: BlocoInicio[] | null;
+}) {
+  const qc = useQueryClient();
+  const salvarFn = useServerFn(salvarBlocosDoInicio);
+  const opcoes = (Object.keys(NOME_DO_BLOCO) as BlocoInicio[]).filter((k) => disponiveis[k]);
+  const salvar = useMutation({
+    mutationFn: (blocos: BlocoInicio[] | null) => salvarFn({ data: { blocos } }),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: ["welcome"] }),
+  });
+  if (opcoes.length < 2) return null;
+  const marcados = escolhidos ?? opcoes;
+  const alternar = (k: BlocoInicio) =>
+    salvar.mutate(marcados.includes(k) ? marcados.filter((x) => x !== k) : [...marcados, k]);
+  return (
+    <Popover>
+      <PopoverTrigger asChild>
+        <Button variant="outline" size="sm" className="h-8 text-xs">
+          <SlidersHorizontal className="mr-1 h-3.5 w-3.5" /> Personalizar
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent align="end" className="w-72 space-y-2">
+        <p className="text-[12px] font-semibold">O que aparece no seu Início</p>
+        {opcoes.map((k) => (
+          <label key={k} className="flex cursor-pointer items-center gap-2 text-[13px]">
+            <Checkbox
+              checked={marcados.includes(k)}
+              disabled={salvar.isPending}
+              onCheckedChange={() => alternar(k)}
+            />
+            {NOME_DO_BLOCO[k]}
+          </label>
+        ))}
+        {escolhidos && (
+          <button
+            type="button"
+            className="text-[11px] text-primary hover:underline"
+            onClick={() => salvar.mutate(null)}
+          >
+            Voltar ao padrão (ver tudo)
+          </button>
+        )}
+      </PopoverContent>
+    </Popover>
   );
 }
 
