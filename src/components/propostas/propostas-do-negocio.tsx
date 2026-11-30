@@ -11,7 +11,9 @@ import {
   Mail,
   MessageCircle,
   Plus,
+  Pencil,
   Presentation,
+  Trash2,
   XCircle,
 } from "lucide-react";
 import { formatDistanceToNowStrict } from "date-fns";
@@ -19,7 +21,9 @@ import { ptBR } from "date-fns/locale";
 import {
   cancelarProposta,
   dadosParaProposta,
+  editarProposta,
   enviarPropostaPorEmail,
+  excluirProposta,
   gerarProposta,
   listarPropostas,
   marcarPropostaEnviada,
@@ -121,6 +125,8 @@ function LinhaProposta({
   const qc = useQueryClient();
   const marcar = useServerFn(marcarPropostaEnviada);
   const cancelar = useServerFn(cancelarProposta);
+  const excluir = useServerFn(excluirProposta);
+  const [editando, setEditando] = useState(false);
   const st = STATUS_PROPOSTA[p.status] ?? STATUS_PROPOSTA.rascunho;
   const link = linkDaProposta(p.token);
   const ativa = !["substituida", "cancelada"].includes(p.status);
@@ -227,7 +233,32 @@ function LinhaProposta({
             />
           </>
         )}
+        {p.status !== "aceita" && (
+          <>
+            <Acao icon={Pencil} rotulo="Editar" onClick={() => setEditando(true)} />
+            <Acao
+              icon={Trash2}
+              rotulo="Excluir"
+              onClick={async () => {
+                const aviso = p.enviadaEm
+                  ? `Excluir a proposta nº ${p.numero}? Ela já foi enviada: o link que o cliente recebeu deixa de abrir. Não dá para desfazer.`
+                  : `Excluir a proposta nº ${p.numero}? Não dá para desfazer.`;
+                if (!confirm(aviso)) return;
+                try {
+                  await excluir({ data: { id: p.id } });
+                  toast.success(`Proposta nº ${p.numero} excluída`);
+                  atualizar();
+                } catch (e) {
+                  toast.error(e instanceof Error ? e.message : "Erro ao excluir");
+                }
+              }}
+            />
+          </>
+        )}
       </div>
+      {editando && (
+        <GerarPropostaDialog dealId={dealId} editar={p} onClose={() => setEditando(false)} />
+      )}
       {apresentando && (
         <ApresentacaoDialog p={p} onClose={() => setApresentando(false)} onFeito={atualizar} />
       )}
@@ -588,10 +619,20 @@ function Acao({
   );
 }
 
-function GerarPropostaDialog({ dealId, onClose }: { dealId: string; onClose: () => void }) {
+function GerarPropostaDialog({
+  dealId,
+  onClose,
+  editar,
+}: {
+  dealId: string;
+  onClose: () => void;
+  /** Editar esta proposta (mesmo número e link) em vez de gerar uma nova versão. */
+  editar?: PropostaLista;
+}) {
   const qc = useQueryClient();
   const dadosFn = useServerFn(dadosParaProposta);
   const gerarFn = useServerFn(gerarProposta);
+  const editarFn = useServerFn(editarProposta);
   const { data } = useQuery({
     queryKey: ["dados-proposta", dealId],
     queryFn: () => dadosFn({ data: { dealId } }),
@@ -606,28 +647,44 @@ function GerarPropostaDialog({ dealId, onClose }: { dealId: string; onClose: () 
 
   useEffect(() => {
     if (!data) return;
+    if (editar) {
+      // Começa com o que a proposta tem hoje.
+      const ids = (editar.conteudo.modelos ?? []).map((m) => m.id);
+      setModelos(ids.length ? ids : data.sugeridos);
+      setContato(editar.contatoId ?? "");
+      setPagamento(editar.conteudo.pagamento || data.pagamentoSugerido);
+      const emitida = new Date(`${editar.conteudo.emitidaEm}T12:00:00`);
+      const ate = editar.validadeAte ? new Date(`${editar.validadeAte}T12:00:00`) : null;
+      const dias = ate ? Math.round((ate.getTime() - emitida.getTime()) / 86400000) : NaN;
+      setValidade(Number.isFinite(dias) && dias > 0 ? dias : data.validadeDias);
+      setObs(editar.conteudo.observacoes ?? "");
+      return;
+    }
     setModelos(data.sugeridos);
     setContato(data.contatos[0]?.id ?? "");
     setPagamento(data.pagamentoSugerido);
     setValidade(data.validadeDias);
-  }, [data]);
+  }, [data, editar]);
 
   const gerar = useMutation({
-    mutationFn: () =>
-      gerarFn({
-        data: {
-          dealId,
-          modeloIds: modelos,
-          contactId: contato || null,
-          pagamento,
-          validadeDias: validade,
-          observacoes: obs,
-        },
-      }),
+    mutationFn: async () => {
+      const comum = {
+        modeloIds: modelos,
+        contactId: contato || null,
+        pagamento,
+        validadeDias: validade,
+        observacoes: obs,
+      };
+      if (editar) {
+        await editarFn({ data: { id: editar.id, ...comum } });
+        return { id: editar.id, token: editar.token, numero: editar.numero };
+      }
+      return gerarFn({ data: { dealId, ...comum } });
+    },
     onSuccess: async (r) => {
       qc.invalidateQueries({ queryKey: ["propostas", dealId] });
       if (!pdf) {
-        toast.success(`Proposta nº ${r.numero} gerada`);
+        toast.success(`Proposta nº ${r.numero} ${editar ? "atualizada" : "gerada"}`);
         window.open(`${linkDaProposta(r.token)}?previa=1`, "_blank");
         onClose();
         return;
@@ -658,9 +715,13 @@ function GerarPropostaDialog({ dealId, onClose }: { dealId: string; onClose: () 
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle>Gerar proposta</DialogTitle>
+          <DialogTitle>
+            {editar ? `Editar proposta nº ${editar.numero}` : "Gerar proposta"}
+          </DialogTitle>
           <DialogDescription>
-            Itens, descontos e impostos vêm do negócio. O texto vem do modelo de cada produto.
+            {editar
+              ? "Refaz a proposta com os itens atuais do negócio e o que você mudar aqui. Mantém o número e o link: quem já recebeu vê a versão corrigida."
+              : "Itens, descontos e impostos vêm do negócio. O texto vem do modelo de cada produto."}
           </DialogDescription>
         </DialogHeader>
         {!data ? (
@@ -732,13 +793,15 @@ function GerarPropostaDialog({ dealId, onClose }: { dealId: string; onClose: () 
               <Label className="text-[11px]">Observações (aparecem na proposta)</Label>
               <Textarea rows={3} value={obs} onChange={(e) => setObs(e.target.value)} />
             </div>
-            <div className="space-y-1">
-              <Label className="text-[11px]">
-                Apresentação em slides (opcional; sem PDF, mantém a da versão anterior, se houver)
-              </Label>
-              <EscolherPdf arquivo={pdf} onArquivo={setPdf} desabilitado={gerar.isPending} />
-              {progresso && <p className="text-[12px] text-muted-foreground">{progresso}</p>}
-            </div>
+            {(!editar || editar.status === "rascunho") && (
+              <div className="space-y-1">
+                <Label className="text-[11px]">
+                  Apresentação em slides (opcional; sem PDF, mantém a da versão anterior, se houver)
+                </Label>
+                <EscolherPdf arquivo={pdf} onArquivo={setPdf} desabilitado={gerar.isPending} />
+                {progresso && <p className="text-[12px] text-muted-foreground">{progresso}</p>}
+              </div>
+            )}
           </div>
         )}
         <DialogFooter>
@@ -749,7 +812,13 @@ function GerarPropostaDialog({ dealId, onClose }: { dealId: string; onClose: () 
             disabled={!data?.temItens || modelos.length === 0 || gerar.isPending}
             onClick={() => gerar.mutate()}
           >
-            {gerar.isPending || progresso ? "Gerando…" : "Gerar e ver"}
+            {gerar.isPending || progresso
+              ? editar
+                ? "Salvando…"
+                : "Gerando…"
+              : editar
+                ? "Salvar e ver"
+                : "Gerar e ver"}
           </Button>
         </DialogFooter>
       </DialogContent>

@@ -398,7 +398,7 @@ Responda SÓ com JSON: {"nome": string, "descricao": string, "titulo": string, "
 // Proposta do negócio
 // ---------------------------------------------------------------------------
 const COLS_PROPOSTA =
-  "id, numero, versao, status, token, deal_id, modelo_id, valor_total, valor_desconto, valor_impostos, valor_final, validade_ate, enviada_em, enviada_para, visualizada_em, visualizacoes, aceita_em, aceite, recusada_em, recusa_motivo, created_at, created_by, conteudo, avisos_emails";
+  "id, numero, versao, status, token, deal_id, contact_id, modelo_id, valor_total, valor_desconto, valor_impostos, valor_final, validade_ate, enviada_em, enviada_para, visualizada_em, visualizacoes, aceita_em, aceite, recusada_em, recusa_motivo, created_at, created_by, conteudo, avisos_emails";
 
 export const GerarPropostaSchema = z.object({
   dealId: z.string().uuid(),
@@ -410,12 +410,8 @@ export const GerarPropostaSchema = z.object({
 });
 export type GerarPropostaInput = z.infer<typeof GerarPropostaSchema>;
 
-/** Núcleo (também usado pela assistente, com o acesso de quem pede). */
-export async function gerarPropostaNucleo(
-  db: SupabaseClient,
-  userId: string,
-  data: GerarPropostaInput,
-) {
+/** Monta o conteúdo da proposta a partir dos itens do negócio e dos modelos escolhidos. */
+async function construirConteudo(db: SupabaseClient, userId: string, data: GerarPropostaInput) {
   const [{ data: deal }, { data: itens }, { data: modelos }, { data: eu }, contato] =
     await Promise.all([
       db
@@ -471,6 +467,16 @@ export async function gerarPropostaNucleo(
     })),
   });
 
+  return { conteudo, d, escolhidos };
+}
+
+/** Núcleo (também usado pela assistente, com o acesso de quem pede). */
+export async function gerarPropostaNucleo(
+  db: SupabaseClient,
+  userId: string,
+  data: GerarPropostaInput,
+) {
+  const { conteudo, d, escolhidos } = await construirConteudo(db, userId, data);
   const { data: ult } = await db
     .from("propostas")
     .select("versao, avisos_emails, apresentacao:conteudo->apresentacao")
@@ -602,6 +608,101 @@ export const dadosParaProposta = createServerFn({ method: "GET" })
     };
   });
 
+/**
+ * Editar uma proposta já criada ou enviada: refaz o conteúdo com os itens
+ * atuais do negócio e as escolhas do formulário, no MESMO registro (mesmo
+ * número e mesmo link — quem já recebeu passa a ver a versão corrigida). A
+ * apresentação em slides é mantida. Proposta aceita não muda: vira registro
+ * do que o cliente aceitou; para mudar, gera-se uma nova versão.
+ */
+export const EditarPropostaSchema = GerarPropostaSchema.omit({ dealId: true }).extend({
+  id: z.string().uuid(),
+});
+
+export const editarProposta = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => EditarPropostaSchema.parse(d))
+  .handler(async ({ data, context }) => {
+    const db = solto(context.supabase);
+    const { data: atual } = await db
+      .from("propostas")
+      .select("id, deal_id, status, numero, conteudo")
+      .eq("id", data.id)
+      .maybeSingle();
+    const p = atual as {
+      id: string;
+      deal_id: string;
+      status: string;
+      numero: number;
+      conteudo: ConteudoProposta;
+    } | null;
+    if (!p) throw new Error("Proposta não encontrada");
+    if (p.status === "aceita")
+      throw new Error("Proposta aceita não pode ser editada. Gere uma nova versão.");
+    const { id, ...resto } = data;
+    const { conteudo, escolhidos } = await construirConteudo(db, context.userId, {
+      ...resto,
+      dealId: p.deal_id,
+    });
+    if (p.conteudo?.apresentacao?.slides?.length) conteudo.apresentacao = p.conteudo.apresentacao;
+    const { error } = await db
+      .from("propostas")
+      .update({
+        contact_id: data.contactId,
+        modelo_id: escolhidos[0].id,
+        modelo_versao: escolhidos[0].versao,
+        conteudo,
+        valor_total: conteudo.totais.total,
+        valor_desconto: conteudo.totais.desconto,
+        valor_impostos: conteudo.totais.impostos,
+        valor_final: conteudo.totais.final,
+        validade_ate: conteudo.validadeAte,
+        // Cancelada/substituída editada volta a valer como rascunho.
+        ...(["cancelada", "substituida"].includes(p.status) ? { status: "rascunho" } : {}),
+        updated_at: new Date().toISOString(),
+      })
+      .eq("id", id);
+    if (error) throw new Error(error.message);
+    await db.from("deal_activities").insert({
+      deal_id: p.deal_id,
+      tipo: "proposta",
+      descricao: `Proposta nº ${p.numero} editada (${conteudo.itens.length} item(ns), ${conteudo.totais.final.toLocaleString("pt-BR", { style: "currency", currency: "BRL" })})`,
+      author_id: context.userId,
+    });
+    return { ok: true, id };
+  });
+
+/** Exclui uma proposta (criada ou enviada). Aceita não se exclui: é o registro do aceite. */
+export const excluirProposta = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => z.object({ id: z.string().uuid() }).parse(d))
+  .handler(async ({ data, context }) => {
+    const db = solto(context.supabase);
+    const { data: atual } = await db
+      .from("propostas")
+      .select("id, deal_id, status, numero")
+      .eq("id", data.id)
+      .maybeSingle();
+    const p = atual as { id: string; deal_id: string; status: string; numero: number } | null;
+    if (!p) throw new Error("Proposta não encontrada");
+    if (p.status === "aceita")
+      throw new Error("Proposta aceita não pode ser excluída (é o registro do aceite do cliente).");
+    const { error, count } = await db
+      .from("propostas")
+      .delete({ count: "exact" })
+      .eq("id", data.id)
+      .neq("status", "aceita");
+    if (error) throw new Error(error.message);
+    if (!count) throw new Error("Sem permissão para excluir esta proposta");
+    await db.from("deal_activities").insert({
+      deal_id: p.deal_id,
+      tipo: "proposta",
+      descricao: `Proposta nº ${p.numero} excluída`,
+      author_id: context.userId,
+    });
+    return { ok: true };
+  });
+
 export const gerarProposta = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d) => GerarPropostaSchema.parse(d))
@@ -631,6 +732,7 @@ export type PropostaLista = {
   recusaMotivo: string | null;
   /** Quem recebe os avisos por e-mail. Vazio: quem enviou a proposta. */
   avisosEmails: string[];
+  contatoId: string | null;
   criadaEm: string;
   autor: string | null;
   modelos: string[];
@@ -740,6 +842,7 @@ export const listarPropostas = createServerFn({ method: "GET" })
         recusadaEm: (r.recusada_em as string | null) ?? null,
         recusaMotivo: (r.recusa_motivo as string | null) ?? null,
         avisosEmails: (r.avisos_emails as string[] | null) ?? [],
+        contatoId: (r.contact_id as string | null) ?? null,
         criadaEm: String(r.created_at),
         autor: nome.get(r.created_by as string) ?? null,
         modelos: (conteudo?.modelos ?? []).map((m) => m.nome),
