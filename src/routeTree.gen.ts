@@ -102,6 +102,7 @@ import { Route as ApiPublicHooksCampanhasAgendadasRouteImport } from './routes/a
 import { Route as ApiPublicHooksEmailCampanhasRouteImport } from './routes/api/public/hooks/email-campanhas'
 import { Route as ApiPublicHooksEspelhoSdrRouteImport } from './routes/api/public/hooks/espelho-sdr'
 import { Route as ApiPublicHooksMetaAdsRouteImport } from './routes/api/public/hooks/meta-ads'
+import { Route as ApiPublicHooksMetaLeadsRouteImport } from './routes/api/public/hooks/meta-leads'
 import { Route as ApiPublicHooksMirrorRdRouteImport } from './routes/api/public/hooks/mirror-rd'
 import { Route as ApiPublicHooksNotifyEscalationsRouteImport } from './routes/api/public/hooks/notify-escalations'
 import { Route as ApiPublicHooksNotifyRedListRouteImport } from './routes/api/public/hooks/notify-red-list'
@@ -605,6 +606,11 @@ const ApiPublicHooksMetaAdsRoute = ApiPublicHooksMetaAdsRouteImport.update({
   path: '/api/public/hooks/meta-ads',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiPublicHooksMetaLeadsRoute = ApiPublicHooksMetaLeadsRouteImport.update({
+  id: '/api/public/hooks/meta-leads',
+  path: '/api/public/hooks/meta-leads',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiPublicHooksMirrorRdRoute = ApiPublicHooksMirrorRdRouteImport.update({
   id: '/api/public/hooks/mirror-rd',
   path: '/api/public/hooks/mirror-rd',
@@ -860,6 +866,7 @@ export interface FileRoutesByFullPath {
   '/api/public/hooks/email-campanhas': typeof ApiPublicHooksEmailCampanhasRoute
   '/api/public/hooks/espelho-sdr': typeof ApiPublicHooksEspelhoSdrRoute
   '/api/public/hooks/meta-ads': typeof ApiPublicHooksMetaAdsRoute
+  '/api/public/hooks/meta-leads': typeof ApiPublicHooksMetaLeadsRoute
   '/api/public/hooks/mirror-rd': typeof ApiPublicHooksMirrorRdRoute
   '/api/public/hooks/notify-escalations': typeof ApiPublicHooksNotifyEscalationsRoute
   '/api/public/hooks/notify-red-list': typeof ApiPublicHooksNotifyRedListRoute
@@ -980,6 +987,7 @@ export interface FileRoutesByTo {
   '/api/public/hooks/email-campanhas': typeof ApiPublicHooksEmailCampanhasRoute
   '/api/public/hooks/espelho-sdr': typeof ApiPublicHooksEspelhoSdrRoute
   '/api/public/hooks/meta-ads': typeof ApiPublicHooksMetaAdsRoute
+  '/api/public/hooks/meta-leads': typeof ApiPublicHooksMetaLeadsRoute
   '/api/public/hooks/mirror-rd': typeof ApiPublicHooksMirrorRdRoute
   '/api/public/hooks/notify-escalations': typeof ApiPublicHooksNotifyEscalationsRoute
   '/api/public/hooks/notify-red-list': typeof ApiPublicHooksNotifyRedListRoute
@@ -1104,6 +1112,7 @@ export interface FileRoutesById {
   '/api/public/hooks/email-campanhas': typeof ApiPublicHooksEmailCampanhasRoute
   '/api/public/hooks/espelho-sdr': typeof ApiPublicHooksEspelhoSdrRoute
   '/api/public/hooks/meta-ads': typeof ApiPublicHooksMetaAdsRoute
+  '/api/public/hooks/meta-leads': typeof ApiPublicHooksMetaLeadsRoute
   '/api/public/hooks/mirror-rd': typeof ApiPublicHooksMirrorRdRoute
   '/api/public/hooks/notify-escalations': typeof ApiPublicHooksNotifyEscalationsRoute
   '/api/public/hooks/notify-red-list': typeof ApiPublicHooksNotifyRedListRoute
@@ -1228,6 +1237,7 @@ export interface FileRouteTypes {
     | '/api/public/hooks/email-campanhas'
     | '/api/public/hooks/espelho-sdr'
     | '/api/public/hooks/meta-ads'
+    | '/api/public/hooks/meta-leads'
     | '/api/public/hooks/mirror-rd'
     | '/api/public/hooks/notify-escalations'
     | '/api/public/hooks/notify-red-list'
@@ -1348,6 +1358,7 @@ export interface FileRouteTypes {
     | '/api/public/hooks/email-campanhas'
     | '/api/public/hooks/espelho-sdr'
     | '/api/public/hooks/meta-ads'
+    | '/api/public/hooks/meta-leads'
     | '/api/public/hooks/mirror-rd'
     | '/api/public/hooks/notify-escalations'
     | '/api/public/hooks/notify-red-list'
@@ -1471,6 +1482,7 @@ export interface FileRouteTypes {
     | '/api/public/hooks/email-campanhas'
     | '/api/public/hooks/espelho-sdr'
     | '/api/public/hooks/meta-ads'
+    | '/api/public/hooks/meta-leads'
     | '/api/public/hooks/mirror-rd'
     | '/api/public/hooks/notify-escalations'
     | '/api/public/hooks/notify-red-list'
@@ -1522,6 +1534,7 @@ export interface RootRouteChildren {
   ApiPublicHooksEmailCampanhasRoute: typeof ApiPublicHooksEmailCampanhasRoute
   ApiPublicHooksEspelhoSdrRoute: typeof ApiPublicHooksEspelhoSdrRoute
   ApiPublicHooksMetaAdsRoute: typeof ApiPublicHooksMetaAdsRoute
+  ApiPublicHooksMetaLeadsRoute: typeof ApiPublicHooksMetaLeadsRoute
   ApiPublicHooksMirrorRdRoute: typeof ApiPublicHooksMirrorRdRoute
   ApiPublicHooksNotifyEscalationsRoute: typeof ApiPublicHooksNotifyEscalationsRoute
   ApiPublicHooksNotifyRedListRoute: typeof ApiPublicHooksNotifyRedListRoute
@@ -2205,6 +2218,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPublicHooksMetaAdsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/public/hooks/meta-leads': {
+      id: '/api/public/hooks/meta-leads'
+      path: '/api/public/hooks/meta-leads'
+      fullPath: '/api/public/hooks/meta-leads'
+      preLoaderRoute: typeof ApiPublicHooksMetaLeadsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/hooks/mirror-rd': {
       id: '/api/public/hooks/mirror-rd'
       path: '/api/public/hooks/mirror-rd'
@@ -2616,6 +2636,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiPublicHooksEmailCampanhasRoute: ApiPublicHooksEmailCampanhasRoute,
   ApiPublicHooksEspelhoSdrRoute: ApiPublicHooksEspelhoSdrRoute,
   ApiPublicHooksMetaAdsRoute: ApiPublicHooksMetaAdsRoute,
+  ApiPublicHooksMetaLeadsRoute: ApiPublicHooksMetaLeadsRoute,
   ApiPublicHooksMirrorRdRoute: ApiPublicHooksMirrorRdRoute,
   ApiPublicHooksNotifyEscalationsRoute: ApiPublicHooksNotifyEscalationsRoute,
   ApiPublicHooksNotifyRedListRoute: ApiPublicHooksNotifyRedListRoute,

@@ -68,3 +68,19 @@ describe("leads do Meta", () => {
     expect(l.payload.submitted_at).toBe("2026-10-19T22:11:00.000Z");
   });
 });
+
+describe("perguntas dos formulários da Grou", () => {
+  it("casa as perguntas do formulário de certificação", () => {
+    expect(campoDaPergunta("Onde você atua?", "Sou pessoa física")).toBe("tipo");
+    expect(campoDaPergunta("Porte da empresa", "11 a 50")).toBe("porte");
+    expect(campoDaPergunta("Qual é o seu cargo:", "Analista")).toBe("cargo");
+    expect(campoDaPergunta("Qual o maior desafio que você enfrenta hoje?", "x")).toBe("dor");
+    expect(campoDaPergunta("Quando podemos agendar sua demonstração gratuita?", "Amanhã")).toBe(
+      "demo_free",
+    );
+    expect(campoDaPergunta("[Grou] Departamento", "RH")).toBe("area");
+    expect(campoDaPergunta("work_email", "a@b.com")).toBe("email");
+    expect(campoDaPergunta("phone_number", "51999")).toBe("telefone");
+    expect(campoDaPergunta("company_name", "Grou")).toBe("empresa");
+  });
+});

@@ -13,6 +13,7 @@ import {
   conferirPlanilhaNoPipeline,
 } from "@/lib/sheets.functions";
 import { getStatusMetaLeads } from "@/lib/meta-leads.functions";
+import { MetaLeadsCard } from "@/components/meta-leads-card";
 import { ContaAzulConexaoCard } from "@/components/faturamento/conta-azul";
 import { SalesCoachIntegracaoCard } from "@/components/sales-coach-integracao-card";
 import { Card } from "@/components/ui/card";
@@ -305,50 +306,7 @@ function SettingsPage() {
         </div>
       </Card>
 
-      {metaLeads && (
-        <Card className="p-5 space-y-3">
-          <div className="flex justify-between items-center">
-            <h2 className="font-semibold">Leads do Meta Ads direto no kanban</h2>
-            <Badge variant={metaLeads.faltando.length ? "secondary" : "default"}>
-              {metaLeads.faltando.length ? "Falta configurar" : "Ativo"}
-            </Badge>
-          </div>
-          <p className="text-xs text-muted-foreground">
-            O Meta avisa este endereço a cada formulário enviado e o lead cai em "Novo" na hora, sem
-            passar pela planilha. A planilha continua ligada como reserva: o lead que já entrou por
-            aqui ela reconhece e pula.
-          </p>
-          <div className="text-xs">
-            URL do webhook (campo <code>leadgen</code> da página):{" "}
-            <code className="break-all">{metaLeads.webhookUrl}</code>
-          </div>
-          {metaLeads.faltando.length > 0 && (
-            <div className="text-xs text-amber-600">
-              Variáveis de ambiente que faltam: {metaLeads.faltando.join(", ")}
-            </div>
-          )}
-          <div className="space-y-1">
-            <div className="text-xs font-medium">Últimos leads recebidos</div>
-            {metaLeads.ultimos.length === 0 && (
-              <div className="text-xs text-muted-foreground">Nenhum ainda.</div>
-            )}
-            {metaLeads.ultimos.map((l, i) => (
-              <div key={i} className="text-xs text-muted-foreground">
-                {new Date(l.em).toLocaleString("pt-BR")} ·{" "}
-                <span className={l.status === "ok" ? "text-emerald-600" : "text-destructive"}>
-                  {l.detalhe.resultado ?? l.status}
-                </span>
-                {l.detalhe.nome ? ` · ${l.detalhe.nome}` : ""}
-                {l.detalhe.email ? ` (${l.detalhe.email})` : ""}
-                {l.detalhe.erro ? ` · ${l.detalhe.erro}` : ""}
-                {l.detalhe.sem_campo?.length
-                  ? ` · perguntas sem campo: ${l.detalhe.sem_campo.join(", ")}`
-                  : ""}
-              </div>
-            ))}
-          </div>
-        </Card>
-      )}
+      {metaLeads && <MetaLeadsCard status={metaLeads} />}
 
       <Card className="p-5 space-y-3">
         <div className="flex justify-between items-center">
