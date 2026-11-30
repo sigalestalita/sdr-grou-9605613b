@@ -14,7 +14,6 @@ import {
   passoNoCursor,
   proximoCursor,
   type Cursor,
-  passaNasCondicoes,
   preencher,
   type Automacao,
   type Condicao,
@@ -243,6 +242,31 @@ function variaveis(r: Registro, pessoas: Map<string, Pessoa>): Record<string, st
 
 type Candidato = { id: string; chave: string };
 
+/**
+ * Quais ids passam no filtro (todas as condições, no banco: automacao_filtrar).
+ * Sem condições, todos passam.
+ */
+async function filtrarNoBanco(
+  admin: Admin,
+  entidade: Entidade,
+  condicoes: Condicao[],
+  ids: string[],
+): Promise<Set<string>> {
+  if (!condicoes.length || !ids.length) return new Set(ids);
+  const { data, error } = await (
+    admin as unknown as {
+      rpc: (f: string, a: unknown) => Promise<{ data: unknown; error: { message: string } | null }>;
+    }
+  ).rpc("automacao_filtrar", {
+    _entidade: entidade,
+    _condicoes: condicoes,
+    _ids: ids,
+    _limite: ids.length,
+  });
+  if (error) throw new Error(`Filtro: ${error.message}`);
+  return new Set(((data ?? []) as unknown[]).map((x) => String(x)));
+}
+
 async function candidatos(admin: Admin, g: Gatilho, desde: string): Promise<Candidato[]> {
   const LIM = 500;
   if (g.tipo === "criado") {
@@ -425,7 +449,28 @@ type LinhaAutomacao = {
 async function entrada(admin: Admin, a: LinhaAutomacao): Promise<number> {
   const agora = new Date().toISOString();
   const desde = a.ultimo_check ?? agora;
-  const lista = await candidatos(admin, a.gatilho, desde);
+  let lista: Candidato[];
+  if (a.gatilho.tipo === "publico") {
+    // Público: quem passa no filtro agora e ainda não entrou (já vem filtrado).
+    const { data, error } = await (
+      admin as unknown as {
+        rpc: (
+          f: string,
+          x: unknown,
+        ) => Promise<{ data: unknown; error: { message: string } | null }>;
+      }
+    ).rpc("automacao_filtrar", {
+      _entidade: a.gatilho.entidade,
+      _condicoes: a.condicoes,
+      _automacao: a.id,
+      // Até 200 por rodada (a cada 5 min); o limite diário segura o resto.
+      _limite: Math.max(1, Math.min(200, a.limite_diario)),
+    });
+    if (error) throw new Error(`Público: ${error.message}`);
+    lista = ((data ?? []) as unknown[]).map((x) => ({ id: String(x), chave: "publico" }));
+  } else {
+    lista = await candidatos(admin, a.gatilho, desde);
+  }
   let entraram = 0;
   if (lista.length) {
     const inicioDoDia = new Date(new Date().toISOString().slice(0, 10)).toISOString();
@@ -445,11 +490,17 @@ async function entrada(admin: Admin, a: LinhaAutomacao): Promise<number> {
         lista.map((c) => c.id),
       );
     const vistos = new Set((ja ?? []).map((x: Linha) => `${x.registro_id}|${x.chave}`));
+    const passam =
+      a.gatilho.tipo === "publico"
+        ? new Set(lista.map((c) => c.id))
+        : await filtrarNoBanco(admin, a.gatilho.entidade, a.condicoes, [
+            ...new Set(lista.filter((c) => !vistos.has(`${c.id}|${c.chave}`)).map((c) => c.id)),
+          ]);
     for (const c of lista) {
       if (vagas <= 0) break;
       if (vistos.has(`${c.id}|${c.chave}`)) continue;
       const r = await carregarRegistro(admin, a.gatilho.entidade, c.id);
-      if (!r || !passaNasCondicoes(r.dados, a.condicoes)) continue;
+      if (!r || !passam.has(c.id)) continue;
       const titulo =
         s(r.dados.name ?? r.dados.nome ?? r.dados.titulo ?? r.dados.nome_empresa) ?? r.empresa;
       const { error } = await admin.from("automacao_execucoes").insert({
@@ -703,13 +754,22 @@ async function executar(
       const resp = r.papeis.responsavel ? pessoas.get(r.papeis.responsavel) : null;
       const doTime = !!resp?.email && /@grougp\.com\.br$/i.test(resp.email);
       const from =
-        p.remetente === "responsavel" && doTime
-          ? `${resp!.nome} <${resp!.email}>`
-          : "Grou <marketing@grougp.com.br>";
-      const corpo = t(p.corpo);
+        p.remetente === "personalizado" && p.remetente_email
+          ? `${(p.remetente_nome || "Grou").replace(/["<>]/g, "")} <${p.remetente_email}>`
+          : p.remetente === "responsavel" && doTime
+            ? `${resp!.nome} <${resp!.email}>`
+            : "Grou <marketing@grougp.com.br>";
+      const replyTo =
+        p.responder_para ??
+        (p.remetente === "responsavel" && doTime
+          ? resp!.email
+          : p.remetente === "personalizado"
+            ? (p.remetente_email ?? null)
+            : null);
       /*
        * Rastreado como o e-mail marketing (email_envios): é o que permite "se
        * abriu" / "se clicou" no fluxo e o gatilho "quando abre um e-mail".
+       * O conteúdo sai pelo mesmo modelo do e-mail marketing (renderEmail).
        */
       const { data: envio, error: eEnvio } = await admin
         .from("email_envios")
@@ -731,29 +791,33 @@ async function executar(
         .single();
       if (eEnvio) throw new Error(eEnvio.message);
       const { urlsDoEnvio } = await import("@/lib/email-marketing/envio.server");
+      const { renderEmail } = await import("@/lib/email-marketing/render");
       const urls = urlsDoEnvio(envio.token);
-      const esc = (x: string) =>
-        x.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-      // Links do texto viram links rastreados.
-      const comLinks = (x: string) =>
-        esc(x).replace(
-          /https?:\/\/[^\s<]+/g,
-          (u) => `<a href="${urls.clique(u.replace(/&amp;/g, "&"))}">${u}</a>`,
-        );
-      const html = corpo
-        .split(/\n{2,}/)
-        .map((par) => `<p style="margin:0 0 12px">${comLinks(par).replace(/\n/g, "<br/>")}</p>`)
-        .join("");
-      const rodape = `<p style="margin:24px 0 0;font-size:11px;color:#9ca3af">Não quer mais receber? <a href="${urls.descadastro}" style="color:#9ca3af">Descadastre-se</a>.</p><img src="${urls.abertura}" width="1" height="1" alt="" style="display:block;border:0"/>`;
+      const email = renderEmail({
+        assunto: p.assunto,
+        preheader: p.preheader ?? null,
+        corpo: p.corpo,
+        formato: p.formato ?? "texto",
+        imagemTopo: p.imagem_topo ?? null,
+        contato: {
+          nome: p.para === "contato" ? r.contato.nome : null,
+          empresa: r.empresa,
+          email: para,
+        },
+        extras: vars,
+        urlClique: urls.clique,
+        urlAbertura: urls.abertura,
+        urlDescadastro: urls.descadastro,
+      });
       const { sendEmail } = await import("@/lib/sdr/meeting-invite.server");
       try {
         const resendId = await sendEmail({
           from,
           to: [para],
-          replyTo: doTime ? resp!.email : null,
-          subject: t(p.assunto),
-          html: `<div style="font-family:Arial,sans-serif;font-size:14px;line-height:1.55;color:#111827">${html}${rodape}</div>`,
-          text: `${corpo}\n\n—\nNão quer mais receber? ${urls.descadastro}`,
+          replyTo,
+          subject: email.assunto,
+          html: email.html,
+          text: email.texto,
         });
         await admin
           .from("email_envios")
@@ -944,7 +1008,7 @@ async function avaliarRamo(
 ): Promise<{ sim: boolean; detalhe: string }> {
   const cond = p.condicao;
   if (cond.tipo === "campos") {
-    const sim = passaNasCondicoes(r.dados, cond.condicoes);
+    const sim = (await filtrarNoBanco(admin, r.entidade, cond.condicoes, [r.id])).has(r.id);
     return { sim, detalhe: `Condição nos campos: ${sim ? "sim" : "não"}` };
   }
   if (teste) return { sim: false, detalhe: "Teste: sem e-mail de verdade, seguiria pelo “não”" };

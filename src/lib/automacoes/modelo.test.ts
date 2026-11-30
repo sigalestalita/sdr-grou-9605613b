@@ -13,6 +13,9 @@ import {
   passoNoCursor,
   proximoCursor,
   todosOsPassos,
+  problemasDasCondicoes,
+  CAMPOS,
+  OPERADORES_POR_TIPO,
   type Passo,
 } from "./modelo";
 
@@ -187,5 +190,55 @@ describe("ramos e caminho", () => {
 
   it("cenários continuam válidos", () => {
     for (const c of CENARIOS) expect(problemasDaAutomacao(c.automacao)).toEqual([]);
+  });
+});
+
+describe("filtros por qualquer campo", () => {
+  it("todo campo tem tipo com operadores e chaves únicas", () => {
+    for (const [ent, campos] of Object.entries(CAMPOS)) {
+      const chaves = campos.map((c) => c.campo);
+      expect(new Set(chaves).size, ent).toBe(chaves.length);
+      for (const c of campos) expect(OPERADORES_POR_TIPO[c.tipo].length).toBeGreaterThan(0);
+    }
+  });
+
+  it("valida operador, período e valor", () => {
+    expect(
+      problemasDasCondicoes("negocio", [
+        { campo: "status", op: "igual", valor: "won" },
+        { campo: "closed_at", op: "entre", de: "2026-10-01", ate: "2026-10-31" },
+      ]),
+    ).toEqual([]);
+    expect(problemasDasCondicoes("negocio", [{ campo: "closed_at", op: "entre" }])[0]).toContain(
+      "período",
+    );
+    expect(problemasDasCondicoes("negocio", [{ campo: "status", op: "entre" }])[0]).toContain(
+      "não aceita",
+    );
+    expect(problemasDasCondicoes("lead", [{ campo: "inexistente", op: "igual" }])[0]).toContain(
+      "não existe",
+    );
+    expect(
+      problemasDasCondicoes("lead", [
+        {
+          campo: "email.abriu",
+          op: "aconteceu",
+          ref: "00000000-0000-4000-8000-000000000000",
+          dias: 30,
+        },
+      ]),
+    ).toEqual([]);
+  });
+
+  it("público precisa de filtro", () => {
+    const a = {
+      nome: "Teste",
+      descricao: "",
+      gatilho: { tipo: "publico" as const, entidade: "negocio" as const },
+      condicoes: [],
+      passos: [{ tipo: "notificar" as const, para: "gestao", titulo: "x" }],
+      limite_diario: 10,
+    };
+    expect(problemasDaAutomacao(a).join(" ")).toContain("ao menos um filtro");
   });
 });
