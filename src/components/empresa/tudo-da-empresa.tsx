@@ -1,4 +1,15 @@
-import { Link } from "@tanstack/react-router";
+import { useState } from "react";
+import { Link, useNavigate } from "@tanstack/react-router";
+import { FileText, Plus } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { NovoNegocioDialog } from "@/components/comercial/novo-negocio";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { Badge } from "@/components/ui/badge";
@@ -55,6 +66,87 @@ function Bloco({
 
 const linha =
   "flex items-start justify-between gap-2 rounded-md border px-2 py-1.5 text-[12px] transition-colors hover:bg-muted/50";
+
+/**
+ * "Gerar proposta" na ficha: a proposta sempre nasce de um negócio. Com
+ * negócio aberto, escolhe qual e abre o gerador nele; sem (ou se preferir),
+ * abre um negócio novo já com o gerador em seguida.
+ */
+function GerarPropostaDaEmpresa({
+  companyId,
+  nome,
+  abertos,
+}: {
+  companyId: string;
+  nome: string;
+  abertos: Array<{
+    id: string;
+    nome: string | null;
+    etapa?: string | null;
+    responsavel?: string | null;
+  }>;
+}) {
+  const navigate = useNavigate();
+  const [aberto, setAberto] = useState(false);
+  const [novo, setNovo] = useState(false);
+  const abrirNoNegocio = (id: string) =>
+    navigate({ to: "/negocio/$id", params: { id }, search: { proposta: "nova" } });
+  return (
+    <>
+      <Button
+        size="sm"
+        variant="outline"
+        className="h-8 w-full text-xs"
+        onClick={() => (abertos.length ? setAberto(true) : setNovo(true))}
+      >
+        <FileText className="mr-1 h-3.5 w-3.5" /> Gerar proposta
+      </Button>
+      <Dialog open={aberto} onOpenChange={setAberto}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Gerar proposta</DialogTitle>
+            <DialogDescription>
+              A proposta sai de um negócio. Escolha o negócio aberto ou abra um novo.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-1.5">
+            {abertos.map((n) => (
+              <button
+                key={n.id}
+                type="button"
+                onClick={() => abrirNoNegocio(n.id)}
+                className={`${linha} w-full text-left`}
+              >
+                <span className="min-w-0">
+                  <span className="block truncate font-medium">{n.nome ?? "Negócio"}</span>
+                  <span className="block truncate text-muted-foreground">
+                    {[n.etapa, n.responsavel].filter(Boolean).join(" · ")}
+                  </span>
+                </span>
+              </button>
+            ))}
+          </div>
+          <Button
+            variant="outline"
+            onClick={() => {
+              setAberto(false);
+              setNovo(true);
+            }}
+          >
+            <Plus className="mr-1 h-3.5 w-3.5" /> Novo negócio com proposta
+          </Button>
+        </DialogContent>
+      </Dialog>
+      {novo && (
+        <NovoNegocioDialog
+          empresaInicial={{ id: companyId, nome, cnpj: null }}
+          propostaInicial
+          onClose={() => setNovo(false)}
+        />
+      )}
+    </>
+  );
+}
 
 export function TudoDaEmpresaPanel({ companyId }: { companyId: string }) {
   const { data: d, isLoading } = useTudo(companyId);
@@ -133,6 +225,11 @@ export function TudoDaEmpresaPanel({ companyId }: { companyId: string }) {
           })}
         </div>
       </Bloco>
+      <GerarPropostaDaEmpresa
+        companyId={companyId}
+        nome={d.empresa?.nome ?? ""}
+        abertos={abertos}
+      />
 
       <Bloco titulo="Leads do SDR" vazio="Nenhum lead desta empresa." n={d.leads.length}>
         <div className="space-y-1.5">

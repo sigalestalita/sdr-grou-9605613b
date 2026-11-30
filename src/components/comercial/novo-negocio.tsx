@@ -33,11 +33,16 @@ export function NovoNegocioButton({
   className,
   empresa,
   variant,
+  proposta = false,
+  rotulo,
 }: {
   className?: string;
   /** Na ficha da empresa: o negócio já nasce nela (dá para trocar no formulário). */
   empresa?: Empresa | null;
   variant?: "default" | "outline";
+  /** Já marca "gerar a proposta em seguida". */
+  proposta?: boolean;
+  rotulo?: string;
 }) {
   const [aberto, setAberto] = useState(false);
   return (
@@ -48,23 +53,30 @@ export function NovoNegocioButton({
         className={className ?? "h-8 text-xs"}
         onClick={() => setAberto(true)}
       >
-        <Plus className="mr-1 h-3.5 w-3.5" /> Novo negócio
+        <Plus className="mr-1 h-3.5 w-3.5" /> {rotulo ?? "Novo negócio"}
       </Button>
       {aberto && (
-        <NovoNegocioDialog empresaInicial={empresa ?? null} onClose={() => setAberto(false)} />
+        <NovoNegocioDialog
+          empresaInicial={empresa ?? null}
+          propostaInicial={proposta}
+          onClose={() => setAberto(false)}
+        />
       )}
     </>
   );
 }
 
-function NovoNegocioDialog({
+export function NovoNegocioDialog({
   onClose,
   empresaInicial,
+  propostaInicial = false,
 }: {
   onClose: () => void;
   empresaInicial: Empresa | null;
+  propostaInicial?: boolean;
 }) {
   const navigate = useNavigate();
+  const [gerarProposta, setGerarProposta] = useState(propostaInicial);
   const qc = useQueryClient();
   const opcoesFn = useServerFn(opcoesNovoNegocio);
   const criarFn = useServerFn(criarNegocio);
@@ -138,7 +150,12 @@ function NovoNegocioDialog({
       toast.success("Negócio criado");
       qc.invalidateQueries({ queryKey: ["comercial-pipeline"] });
       onClose();
-      navigate({ to: "/negocio/$id", params: { id: r.dealId } });
+      // Com "gerar proposta em seguida", o negócio já abre com o gerador de proposta.
+      navigate({
+        to: "/negocio/$id",
+        params: { id: r.dealId },
+        search: gerarProposta ? { proposta: "nova" } : {},
+      });
     },
     onError: (e) => toast.error(e instanceof Error ? e.message : "Erro ao criar o negócio"),
   });
@@ -350,14 +367,24 @@ function NovoNegocioDialog({
           </Bloco>
         </div>
 
-        <DialogFooter>
-          <Button variant="ghost" onClick={onClose}>
-            Cancelar
-          </Button>
-          <Button onClick={() => criar.mutate()} disabled={criar.isPending}>
-            {criar.isPending && <Loader2 className="mr-1 h-3.5 w-3.5 animate-spin" />}
-            Criar negócio
-          </Button>
+        <DialogFooter className="items-center gap-2 sm:justify-between">
+          <label className="flex cursor-pointer items-center gap-2 text-[12px]">
+            <input
+              type="checkbox"
+              checked={gerarProposta}
+              onChange={(e) => setGerarProposta(e.target.checked)}
+            />
+            Gerar a proposta em seguida
+          </label>
+          <div className="flex gap-2">
+            <Button variant="ghost" onClick={onClose}>
+              Cancelar
+            </Button>
+            <Button onClick={() => criar.mutate()} disabled={criar.isPending}>
+              {criar.isPending && <Loader2 className="mr-1 h-3.5 w-3.5 animate-spin" />}
+              {gerarProposta ? "Criar e gerar proposta" : "Criar negócio"}
+            </Button>
+          </div>
         </DialogFooter>
       </DialogContent>
     </Dialog>
