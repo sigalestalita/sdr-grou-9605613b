@@ -176,6 +176,66 @@ function sdrFromLeads(
   };
 }
 
+/* ---------------------- Blocos escolhidos no Início ---------------------- */
+
+export const BLOCOS_INICIO = [
+  "alertas",
+  "sdr",
+  "gestaoSdr",
+  "executivo",
+  "gestaoComercial",
+  "cs",
+] as const;
+export type BlocoInicio = (typeof BLOCOS_INICIO)[number];
+type Db = { from: (t: string) => any }; // eslint-disable-line @typescript-eslint/no-explicit-any
+const OBJETO_INICIO = "inicio";
+
+/** null = nunca escolheu (vê tudo o que tem direito). */
+async function lerBlocosDoInicio(db: Db, userId: string): Promise<BlocoInicio[] | null> {
+  const { data } = await db
+    .from("visoes_salvas")
+    .select("filtros")
+    .eq("user_id", userId)
+    .eq("objeto", OBJETO_INICIO)
+    .limit(1)
+    .maybeSingle();
+  const b = (data?.filtros as { blocos?: unknown } | null)?.blocos;
+  return Array.isArray(b)
+    ? b.filter((x): x is BlocoInicio => BLOCOS_INICIO.includes(x as BlocoInicio))
+    : null;
+}
+
+/** Guarda os blocos que a pessoa quer no Início (null volta ao padrão: tudo). */
+export const salvarBlocosDoInicio = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => z.object({ blocos: z.array(z.enum(BLOCOS_INICIO)).nullable() }).parse(d))
+  .handler(async ({ data, context }) => {
+    const db = context.supabase as unknown as Db;
+    const { data: atual } = await db
+      .from("visoes_salvas")
+      .select("id")
+      .eq("user_id", context.userId)
+      .eq("objeto", OBJETO_INICIO)
+      .limit(1)
+      .maybeSingle();
+    if (data.blocos === null) {
+      if (atual) await db.from("visoes_salvas").delete().eq("id", atual.id);
+      return { ok: true };
+    }
+    const linha = {
+      user_id: context.userId,
+      objeto: OBJETO_INICIO,
+      nome: "Tela inicial",
+      filtros: { blocos: data.blocos },
+      atualizado_em: new Date().toISOString(),
+    };
+    const { error } = atual
+      ? await db.from("visoes_salvas").update(linha).eq("id", atual.id)
+      : await db.from("visoes_salvas").insert({ ...linha, ordem: 0 });
+    if (error) throw new Error(error.message);
+    return { ok: true };
+  });
+
 export const getWelcome = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d) =>
@@ -246,12 +306,29 @@ export const getWelcome = createServerFn({ method: "GET" })
       links.some((l) => timesQueGere.includes(l.team) && l.access.includes(acesso));
     const superAdmin = targetRoles.includes("super_admin");
 
-    const show = {
+    const disponiveis = {
+      alertas: targetIsManager,
       sdr: has(target, "sdr", "comercial"),
       executivo: has(target, "executivo", "comercial") || targetRoles.includes("executivo"),
       cs: targetMemberships.some((m) => teamBySlug.get(m.team)?.modulo === "cs"),
       gestaoSdr: superAdmin || temNoTime("sdr"),
       gestaoComercial: superAdmin || temNoTime("executivo"),
+    };
+    /*
+     * A pessoa escolhe quais blocos quer ver (quem tem vários papéis, como a
+     * gestão, não precisa ver tudo). Vale só na própria tela; vendo outra
+     * pessoa, a gestão vê tudo o que ela teria.
+     */
+    const blocosEscolhidos =
+      target === me ? await lerBlocosDoInicio(supabase as unknown as Db, me) : null;
+    const escolhido = (k: BlocoInicio) => !blocosEscolhidos || blocosEscolhidos.includes(k);
+    const show = {
+      alertas: disponiveis.alertas && escolhido("alertas"),
+      sdr: disponiveis.sdr && escolhido("sdr"),
+      executivo: disponiveis.executivo && escolhido("executivo"),
+      cs: disponiveis.cs && escolhido("cs"),
+      gestaoSdr: disponiveis.gestaoSdr && escolhido("gestaoSdr"),
+      gestaoComercial: disponiveis.gestaoComercial && escolhido("gestaoComercial"),
     };
 
     // ---- pessoas que a gestão pode escolher ----
@@ -622,6 +699,8 @@ export const getWelcome = createServerFn({ method: "GET" })
       },
       pickable,
       show,
+      disponiveis,
+      blocosEscolhidos,
       sdr,
       executivo,
       cs,
