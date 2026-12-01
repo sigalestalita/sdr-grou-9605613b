@@ -69,12 +69,42 @@ export const saveCsMailbox = createServerFn({ method: "POST" })
 /** Sincroniza Calendly + Google Agenda e liquida as reuniões terminadas. */
 export const syncCsCalendly = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: { all?: boolean }) => z.object({ all: z.boolean().optional() }).parse(d))
+  .inputValidator((d: { all?: boolean; userId?: string }) =>
+    z.object({ all: z.boolean().optional(), userId: z.string().uuid().optional() }).parse(d),
+  )
   .handler(async ({ data, context }) => {
     const { assertCsAccess, syncAgendas } = await import("@/lib/cs/integrations.server");
     const access = await assertCsAccess(context.userId);
+    if (data.userId && data.userId !== context.userId) {
+      // Gestão sincroniza um colaborador autorizado do CS; ninguém mais.
+      const { podeSincronizarAgenda } = await import("@/lib/cs/agenda-delegacao.server");
+      if (!(await podeSincronizarAgenda(context.userId, data.userId)))
+        throw new Error("Só a gestão sincroniza a agenda de outro colaborador do CS");
+      return syncAgendas([data.userId], "manual");
+    }
     const scope = data.all && access.isManager ? null : [context.userId];
-    return syncAgendas(scope);
+    return syncAgendas(scope, "manual");
+  });
+
+/** Últimas sincronizações da Google Agenda: gestão vê o time, os demais só as próprias. */
+export const logsDaAgendaGoogle = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const { assertCsAccess } = await import("@/lib/cs/integrations.server");
+    const { ultimosLogsDaAgenda, colaboradoresDaAgendaCs } =
+      await import("@/lib/cs/agenda-delegacao.server");
+    const access = await assertCsAccess(context.userId);
+    const escopo = access.isManager ? null : [context.userId];
+    const [logs, colaboradores] = await Promise.all([
+      ultimosLogsDaAgenda(escopo),
+      colaboradoresDaAgendaCs(escopo),
+    ]);
+    return {
+      colaboradores: colaboradores.map((c) => ({
+        ...c,
+        logs: logs.get(c.userId) ?? [],
+      })),
+    };
   });
 
 /** Vincula a Google Agenda (endereço iCal privado) ao login — o gestor pode fazer por outra pessoa. */
@@ -93,7 +123,7 @@ export const connectCsGoogleCalendar = createServerFn({ method: "POST" })
     if (targetId !== context.userId && !access.isManager)
       throw new Error("Apenas gestores podem vincular a agenda de outra pessoa");
     const r = await connectGoogleCalendar(targetId, data.icsUrl);
-    const sync = await syncAgendas([targetId]);
+    const sync = await syncAgendas([targetId], "manual");
     return { ...r, events: sync.events, settled: sync.settled };
   });
 

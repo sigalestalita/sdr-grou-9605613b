@@ -37,7 +37,8 @@ export async function computeRedList(minWeeks = 24): Promise<RedListRow[]> {
   ]);
   const name = new Map((profiles ?? []).map((p) => [p.id, p.full_name || p.email || "—"]));
   const hist = new Map<string, CsSignal[]>();
-  for (const s of snaps ?? []) hist.set(s.client_uid, [...(hist.get(s.client_uid) ?? []), s.signal as CsSignal]);
+  for (const s of snaps ?? [])
+    hist.set(s.client_uid, [...(hist.get(s.client_uid) ?? []), s.signal as CsSignal]);
   const out: RedListRow[] = [];
   for (const c of clients ?? []) {
     if (c.tipo_lead === "consultoria") continue;
@@ -68,19 +69,28 @@ async function recipients(): Promise<string[]> {
   const extra = ((cfg as { diretoria_emails?: string[] } | null)?.diretoria_emails ?? []).map((e) =>
     String(e).trim().toLowerCase(),
   );
-  return [...new Set([...(profiles ?? []).map((p) => p.email).filter((e): e is string => !!e), ...extra])];
+  return [
+    ...new Set([...(profiles ?? []).map((p) => p.email).filter((e): e is string => !!e), ...extra]),
+  ];
 }
 
 const fmt = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString("pt-BR") : "—");
-const esc = (s: string) => s.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]!);
+const esc = (s: string) =>
+  s.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]!);
 
 /** Envia a lista (mesmo vazia só se force). Devolve quantos clientes foram listados. */
 export async function sendRedListEmail(opts?: { force?: boolean; minWeeks?: number }) {
   const rows = await computeRedList(opts?.minWeeks ?? 24);
-  if (rows.length === 0 && !opts?.force) return { sent: false, clients: 0, skipped: "nenhum cliente" };
+  if (rows.length === 0 && !opts?.force)
+    return { sent: false, clients: 0, skipped: "nenhum cliente" };
   const resendKey = process.env.RESEND_API_KEY;
   const to = await recipients();
-  if (!resendKey || !to.length) return { sent: false, clients: rows.length, skipped: !resendKey ? "sem RESEND_API_KEY" : "sem destinatários" };
+  if (!resendKey || !to.length)
+    return {
+      sent: false,
+      clients: rows.length,
+      skipped: !resendKey ? "sem RESEND_API_KEY" : "sem destinatários",
+    };
   const base = "https://project--773e2ce3-3b97-4224-ac14-c22657fc102a.lovable.app";
   const trs = rows
     .map(

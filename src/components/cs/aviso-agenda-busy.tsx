@@ -50,7 +50,32 @@ export function AvisoAgendaBusy({
   }, [sincronizar]);
 
   const soBusy = pessoas.filter((p) => p.gcalLastError?.includes("Busy"));
-  if (!soBusy.length) return null;
+  /*
+   * Erro real da leitura pelo Google Workspace (autenticação, permissão, API
+   * desligada): aparece como está, sem trocar pela agenda pública.
+   */
+  const comErro = pessoas.filter((p) => p.gcalLastError && !p.gcalLastError.includes("Busy"));
+  if (!soBusy.length && !comErro.length) return null;
+  if (!soBusy.length)
+    return (
+      <div className="flex flex-wrap items-start gap-3 rounded-lg border border-destructive/50 bg-destructive/5 p-3 text-[13px]">
+        <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-destructive" />
+        <div className="min-w-0 flex-1 space-y-1">
+          <p>
+            <b>Google Agenda não sincronizou</b>
+            {comErro.length > 1 ? ` para ${comErro.length} pessoas` : ""}:
+          </p>
+          {comErro.map((p) => (
+            <p key={p.userId} className="text-muted-foreground">
+              {p.userId === euId ? "Você" : p.name}: {p.gcalLastError}
+            </p>
+          ))}
+        </div>
+        <Button size="sm" variant="outline" onClick={sincronizar}>
+          Tentar de novo
+        </Button>
+      </div>
+    );
   const eu = soBusy.find((p) => p.userId === euId);
   const outros = soBusy.filter((p) => p.userId !== euId);
   return (

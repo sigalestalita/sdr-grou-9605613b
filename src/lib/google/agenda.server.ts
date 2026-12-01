@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { corpoDoEvento, urlDeAutorizacao, type EventoCompass } from "./agenda";
+import { eventoDaApi, type EventoApi } from "./evento-da-agenda";
 
 /*
  * Google Agenda com escrita, pelo OAuth de cada pessoa.
@@ -247,66 +248,8 @@ export async function cancelarEventoNoGoogle(admin: Admin, userId: string, event
   return res.ok || res.status === 404 || res.status === 410;
 }
 
-type EventoApi = {
-  id: string;
-  iCalUID?: string;
-  status?: string;
-  summary?: string;
-  location?: string;
-  description?: string;
-  hangoutLink?: string;
-  start?: { dateTime?: string; date?: string };
-  end?: { dateTime?: string; date?: string };
-  originalStartTime?: { dateTime?: string; date?: string };
-  recurringEventId?: string;
-  organizer?: { email?: string };
-  attendees?: Array<{ email?: string; displayName?: string; responseStatus?: string }>;
-  conferenceData?: { entryPoints?: Array<{ entryPointType?: string; uri?: string }> };
-};
-
-const quando = (t?: { dateTime?: string; date?: string }) =>
-  t?.dateTime ? new Date(t.dateTime) : t?.date ? new Date(`${t.date}T00:00:00-03:00`) : null;
-
-/** Converte um evento da API do Google no mesmo formato do .ics. */
-export function eventoDaApi(ev: EventoApi): import("@/lib/cs/gcal.server").GcalEvent | null {
-  const inicio = quando(ev.start);
-  if (!inicio) return null;
-  const fim = quando(ev.end);
-  const original = quando(ev.originalStartTime) ?? inicio;
-  const uid = ev.iCalUID ?? ev.id;
-  return {
-    // Mesmo identificador do .ics: quem trocou o endereço iCal pela conexão
-    // do Google não fica com o evento duplicado.
-    event_uri: `google:${uid}:${original.toISOString()}`,
-    name: ev.summary ?? null,
-    status: ev.status === "cancelled" ? "canceled" : "active",
-    start_time: inicio.toISOString(),
-    end_time: fim?.toISOString() ?? null,
-    location: ev.location ?? null,
-    meeting_url:
-      ev.hangoutLink ??
-      ev.conferenceData?.entryPoints?.find((p) => p.entryPointType === "video")?.uri ??
-      (ev.location?.startsWith("http") ? ev.location : null) ??
-      null,
-    organizer_email: ev.organizer?.email?.toLowerCase() ?? null,
-    attendees: (ev.attendees ?? [])
-      .filter((a) => a.email?.includes("@"))
-      .map((a) => ({
-        email: a.email!.toLowerCase(),
-        name: a.displayName ?? null,
-        status: a.responseStatus ?? null,
-      })),
-    invitee_name: null,
-    invitee_email: null,
-    raw: {
-      uid,
-      google_id: ev.id,
-      recurring: !!ev.recurringEventId,
-      recurrence_id: ev.recurringEventId ? original.toISOString() : null,
-      fonte: "api",
-    },
-  };
-}
+/** Conversão do evento da API (com as regras de privacidade) em `evento-da-agenda.ts`. */
+export { eventoDaApi } from "./evento-da-agenda";
 
 /**
  * Eventos da agenda principal pela conexão do Google (OAuth), com título,

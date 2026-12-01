@@ -27,7 +27,9 @@ describe("devolver e-mail retido", () => {
     expect(m.to).toEqual(["marcela.vaz@grougp.com.br"]);
     expect(m.replyTo).toBe("cliente@empresa.com");
     expect(m.from).toBe('"Cliente Teste (via Compass)" <marketing@grougp.com.br>');
-    expect(m.attachments).toEqual([{ filename: "a.pdf", content: "SGVsbG8=", content_type: "application/pdf" }]);
+    expect(m.attachments).toEqual([
+      { filename: "a.pdf", content: "SGVsbG8=", content_type: "application/pdf" },
+    ]);
     expect(m.html).toContain("27/11/2026");
     expect(m.html).toContain("Olá");
   });

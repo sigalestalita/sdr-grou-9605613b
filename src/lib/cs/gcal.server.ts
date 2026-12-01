@@ -21,6 +21,10 @@ export type GcalEvent = {
   attendees: GcalAttendee[];
   invitee_name: string | null;
   invitee_email: string | null;
+  /** Só pela API (o .ics público não traz). */
+  description?: string | null;
+  /** Evento particular/confidencial: entra só como horário ocupado. */
+  privado?: boolean;
   raw: Record<string, unknown>;
 };
 

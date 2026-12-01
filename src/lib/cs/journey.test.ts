@@ -13,10 +13,16 @@ describe("Jornadas Reais", () => {
       ["jornada-3", "2027-02-28", "agendado"],
       ["jornada-4", "2027-06-28", "agendado"],
     ]);
-    expect(planJourney({ licenseStart: "2026-09-01", tagUso: "desenvolvimento", now }, []).map((p) => p.emailId)).not.toContain("jornada-1");
+    expect(
+      planJourney({ licenseStart: "2026-09-01", tagUso: "desenvolvimento", now }, []).map(
+        (p) => p.emailId,
+      ),
+    ).not.toContain("jornada-1");
   });
   it("marco passado dentro da janela fica pendente; fora, expira; existentes não repetem", () => {
-    const p = planJourney({ licenseStart: "2026-08-05", tagUso: "recrutamento", now }, [{ email_id: "jornada-2", status: "enviado" }]);
+    const p = planJourney({ licenseStart: "2026-08-05", tagUso: "recrutamento", now }, [
+      { email_id: "jornada-2", status: "enviado" },
+    ]);
     expect(p.find((x) => x.emailId === "jornada-1")?.status).toBe("pendente"); // dia 30 = 04/09, 5 dias atrás
     expect(p.map((x) => x.emailId)).not.toContain("jornada-2");
     const old = planJourney({ licenseStart: "2026-01-01", tagUso: "recrutamento", now }, []);
