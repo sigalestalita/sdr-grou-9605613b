@@ -1,8 +1,9 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { ContasComAlerta } from "@/components/inicio/contas-com-alerta";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
+import { toast } from "sonner";
 import { endOfMonth, endOfWeek, format, startOfMonth, startOfWeek } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import {
@@ -531,14 +532,37 @@ function EscolherBlocos({
   const qc = useQueryClient();
   const salvarFn = useServerFn(salvarBlocosDoInicio);
   const opcoes = (Object.keys(NOME_DO_BLOCO) as BlocoInicio[]).filter((k) => disponiveis[k]);
+  /*
+   * A escolha muda na hora na tela (estado local) e é salva uma vez só, logo
+   * depois do último clique. Antes cada clique salvava a lista que veio do
+   * servidor; com a tela ainda recarregando, o clique seguinte desfazia o
+   * anterior e parecia que nada marcava.
+   */
+  const [marcados, setMarcados] = useState<BlocoInicio[]>(escolhidos ?? opcoes);
+  const [padrao, setPadrao] = useState(!escolhidos);
+  const timer = useRef<number | null>(null);
   const salvar = useMutation({
     mutationFn: (blocos: BlocoInicio[] | null) => salvarFn({ data: { blocos } }),
     onSuccess: () => void qc.invalidateQueries({ queryKey: ["welcome"] }),
+    onError: (e) => toast.error(e instanceof Error ? e.message : "Não foi possível salvar"),
   });
+  useEffect(
+    () => () => {
+      if (timer.current) window.clearTimeout(timer.current);
+    },
+    [],
+  );
   if (opcoes.length < 2) return null;
-  const marcados = escolhidos ?? opcoes;
-  const alternar = (k: BlocoInicio) =>
-    salvar.mutate(marcados.includes(k) ? marcados.filter((x) => x !== k) : [...marcados, k]);
+  const agendar = (blocos: BlocoInicio[] | null) => {
+    if (timer.current) window.clearTimeout(timer.current);
+    timer.current = window.setTimeout(() => salvar.mutate(blocos), 700);
+  };
+  const alternar = (k: BlocoInicio) => {
+    const novo = marcados.includes(k) ? marcados.filter((x) => x !== k) : [...marcados, k];
+    setMarcados(novo);
+    setPadrao(false);
+    agendar(novo);
+  };
   return (
     <Popover>
       <PopoverTrigger asChild>
@@ -550,23 +574,24 @@ function EscolherBlocos({
         <p className="text-[12px] font-semibold">O que aparece no seu Início</p>
         {opcoes.map((k) => (
           <label key={k} className="flex cursor-pointer items-center gap-2 text-[13px]">
-            <Checkbox
-              checked={marcados.includes(k)}
-              disabled={salvar.isPending}
-              onCheckedChange={() => alternar(k)}
-            />
+            <Checkbox checked={marcados.includes(k)} onCheckedChange={() => alternar(k)} />
             {NOME_DO_BLOCO[k]}
           </label>
         ))}
-        {escolhidos && (
+        {!padrao && (
           <button
             type="button"
             className="text-[11px] text-primary hover:underline"
-            onClick={() => salvar.mutate(null)}
+            onClick={() => {
+              setMarcados(opcoes);
+              setPadrao(true);
+              agendar(null);
+            }}
           >
             Voltar ao padrão (ver tudo)
           </button>
         )}
+        {salvar.isPending && <p className="text-[11px] text-muted-foreground">Salvando…</p>}
       </PopoverContent>
     </Popover>
   );
