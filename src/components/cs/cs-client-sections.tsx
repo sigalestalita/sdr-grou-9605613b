@@ -33,7 +33,15 @@ import {
   CS_PORTES,
 } from "@/lib/cs-types";
 import {
+  agruparWhatsapp,
+  ehGrupo,
+  resumoDoGrupo,
+  type Grupo,
+  type MensagemDoGrupo,
+} from "@/lib/cs/timeline-agrupar";
+import {
   History,
+  MessageCircle,
   PhoneCall,
   Plus,
   StickyNote,
@@ -692,6 +700,8 @@ type TlItem = {
   title: string;
   description?: string | null;
   meta?: string | null;
+  /** Só mensagens de WhatsApp: para juntar as seguidas numa entrada (agruparWhatsapp). */
+  whatsapp?: { contato: string; mensagem: MensagemDoGrupo } | null;
 };
 
 export type ManualChannel =
@@ -893,6 +903,27 @@ export function UnifiedTimeline({
               : "Mensagem enviada",
         description: m.body || `[${m.message_type}]`,
         meta: m.sender_user_id ? authorName(m.sender_user_id) : null,
+        whatsapp: {
+          contato: m.phone || m.contact_name || "",
+          mensagem: {
+            id: m.id,
+            at: m.created_at,
+            lado: (m.sender_type === "lead"
+              ? "cliente"
+              : m.sender_type === "ai"
+                ? "ia"
+                : "time") as MensagemDoGrupo["lado"],
+            texto: m.body || `[${m.message_type}]`,
+            autor:
+              m.sender_type === "lead"
+                ? m.contact_name || null
+                : m.sender_user_id
+                  ? authorName(m.sender_user_id)
+                  : m.sender_type === "ai"
+                    ? "IA"
+                    : null,
+          },
+        },
       })),
       ...agenda.map((a) => ({
         id: `ag-${a.id}`,
@@ -925,13 +956,16 @@ export function UnifiedTimeline({
   }, [items]);
 
   const visible = kinds.length === 0 ? items : items.filter((i) => kinds.includes(i.kind));
+  // Mensagens de WhatsApp seguidas viram uma entrada só ("Conversa no WhatsApp").
+  const entradas = useMemo(() => agruparWhatsapp(visible), [visible]);
+  const totalDeEntradas = useMemo(() => agruparWhatsapp(items).length, [items]);
 
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-1 border-b pb-2">
         {(
           [
-            ["tudo", `Tudo (${items.length})`],
+            ["tudo", `Tudo (${totalDeEntradas})`],
             ["whatsapp", `WhatsApp (${whatsapp.length})`],
             ["email", `E-mails (${emails.length})`],
           ] as const
@@ -1164,37 +1198,94 @@ export function UnifiedTimeline({
             )}
           </div>
 
-          {visible.length === 0 ? (
+          {entradas.length === 0 ? (
             <p className="text-sm text-muted-foreground">Nenhum evento registrado ainda.</p>
           ) : (
             <ol className="relative space-y-3 border-l pl-4">
-              {visible.map((i) => (
-                <li key={i.id} className="text-xs">
-                  <span
-                    className={`absolute -left-[5px] mt-1.5 h-2 w-2 rounded-full ${TL_KIND_CLASS[i.kind]}`}
-                  />
-                  <p className="flex flex-wrap items-center gap-2 font-medium text-foreground">
-                    <History className="h-3 w-3" /> {i.title}
-                    <Badge variant="outline" className="text-[10px]">
-                      {TL_KIND_LABEL[i.kind]}
-                    </Badge>
-                    <span className="font-normal text-muted-foreground">
-                      {format(new Date(i.at), "dd/MM/yy HH:mm", { locale: ptBR })}
-                    </span>
-                  </p>
-                  {i.description && (
-                    <p className="line-clamp-4 whitespace-pre-wrap text-muted-foreground">
-                      {i.description}
+              {entradas.map((i) =>
+                ehGrupo(i) ? (
+                  <ConversaAgrupada key={i.id} g={i} onAbrir={() => setView("whatsapp")} />
+                ) : (
+                  <li key={i.id} className="text-xs">
+                    <span
+                      className={`absolute -left-[5px] mt-1.5 h-2 w-2 rounded-full ${TL_KIND_CLASS[i.kind]}`}
+                    />
+                    <p className="flex flex-wrap items-center gap-2 font-medium text-foreground">
+                      <History className="h-3 w-3" /> {i.title}
+                      <Badge variant="outline" className="text-[10px]">
+                        {TL_KIND_LABEL[i.kind]}
+                      </Badge>
+                      <span className="font-normal text-muted-foreground">
+                        {format(new Date(i.at), "dd/MM/yy HH:mm", { locale: ptBR })}
+                      </span>
                     </p>
-                  )}
-                  {i.meta && <p className="text-muted-foreground">{i.meta}</p>}
-                </li>
-              ))}
+                    {i.description && (
+                      <p className="line-clamp-4 whitespace-pre-wrap text-muted-foreground">
+                        {i.description}
+                      </p>
+                    )}
+                    {i.meta && <p className="text-muted-foreground">{i.meta}</p>}
+                  </li>
+                ),
+              )}
             </ol>
           )}
         </div>
       )}
     </div>
+  );
+}
+
+/** Mensagens de WhatsApp seguidas numa entrada só; abre para ver todas. */
+function ConversaAgrupada({ g, onAbrir }: { g: Grupo<TlItem>; onAbrir: () => void }) {
+  const [aberta, setAberta] = useState(false);
+  const mostrar = aberta ? g.mensagens : g.mensagens.slice(0, 2);
+  const hora = (iso: string) => format(new Date(iso), "HH:mm", { locale: ptBR });
+  return (
+    <li className="text-xs">
+      <span
+        className={`absolute -left-[5px] mt-1.5 h-2 w-2 rounded-full ${TL_KIND_CLASS.whatsapp}`}
+      />
+      <p className="flex flex-wrap items-center gap-2 font-medium text-foreground">
+        <MessageCircle className="h-3 w-3" /> Conversa no WhatsApp · {g.mensagens.length} mensagens
+        <Badge variant="outline" className="text-[10px]">
+          WhatsApp
+        </Badge>
+        <span className="font-normal text-muted-foreground">
+          {format(new Date(g.inicio), "dd/MM/yy HH:mm", { locale: ptBR })}–{hora(g.at)}
+        </span>
+      </p>
+      <p className="text-muted-foreground">{resumoDoGrupo(g.mensagens)}</p>
+      <div className="mt-1 space-y-1 rounded-md border bg-muted/30 p-2">
+        {[...mostrar].reverse().map((m) => (
+          <p key={m.id} className="line-clamp-3 whitespace-pre-wrap">
+            <span className="text-muted-foreground">{hora(m.at)} </span>
+            <span className={m.lado === "cliente" ? "font-medium" : "font-medium text-primary"}>
+              {m.lado === "cliente" ? (m.autor ?? "Cliente") : (m.autor ?? "Time")}:
+            </span>{" "}
+            {m.texto}
+          </p>
+        ))}
+      </div>
+      <div className="mt-1 flex gap-3">
+        {g.mensagens.length > 2 && (
+          <button
+            type="button"
+            className="text-[11px] text-primary hover:underline"
+            onClick={() => setAberta((v) => !v)}
+          >
+            {aberta ? "Mostrar menos" : `Ver as ${g.mensagens.length} mensagens`}
+          </button>
+        )}
+        <button
+          type="button"
+          className="text-[11px] text-primary hover:underline"
+          onClick={onAbrir}
+        >
+          Abrir conversa
+        </button>
+      </div>
+    </li>
   );
 }
 
