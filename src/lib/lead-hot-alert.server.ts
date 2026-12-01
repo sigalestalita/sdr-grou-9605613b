@@ -9,7 +9,7 @@ const APP_URL = process.env.APP_PUBLIC_URL || "https://sdr-grou.lovable.app";
 export const HOT_ALERT_SETTINGS_KEY = "sdr_hot_lead_alert";
 
 // Mariana Borges atende exclusivamente CONSULTORIA.
-// As demais SDRs (Camila, Lisiane) recebem apenas EMPRESA/PESSOA_FISICA.
+// As demais SDRs (hoje a Lisiane) recebem apenas EMPRESA/PESSOA_FISICA.
 const MARIANA_USER_ID = "81068193-826f-42e8-8670-df87fcdfecf5";
 
 export type HotAlertConfig = {
@@ -72,7 +72,11 @@ async function log(status: "ok" | "error" | "skipped", detail: Record<string, un
 }
 
 function escapeHtml(s: string) {
-  return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  return s
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
 }
 
 async function sendEmail(params: {
@@ -127,25 +131,36 @@ async function sendEmail(params: {
   });
   const ms = Date.now() - started;
   if (!res.ok) {
-    return { ok: false, error: `HTTP ${res.status}: ${(await res.text()).slice(0, 300)}`, to: params.to, ms };
+    return {
+      ok: false,
+      error: `HTTP ${res.status}: ${(await res.text()).slice(0, 300)}`,
+      to: params.to,
+      ms,
+    };
   }
   let messageId: string | undefined;
   try {
     const body = (await res.json()) as { id?: string };
     messageId = body?.id;
-  } catch { /* ignore */ }
+  } catch {
+    /* ignore */
+  }
   return { ok: true, to: params.to, ms, message_id: messageId };
 }
 
 export async function sendHotAlertWhatsApp(cfg: HotAlertConfig, phone: string, text: string) {
   const started = Date.now();
-  if (!cfg.whatsapp_account_id) return { ok: false, error: "whatsapp_account_id_missing", phone, ms: 0 };
+  if (!cfg.whatsapp_account_id)
+    return { ok: false, error: "whatsapp_account_id_missing", phone, ms: 0 };
   const { data: acc } = await supabaseAdmin
     .from("whatsapp_accounts")
-    .select("id, phone_number, provider, provider_instance_id, provider_base_url, access_token, webhook_secret")
+    .select(
+      "id, phone_number, provider, provider_instance_id, provider_base_url, access_token, webhook_secret",
+    )
     .eq("id", cfg.whatsapp_account_id)
     .maybeSingle();
-  if (!acc) return { ok: false, error: "whatsapp_account_not_found", phone, ms: Date.now() - started };
+  if (!acc)
+    return { ok: false, error: "whatsapp_account_not_found", phone, ms: Date.now() - started };
 
   const provider = getProvider(acc.provider);
   const useTemplate = !!cfg.template_name;
@@ -163,7 +178,13 @@ export async function sendHotAlertWhatsApp(cfg: HotAlertConfig, phone: string, t
   if (result.status === "failed") {
     return { ok: false, error: result.error ?? "provider_failed", phone, mode, ms };
   }
-  return { ok: true, phone, mode, ms, provider_message_id: (result as { providerMessageId?: string }).providerMessageId };
+  return {
+    ok: true,
+    phone,
+    mode,
+    ms,
+    provider_message_id: (result as { providerMessageId?: string }).providerMessageId,
+  };
 }
 
 export async function maybeAlertHotLead(leadId: string, opts?: { force?: boolean }) {
@@ -265,7 +286,11 @@ export async function maybeAlertHotLead(leadId: string, opts?: { force?: boolean
     });
     results.email = r;
   } else {
-    results.email = { ok: false, skipped: "no_recipient", reason: "SDR sem e-mail em profiles e sem cc_emails configurado" };
+    results.email = {
+      ok: false,
+      skipped: "no_recipient",
+      reason: "SDR sem e-mail em profiles e sem cc_emails configurado",
+    };
   }
 
   // WhatsApp para o SDR responsável
@@ -328,8 +353,7 @@ export async function sendMonitoringHotAlert(leadId: string, phone: string) {
   const label = priority === "alta" ? "ALTA" : "MÉDIA";
   const role = lead.position || "—";
   const phoneLead = lead.phone || "—";
-  const waText =
-    `${phoneLead} | ${icon} ${label} prioridade | ${lead.name} — ${company} | ${role} | Score ${lead.score ?? 0} | ${url}`;
+  const waText = `${phoneLead} | ${icon} ${label} prioridade | ${lead.name} — ${company} | ${role} | Score ${lead.score ?? 0} | ${url}`;
   const r = await sendHotAlertWhatsApp(cfg, phone, waText);
   await log(r.ok ? "ok" : "error", {
     lead_id: lead.id,

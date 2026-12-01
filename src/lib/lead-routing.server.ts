@@ -6,10 +6,8 @@ const LEAD_ROUTING_ROTATION_STATE_KEY = "whatsapp_lead_routing_rotation_state";
 const MANAGED_ROUND_ROBIN_LEAD_TYPES = new Set(["empresa", "pessoa_fisica"] as const);
 
 export const ROUTING_TARGETS = {
-  roundRobin: [
-    { fullName: "Camila Mattie", email: "camila.mattie@grougp.com.br" },
-    { fullName: "Lisiane Baudini", email: "lisiane@grougp.com.br" },
-  ],
+  // Camila Mattie saiu em 01/12/2026: carteira e conversas foram para a Lisiane.
+  roundRobin: [{ fullName: "Lisiane Baudini", email: "lisiane@grougp.com.br" }],
   consultoria: { fullName: "Mariana Borges", email: "mariana.borges@grougp.com.br" },
 } as const;
 
@@ -184,7 +182,7 @@ export function resolveLeadRoutingAssignee(
  * Consultoria tem dona: toda consultoria vai para a Mariana.
  *
  * ensureLeadRouted desiste quando o lead já tem responsável, e é o caso comum
- * aqui: o lead entra sem tipo, cai na roleta entre Camila e Lisiane, e só
+ * aqui: o lead entra sem tipo, cai na roleta das SDRs, e só
  * depois alguém descobre que é consultoria — pelo formulário que chegou atrasado
  * ou pela própria conversa, quando a pessoa errou a resposta do formulário.
  *
@@ -313,7 +311,7 @@ export async function ensureLeadRouted({
           tipoParaRotear === "consultoria"
             ? "Lead de consultoria roteado automaticamente para Mariana Borges."
             : normalizedLeadType
-              ? "Lead roteado automaticamente na roleta entre Camila Mattie e Lisiane Baudini."
+              ? `Lead roteado automaticamente na roleta das SDRs (${ROUTING_TARGETS.roundRobin.map((t) => t.fullName).join(", ")}).`
               : "Lead ainda sem tipo roteado na roleta para a primeira mensagem sair assinada.",
         metadata: {
           assignee_user_id: String(managedAssignee),
