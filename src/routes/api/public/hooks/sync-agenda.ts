@@ -12,7 +12,7 @@ export const Route = createFileRoute("/api/public/hooks/sync-agenda")({
         const expected = await getInboundToken(false);
         if (!expected || token !== expected) return new Response("Unauthorized", { status: 401 });
         try {
-          return Response.json({ ok: true, ...(await syncAgendas(null)) });
+          return Response.json({ ok: true, ...(await syncAgendas(null, "automatica")) });
         } catch (e) {
           return Response.json(
             { ok: false, error: e instanceof Error ? e.message : String(e) },

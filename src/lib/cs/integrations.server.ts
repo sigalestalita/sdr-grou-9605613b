@@ -52,6 +52,8 @@ export type IntegrationStatus = {
   gcalEmail: string | null;
   gcalLastSyncAt: string | null;
   gcalLastError: string | null;
+  /** De onde vem a Google Agenda: conta de serviço do Workspace, iCal ou nada. */
+  gcalFonte: "workspace" | "ical" | null;
   mailbox: string | null;
   meetingUrl: string | null;
 };
@@ -64,14 +66,19 @@ export async function listIntegrationStatus(userIds?: string[]): Promise<Integra
       "user_id, calendly_user_uri, calendly_name, calendly_email, calendly_last_sync_at, calendly_last_error, email_address, gcal_ics_url, gcal_email, gcal_last_sync_at, gcal_last_error, meeting_url",
     );
   if (userIds?.length) q = q.in("user_id", userIds);
-  const [{ data: rows, error }, { data: profiles }] = await Promise.all([
+  const { chaveDaDelegacao } = await import("@/lib/google/delegacao.server");
+  const { colaboradoresDaAgendaCs } = await import("@/lib/cs/agenda-delegacao.server");
+  const [{ data: rows, error }, { data: profiles }, colaboradores] = await Promise.all([
     q,
     supabaseAdmin.from("profiles").select("id, full_name, email"),
+    chaveDaDelegacao() ? colaboradoresDaAgendaCs(userIds ?? null) : Promise.resolve([]),
   ]);
   if (error) throw new Error(error.message);
   const profileById = new Map((profiles ?? []).map((p) => [p.id, p]));
+  const peloWorkspace = new Set(colaboradores.map((c) => c.userId));
   return (rows ?? []).map((r) => {
     const p = profileById.get(r.user_id);
+    const workspace = peloWorkspace.has(r.user_id);
     return {
       userId: r.user_id,
       name: p?.full_name || p?.email || r.user_id,
@@ -81,7 +88,8 @@ export async function listIntegrationStatus(userIds?: string[]): Promise<Integra
       calendlyEmail: r.calendly_email,
       calendlyLastSyncAt: r.calendly_last_sync_at,
       calendlyLastError: r.calendly_last_error,
-      gcalConnected: !!r.gcal_ics_url,
+      gcalConnected: workspace || !!r.gcal_ics_url,
+      gcalFonte: workspace ? "workspace" : r.gcal_ics_url ? "ical" : null,
       gcalEmail: r.gcal_email,
       gcalLastSyncAt: r.gcal_last_sync_at,
       gcalLastError: r.gcal_last_error,
@@ -429,10 +437,47 @@ export async function disconnectGoogleCalendar(userId: string) {
   return { ok: true };
 }
 
-/** Baixa a agenda Google de cada pessoa e espelha em cs_calendly_events (provider google). */
-export async function syncGoogleCalendars(userIds: string[] | null, days = 60, pastDays = 120) {
+/**
+ * Google Agenda → cs_calendly_events (provider google).
+ *
+ * Time de CS (colaboradores autorizados, e-mail corporativo): conta de serviço
+ * do Workspace com delegação em todo o domínio, fonte principal e única — erro
+ * do Google fica registrado e visível, sem voltar para o endereço público.
+ * Sem a chave configurada, o CS segue provisoriamente pela fonte antiga
+ * (conexão própria ou endereço iCal), com aviso no log.
+ * Demais pessoas (executivos que ligaram a agenda para os convites do SDR):
+ * conexão própria (OAuth) → endereço iCal, como antes.
+ */
+export async function syncGoogleCalendars(
+  userIds: string[] | null,
+  days = 60,
+  pastDays = 120,
+  origem: "automatica" | "manual" = "automatica",
+) {
   const { fetchGoogleCalendar } = await import("@/lib/cs/gcal.server");
   const { lerEventosDoGoogle } = await import("@/lib/google/agenda.server");
+  const { chaveDaDelegacao } = await import("@/lib/google/delegacao.server");
+  const { colaboradoresDaAgendaCs, sincronizarPelaDelegacao, registrarLogDaAgenda } =
+    await import("@/lib/cs/agenda-delegacao.server");
+
+  const from = new Date(Date.now() - pastDays * 86400000);
+  const to = new Date(Date.now() + days * 86400000);
+  let events = 0;
+  const failures: string[] = [];
+
+  const delegacao = !!chaveDaDelegacao();
+  const colaboradores = await colaboradoresDaAgendaCs(userIds);
+  const peloWorkspace = new Set<string>();
+  if (delegacao) {
+    for (const c of colaboradores) {
+      peloWorkspace.add(c.userId);
+      const r = await sincronizarPelaDelegacao(c, from, to, origem);
+      events += r.eventos;
+      if (r.erro) failures.push(r.erro);
+    }
+  }
+  const doCs = new Set(colaboradores.map((c) => c.userId));
+
   let q = supabaseAdmin
     .from("cs_user_integrations")
     .select("user_id, gcal_ics_url, gcal_email")
@@ -440,43 +485,17 @@ export async function syncGoogleCalendars(userIds: string[] | null, days = 60, p
   if (userIds?.length) q = q.in("user_id", userIds);
   const { data: icsRows, error } = await q;
   if (error) throw new Error(error.message);
-  /*
-   * Quem conectou o Google (OAuth) é lido pela API: vem título, convidados e
-   * link. O endereço iCal fica para quem não conectou — e o público só traz
-   * "Busy".
-   */
   let qo = supabaseAdmin.from("google_agenda_contas" as never).select("user_id");
   if (userIds?.length) qo = qo.in("user_id", userIds);
   const { data: oauthRows } = await qo;
   const comOauth = new Set(((oauthRows ?? []) as Array<{ user_id: string }>).map((r) => r.user_id));
-  /*
-   * Delegação em todo o domínio (conta de serviço autorizada pelo admin do
-   * Workspace): o time de CS inteiro é lido sem ninguém conectar nada.
-   */
-  const { chaveDaDelegacao, tokenPelaDelegacao } = await import("@/lib/google/delegacao.server");
-  const { lerEventosComToken } = await import("@/lib/google/agenda.server");
-  const delegacao = !!chaveDaDelegacao();
-  const emailDe = new Map<string, string>();
-  if (delegacao) {
-    let qt = supabaseAdmin.from("user_teams").select("user_id").eq("team", "cs");
-    if (userIds?.length) qt = qt.in("user_id", userIds);
-    const { data: doCs } = await qt;
-    const ids = [...new Set(((doCs ?? []) as Array<{ user_id: string }>).map((r) => r.user_id))];
-    if (ids.length) {
-      const { data: perfis } = await supabaseAdmin
-        .from("profiles")
-        .select("id, email")
-        .in("id", ids);
-      for (const p of (perfis ?? []) as Array<{ id: string; email: string | null }>)
-        if (p.email) emailDe.set(p.id, p.email.toLowerCase());
-    }
-  }
-  const vistos = new Set<string>();
+
+  const vistos = new Set<string>(peloWorkspace);
   const rows: Array<{ user_id: string; gcal_ics_url: string | null; gcal_email: string | null }> =
     [];
   for (const r of [
     ...(icsRows ?? []),
-    ...[...comOauth, ...emailDe.keys()].map((user_id) => ({
+    ...[...comOauth].map((user_id) => ({
       user_id,
       gcal_ics_url: null as string | null,
       gcal_email: null as string | null,
@@ -487,22 +506,13 @@ export async function syncGoogleCalendars(userIds: string[] | null, days = 60, p
     rows.push(r);
   }
 
-  const from = new Date(Date.now() - pastDays * 86400000);
-  const to = new Date(Date.now() + days * 86400000);
-  let events = 0;
-  const failures: string[] = [];
   for (const row of rows) {
+    const inicio = Date.now();
+    const provisorio = doCs.has(row.user_id);
     try {
-      // Ordem: conexão da própria pessoa → delegação do Workspace → endereço iCal.
-      let pelaApi = comOauth.has(row.user_id)
+      const pelaApi = comOauth.has(row.user_id)
         ? await lerEventosDoGoogle(supabaseAdmin as never, row.user_id, from, to)
         : null;
-      const emailDelegado = emailDe.get(row.user_id) ?? row.gcal_email?.toLowerCase() ?? null;
-      if (!pelaApi && delegacao && emailDelegado) {
-        const token = await tokenPelaDelegacao(emailDelegado);
-        if (token)
-          pelaApi = { email: emailDelegado, eventos: await lerEventosComToken(token, from, to) };
-      }
       if (!pelaApi && !row.gcal_ics_url) continue;
       const list = pelaApi
         ? pelaApi.eventos
@@ -527,7 +537,7 @@ export async function syncGoogleCalendars(userIds: string[] | null, days = 60, p
       for (let i = 0; i < prepared.length; i += 200) {
         const { error: upErr } = await supabaseAdmin
           .from("cs_calendly_events")
-          .upsert(prepared.slice(i, i + 200), { onConflict: "event_uri" });
+          .upsert(prepared.slice(i, i + 200) as never, { onConflict: "event_uri" });
         if (upErr) throw new Error(upErr.message);
       }
       // eventos que sumiram da agenda (apagados) na janela: marca cancelados
@@ -553,17 +563,32 @@ export async function syncGoogleCalendars(userIds: string[] | null, days = 60, p
             onConflict: "user_id",
             ignoreDuplicates: true,
           });
+      const publico = !pelaApi && /\/public\/basic\.ics/i.test(String(row.gcal_ics_url ?? ""));
+      const aviso = provisorio
+        ? "Delegação do Google Workspace não configurada (GOOGLE_SERVICE_ACCOUNT_JSON): agenda lida provisoriamente pela fonte antiga."
+        : null;
       await supabaseAdmin
         .from("cs_user_integrations")
         .update({
           gcal_last_sync_at: new Date().toISOString(),
           // Endereço público sincroniza, mas só traz "Busy": avisa para trocar.
-          gcal_last_error:
-            !pelaApi && /\/public\/basic\.ics/i.test(String(row.gcal_ics_url ?? ""))
-              ? "Agenda ligada pelo endereço público: os eventos chegam só como “Busy”. Conecte a conta Google (na Agenda ou em Integrações) para ver título e convidados."
-              : null,
+          // O aviso de fonte provisória fica no log; aqui só o que impede ver a agenda.
+          gcal_last_error: publico
+            ? `Agenda ligada pelo endereço público: os eventos chegam só como “Busy”.${aviso ? ` ${aviso}` : " Conecte a conta Google (na Agenda ou em Integrações) para ver título e convidados."}`
+            : null,
         })
         .eq("user_id", row.user_id);
+      if (provisorio)
+        await registrarLogDaAgenda({
+          userId: row.user_id,
+          email: me,
+          fonte: pelaApi ? "oauth" : "ics",
+          status: "provisorio",
+          origem,
+          eventos: prepared.length,
+          erro: aviso,
+          inicio,
+        });
     } catch (e) {
       const msg = e instanceof Error ? e.message : "Erro desconhecido";
       failures.push(msg);
@@ -571,14 +596,30 @@ export async function syncGoogleCalendars(userIds: string[] | null, days = 60, p
         .from("cs_user_integrations")
         .update({ gcal_last_error: msg })
         .eq("user_id", row.user_id);
+      if (provisorio)
+        await registrarLogDaAgenda({
+          userId: row.user_id,
+          email: row.gcal_email,
+          fonte: comOauth.has(row.user_id) ? "oauth" : "ics",
+          status: "erro",
+          origem,
+          erro: msg,
+          inicio,
+        });
     }
   }
-  return { users: rows.length, events, failures };
+  return { users: peloWorkspace.size + rows.length, events, failures };
 }
 
 /** Calendly + Google Agenda e, em seguida, liquida as reuniões já terminadas. */
-export async function syncAgendas(userIds: string[] | null) {
-  const [c, g] = await Promise.all([syncCalendly(userIds), syncGoogleCalendars(userIds)]);
+export async function syncAgendas(
+  userIds: string[] | null,
+  origem: "automatica" | "manual" = "automatica",
+) {
+  const [c, g] = await Promise.all([
+    syncCalendly(userIds),
+    syncGoogleCalendars(userIds, 60, 120, origem),
+  ]);
   const { data: settled } = await supabaseAdmin.rpc("cs_settle_meetings");
   return {
     users: c.users + g.users,

@@ -309,7 +309,11 @@ function CsIntegrationsPage() {
           </p>
           {mine?.gcalConnected && (
             <div className="space-y-2 text-sm">
-              <p className="text-muted-foreground">{mine.gcalEmail ?? "agenda vinculada"}</p>
+              <p className="text-muted-foreground">
+                {mine.gcalEmail ?? "agenda vinculada"}
+                {(mine as { gcalFonte?: string | null }).gcalFonte === "workspace" &&
+                  " · lida pelo Google Workspace (conta de serviço, só leitura)"}
+              </p>
               <p className="text-xs text-muted-foreground">
                 Última sincronização:{" "}
                 {mine.gcalLastSyncAt
@@ -329,9 +333,15 @@ function CsIntegrationsPage() {
                   <RefreshCw className={`mr-1 h-4 w-4 ${sync.isPending ? "animate-spin" : ""}`} />
                   Sincronizar
                 </Button>
-                <Button size="sm" variant="ghost" onClick={() => disconnectGcal.mutate(undefined)}>
-                  <Unlink className="mr-1 h-4 w-4" /> Desvincular
-                </Button>
+                {(mine as { gcalFonte?: string | null }).gcalFonte !== "workspace" && (
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => disconnectGcal.mutate(undefined)}
+                  >
+                    <Unlink className="mr-1 h-4 w-4" /> Desvincular
+                  </Button>
+                )}
               </div>
             </div>
           )}
@@ -625,8 +635,23 @@ function CsIntegrationsPage() {
                     <Badge variant={u.calendlyConnected ? "secondary" : "outline"}>
                       {u.calendlyConnected ? "Calendly OK" : "Sem Calendly"}
                     </Badge>
-                    <Badge variant={u.gcalConnected ? "secondary" : "outline"}>
-                      {u.gcalConnected ? "Google OK" : "Sem Google"}
+                    <Badge
+                      variant={
+                        u.gcalLastError && !u.gcalLastError.includes("Busy")
+                          ? "destructive"
+                          : u.gcalConnected
+                            ? "secondary"
+                            : "outline"
+                      }
+                      title={u.gcalLastError ?? undefined}
+                    >
+                      {u.gcalLastError && !u.gcalLastError.includes("Busy")
+                        ? "Google com erro"
+                        : (u as { gcalFonte?: string | null }).gcalFonte === "workspace"
+                          ? "Google Workspace"
+                          : u.gcalConnected
+                            ? "Google OK"
+                            : "Sem Google"}
                     </Badge>
                     <Badge variant={u.mailbox ? "secondary" : "outline"}>
                       {u.mailbox ?? "Sem e-mail"}
@@ -641,15 +666,16 @@ function CsIntegrationsPage() {
                         <Unlink className="mr-1 h-4 w-4" /> Calendly
                       </Button>
                     )}
-                    {u.gcalConnected && (
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        onClick={() => disconnectGcal.mutate(u.userId)}
-                      >
-                        <Unlink className="mr-1 h-4 w-4" /> Google
-                      </Button>
-                    )}
+                    {u.gcalConnected &&
+                      (u as { gcalFonte?: string | null }).gcalFonte !== "workspace" && (
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          onClick={() => disconnectGcal.mutate(u.userId)}
+                        >
+                          <Unlink className="mr-1 h-4 w-4" /> Google
+                        </Button>
+                      )}
                   </div>
                 ))}
                 {(data?.users ?? []).length === 0 && (

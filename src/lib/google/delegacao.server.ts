@@ -11,6 +11,8 @@
  * inteiro da chave). Nunca sai do servidor.
  */
 
+import { erroDoGoogle, eventoDaApi, type EventoApi, type EventoDaAgenda } from "./evento-da-agenda";
+
 export const ESCOPO_DELEGACAO = "https://www.googleapis.com/auth/calendar.readonly";
 const TOKEN_URL = "https://oauth2.googleapis.com/token";
 
@@ -89,9 +91,9 @@ export async function jwtDaDelegacao(chave: ChaveServico, email: string, agora =
 }
 
 /**
- * Token de acesso à agenda de `email` pela delegação. null quando não há
- * delegação configurada; erro legível quando o Google recusa (delegação não
- * autorizada no Admin Console, pessoa fora do domínio).
+ * Token de acesso à agenda de `email` pela delegação (sub = e-mail da pessoa).
+ * null só quando a chave não está configurada; recusa do Google vira erro com
+ * o motivo real (nunca cai para outra fonte em silêncio).
  */
 export async function tokenPelaDelegacao(email: string): Promise<string | null> {
   const chave = chaveDaDelegacao();
@@ -110,11 +112,51 @@ export async function tokenPelaDelegacao(email: string): Promise<string | null> 
     error_description?: string;
   };
   if (res.ok && tok.access_token) return tok.access_token;
-  if (tok.error === "unauthorized_client")
-    throw new Error(
-      "O Google recusou a delegação: no Admin Console, autorize o ID do cliente da conta de serviço com o escopo de leitura de agenda.",
-    );
-  if (tok.error === "invalid_grant")
-    throw new Error(`O Google não aceitou ${email} na delegação (conta fora do Workspace?).`);
-  throw new Error(tok.error_description ?? `Google respondeu ${res.status}`);
+  throw new Error(erroDoGoogle("token", res.status, tok, email));
+}
+
+const EVENTOS_PRIMARY = "https://www.googleapis.com/calendar/v3/calendars/primary/events";
+
+/**
+ * Eventos da agenda principal (Calendar API v3, events.list, calendarId=primary)
+ * de `email`, lidos pela conta de serviço. Já aplica as regras de privacidade.
+ */
+export async function lerAgendaPelaDelegacao(
+  email: string,
+  de: Date,
+  ate: Date,
+): Promise<{ eventos: EventoDaAgenda[]; ignorados: number }> {
+  const token = await tokenPelaDelegacao(email);
+  if (!token) throw new Error("Delegação do Google Workspace não configurada.");
+  const eventos: EventoDaAgenda[] = [];
+  let ignorados = 0;
+  let pagina: string | undefined;
+  for (let i = 0; i < 20; i++) {
+    const q = new URLSearchParams({
+      timeMin: de.toISOString(),
+      timeMax: ate.toISOString(),
+      singleEvents: "true",
+      showDeleted: "false",
+      maxResults: "2500",
+      orderBy: "startTime",
+    });
+    if (pagina) q.set("pageToken", pagina);
+    const res = await fetch(`${EVENTOS_PRIMARY}?${q}`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    const j = (await res.json().catch(() => ({}))) as {
+      items?: EventoApi[];
+      nextPageToken?: string;
+      error?: { message?: string; errors?: Array<{ reason?: string }>; status?: string };
+    };
+    if (!res.ok) throw new Error(erroDoGoogle("agenda", res.status, j, email));
+    for (const ev of j.items ?? []) {
+      const e = eventoDaApi(ev);
+      if (e) eventos.push(e);
+      else ignorados++;
+    }
+    pagina = j.nextPageToken;
+    if (!pagina) break;
+  }
+  return { eventos, ignorados };
 }

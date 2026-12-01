@@ -1,11 +1,12 @@
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
-import { Copy, ShieldCheck } from "lucide-react";
+import { Copy, RefreshCw, ShieldCheck } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { statusDelegacaoGoogle } from "@/lib/google-agenda.functions";
+import { logsDaAgendaGoogle, syncCsCalendly } from "@/lib/cs-integrations.functions";
 
 /*
  * Agenda do time inteiro pelo Google Workspace (só a gestão vê). Mostra se a
@@ -83,6 +84,84 @@ export function DelegacaoGoogle() {
           </p>
         </div>
       )}
+      <SincronizacoesPorColaborador />
     </Card>
+  );
+}
+
+const ROTULO_FONTE: Record<string, string> = {
+  delegacao: "Workspace",
+  oauth: "conexão própria",
+  ics: "endereço iCal",
+  nenhuma: "—",
+};
+
+/** Última sincronização de cada colaborador autorizado do CS (log por pessoa). */
+function SincronizacoesPorColaborador() {
+  const qc = useQueryClient();
+  const logsFn = useServerFn(logsDaAgendaGoogle);
+  const syncFn = useServerFn(syncCsCalendly);
+  const { data } = useQuery({ queryKey: ["agenda-google-logs"], queryFn: () => logsFn() });
+  const sync = useMutation({
+    mutationFn: (userId: string) => syncFn({ data: { userId } }),
+    onSuccess: (r) => {
+      qc.invalidateQueries({ queryKey: ["agenda-google-logs"] });
+      qc.invalidateQueries({ queryKey: ["cs-integrations"] });
+      if (r.failures.length) toast.error(r.failures[0]);
+      else toast.success(`${r.events} eventos sincronizados`);
+    },
+    onError: (e) => toast.error(e instanceof Error ? e.message : "Erro ao sincronizar"),
+  });
+  const lista = data?.colaboradores ?? [];
+  if (!lista.length) return null;
+  return (
+    <div className="space-y-1.5 border-t pt-2">
+      <p className="text-xs font-medium">Sincronizações por colaborador</p>
+      <div className="divide-y text-xs">
+        {lista.map((c) => {
+          const u = c.logs[0];
+          return (
+            <div key={c.userId} className="flex flex-wrap items-center gap-2 py-1.5">
+              <span className="min-w-36 flex-1 truncate">{c.nome}</span>
+              {u ? (
+                <>
+                  <Badge
+                    variant={
+                      u.status === "ok"
+                        ? "secondary"
+                        : u.status === "erro"
+                          ? "destructive"
+                          : "outline"
+                    }
+                  >
+                    {u.status === "ok" ? "OK" : u.status === "erro" ? "Erro" : "Provisório"} ·{" "}
+                    {ROTULO_FONTE[u.fonte] ?? u.fonte}
+                  </Badge>
+                  <span className="text-muted-foreground">
+                    {new Date(u.em).toLocaleString("pt-BR")} · {u.origem}
+                    {u.status !== "erro" &&
+                      ` · ${u.eventos} eventos${u.privados ? ` (${u.privados} particulares)` : ""}${u.vinculados ? ` · ${u.vinculados} ligados ao CRM` : ""}${u.substituidos ? ` · ${u.substituidos} “Busy” atualizados` : ""}`}
+                  </span>
+                </>
+              ) : (
+                <span className="text-muted-foreground">nunca sincronizada</span>
+              )}
+              <Button
+                size="sm"
+                variant="ghost"
+                disabled={sync.isPending}
+                onClick={() => sync.mutate(c.userId)}
+                title="Sincronizar agora"
+              >
+                <RefreshCw
+                  className={`h-3.5 w-3.5 ${sync.isPending && sync.variables === c.userId ? "animate-spin" : ""}`}
+                />
+              </Button>
+              {u?.erro && <p className="w-full text-destructive">{u.erro}</p>}
+            </div>
+          );
+        })}
+      </div>
+    </div>
   );
 }
