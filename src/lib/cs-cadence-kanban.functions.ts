@@ -131,6 +131,8 @@ export const fixarSemanaCs = createServerFn({ method: "POST" })
               title: z.string().max(500),
               urgency: z.string().max(40),
               color: z.string().max(40),
+              /** Atendimentos por dia dessa pessoa (agenda de tarefas). */
+              cap: z.number().int().min(1).max(50).optional(),
             }),
           )
           .max(2000),
@@ -157,7 +159,39 @@ export const fixarSemanaCs = createServerFn({ method: "POST" })
         .eq("done", false);
     }
     if (data.itens.length === 0) return { gravadas: 0 };
-    const linhas = data.itens.map((i) => ({
+    /*
+     * O limite por dia é conferido aqui, contra o que já está gravado — não
+     * contra a cópia da tela. Duas pessoas com o quadro aberto (a analista e a
+     * gestão) gravavam a semana cada uma com a sua versão e o dia passava de 8;
+     * o excesso fazia os cards trocarem de dia a cada atualização.
+     */
+    const donos = [...new Set(data.itens.map((i) => i.ownerId))];
+    const { data: existentes, error: errEx } = await context.supabase
+      .from("cs_cadence_tasks")
+      .select("client_uid, owner_id, weekday")
+      .eq("week_start", data.weekStart)
+      .in("owner_id", donos);
+    if (errEx) throw new Error(errEx.message);
+    const jaTem = new Set(
+      ((existentes ?? []) as Array<{ client_uid: string }>).map((e) => e.client_uid),
+    );
+    const ocupado = new Map<string, number>();
+    for (const e of (existentes ?? []) as Array<{ owner_id: string; weekday: number }>)
+      ocupado.set(
+        `${e.owner_id}:${e.weekday}`,
+        (ocupado.get(`${e.owner_id}:${e.weekday}`) ?? 0) + 1,
+      );
+    const cabem = data.itens.filter((i) => {
+      if (jaTem.has(i.clientUid)) return false;
+      const k = `${i.ownerId}:${i.weekday}`;
+      const n = ocupado.get(k) ?? 0;
+      if (n >= (i.cap ?? 8)) return false;
+      ocupado.set(k, n + 1);
+      jaTem.add(i.clientUid);
+      return true;
+    });
+    if (cabem.length === 0) return { gravadas: 0 };
+    const linhas = cabem.map((i) => ({
       client_uid: i.clientUid,
       week_start: data.weekStart,
       weekday: i.weekday,

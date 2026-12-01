@@ -46,7 +46,7 @@ describe("agenda semanal do CS", () => {
     expect(s.filter((i) => i.ownerId === "ana")).toHaveLength(40);
   });
 
-  it("respeita tarefas salvas e não deixa um dia passar de 8", () => {
+  it("tarefa salva fica no dia salvo, mesmo acima de 8, e o dia cheio não recebe card novo", () => {
     const linhas = Array.from({ length: 50 }, (_, i) => linha(i, "ana"));
     const tarefas = Array.from({ length: 10 }, (_, i) => ({
       clientUid: `c${i}`,
@@ -55,9 +55,51 @@ describe("agenda semanal do CS", () => {
       ownerId: "ana",
     }));
     const s = montarSemana(linhas, tarefas);
-    expect(contaPorDia(s, "ana")).toEqual({ 1: 8, 2: 8, 3: 8, 4: 8, 5: 8 });
-    // As concluídas ficam no dia em que foram feitas.
-    for (const i of [0, 1, 2]) expect(s.find((x) => x.clientUid === `c${i}`)?.weekday).toBe(2);
+    expect(contaPorDia(s, "ana")).toEqual({ 1: 8, 2: 10, 3: 8, 4: 8, 5: 8 });
+    for (let i = 0; i < 10; i++) {
+      const x = s.find((y) => y.clientUid === `c${i}`);
+      expect(x?.weekday).toBe(2);
+      expect(x?.salvo).toBe(true);
+    }
+  });
+
+  it("atualizar não mexe no quadro: mesma entrada, mesmo resultado, nada salvo some", () => {
+    const linhas = Array.from({ length: 60 }, (_, i) =>
+      linha(i, "ana", { overdueDays: i % 7, suggestedWeekday: (i % 5) + 1 }),
+    );
+    // Semana gravada por duas telas ao mesmo tempo: quinta e sexta com 12.
+    const tarefas = [
+      ...Array.from({ length: 12 }, (_, i) => ({
+        clientUid: `c${i}`,
+        weekday: 4,
+        done: false,
+        ownerId: "ana",
+      })),
+      ...Array.from({ length: 12 }, (_, i) => ({
+        clientUid: `c${20 + i}`,
+        weekday: 5,
+        done: false,
+        ownerId: "ana",
+      })),
+    ];
+    const a = montarSemana(linhas, tarefas, 8, 2);
+    const b = montarSemana(linhas, tarefas, 8, 2);
+    expect(a).toEqual(b);
+    for (const t of tarefas)
+      expect(a.find((x) => x.clientUid === t.clientUid)?.weekday).toBe(t.weekday);
+    expect(a.filter((x) => !x.salvo).every((x) => x.weekday !== 4 && x.weekday !== 5)).toBe(true);
+  });
+
+  it("pendente em dia indisponível vai para outro dia; concluído fica", () => {
+    const linhas = Array.from({ length: 3 }, (_, i) => linha(i, "ana"));
+    const tarefas = [
+      { clientUid: "c0", weekday: 3, done: false, ownerId: "ana" },
+      { clientUid: "c1", weekday: 3, done: true, ownerId: "ana" },
+    ];
+    const s = montarSemana(linhas, tarefas, 8, 1, { diasDoDono: () => [1, 2, 4, 5] });
+    expect(s.find((x) => x.clientUid === "c0")?.weekday).not.toBe(3);
+    expect(s.find((x) => x.clientUid === "c0")?.salvo).toBe(false);
+    expect(s.find((x) => x.clientUid === "c1")?.weekday).toBe(3);
   });
 
   it("deixa de fora cliente sem CS", () => {

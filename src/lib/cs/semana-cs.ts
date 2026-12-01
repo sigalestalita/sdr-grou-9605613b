@@ -6,9 +6,11 @@ import { URGENCY_ORDER, type CadencePlan } from "./cadence";
  * Regra da gestão: cada CS faz 8 atendimentos por dia (configurável na agenda
  * de tarefas, por pessoa), só nos dias em que está disponível — feriados,
  * férias e dias que não trabalha ficam fora. A semana de cada analista é montada assim:
- *  1. O que já está salvo para a semana (concluído ou movido à mão) fica no dia
- *     em que está, até 8 por dia; o que passar disso vai para o dia livre mais
- *     perto.
+ *  1. O que já está salvo para a semana fica no dia em que está, mesmo que o
+ *     dia tenha passado de 8 (nunca some nem troca de dia sozinho ao
+ *     atualizar a tela). Só muda de dia o pendente que caiu num dia
+ *     indisponível (feriado, férias, folga): vai para o dia livre mais perto,
+ *     ou para o disponível mais perto se todos estiverem cheios.
  *  2. Os demais clientes da carteira entram por prioridade: primeiro os que
  *     estão devidos pela cadência (urgência, dias de atraso), depois os que
  *     vencem antes — assim um dia nunca fica com menos de 8 enquanto houver
@@ -141,8 +143,9 @@ export function montarSemana(
     for (const l of salvas) {
       const t = tarefaPorCliente.get(l.clientUid)!;
       const d = DIAS_UTEIS.includes(t.weekday as 1) ? t.weekday : 1;
-      // Concluído fica onde está; pendente em dia indisponível vai para outro dia.
-      if (ocupacao[d] < cap && (t.done || permitidos.includes(d))) {
+      // Salvo fica onde está (mesmo acima da capacidade); só o pendente em dia
+      // indisponível vai para outro dia.
+      if (t.done || permitidos.includes(d)) {
         ocupacao[d]++;
         saida.push({
           clientUid: l.clientUid,
@@ -158,8 +161,13 @@ export function montarSemana(
     // Tarefa salva num dia que já estourou vai para o dia livre mais perto.
     for (const l of sobras) {
       const t = tarefaPorCliente.get(l.clientUid)!;
-      const d = diaComVaga(t.weekday, ocupacao, cap, primeiroDia, permitidos);
-      if (d === null) break;
+      // Sem vaga em lugar nenhum: o dia disponível mais perto, mesmo cheio
+      // (tarefa salva nunca desaparece do quadro).
+      const d =
+        diaComVaga(t.weekday, ocupacao, cap, primeiroDia, permitidos) ??
+        diaComVaga(t.weekday, ocupacao, Number.POSITIVE_INFINITY, primeiroDia, permitidos) ??
+        diaComVaga(t.weekday, ocupacao, Number.POSITIVE_INFINITY, 1, permitidos);
+      if (d === null) continue;
       ocupacao[d]++;
       saida.push({
         clientUid: l.clientUid,

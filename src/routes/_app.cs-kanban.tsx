@@ -291,6 +291,9 @@ function CsKanbanPage() {
             title: (r?.plan.action ?? "Atendimento de cadência").slice(0, 500),
             urgency: r?.plan.urgency ?? "normal",
             color: r?.plan.color ?? "sem_dado",
+            cap: agendaQ.data
+              ? capacidadeDaPessoa(agendaQ.data.config, i.ownerId)
+              : ATENDIMENTOS_POR_DIA,
           };
         }),
       },
@@ -299,7 +302,7 @@ function CsKanbanPage() {
       .catch(() => {
         fixadas.current = "";
       });
-  }, [semana, weekStart, cadenceQ.data, tasksQ.data, agendaQ.isPending, fixarFn, qc]);
+  }, [semana, weekStart, cadenceQ.data, tasksQ.data, agendaQ.isPending, agendaQ.data, fixarFn, qc]);
 
   const cards = useMemo(() => {
     const porUid = new Map((cadenceQ.data?.rows ?? []).map((r) => [r.clientUid, r]));
