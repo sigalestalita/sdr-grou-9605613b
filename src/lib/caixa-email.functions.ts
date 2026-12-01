@@ -1,6 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import type { Convite } from "@/lib/cs/email-entrada";
 
 /*
  * Caixa de e-mail do Compass (/cs-emails).
@@ -41,6 +42,8 @@ export type EmailDaCaixa = {
   anexos: string[];
   peloCompass: boolean;
   threadKey: string;
+  /** Convite de agenda lido do anexo .ics (só ao abrir a conversa). */
+  convite: Convite | null;
 };
 
 const COLS =
@@ -70,6 +73,7 @@ function paraEmail(r: Record<string, unknown>, completo = false): EmailDaCaixa {
       .filter(Boolean),
     peloCompass: !!r.enviado_pelo_compass,
     threadKey: String(r.thread_key ?? r.id),
+    convite: completo ? ((r.convite as Convite | null) ?? null) : null,
   };
 }
 
@@ -192,7 +196,7 @@ export const abrirConversa = createServerFn({ method: "POST" })
     const db = context.supabase as unknown as Db;
     const { data: linhas, error } = await db
       .from("cs_emails")
-      .select(`${COLS}, body_text, body_html`)
+      .select(`${COLS}, body_text, body_html, convite`)
       .eq("thread_key", data.threadKey)
       .order("received_at", { ascending: true })
       .limit(100);

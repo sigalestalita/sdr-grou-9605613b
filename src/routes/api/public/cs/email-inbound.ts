@@ -5,7 +5,8 @@ import { createFileRoute } from "@tanstack/react-router";
  * O serviço de encaminhamento (Zapier/Make/CloudMailin/Resend inbound) chama:
  *   POST /api/public/cs/email-inbound?token=<token do CS>
  * com JSON ou campos de formulário (from_email, from_name, to, cc, subject,
- * text, html, message_id, date, mailbox). Para caixas de webmail (ex.: CipNet),
+ * text, html, message_id, date, mailbox; opcionais: convite = texto do anexo
+ * text/calendar, list_unsubscribe/list_id/precedence = cabeçalhos de lista). Para caixas de webmail (ex.: CipNet),
  * a caixa redireciona para um mailhook do Make, que repassa para cá com
  * "mailbox" fixo da pessoa.
  */
@@ -113,6 +114,12 @@ export const Route = createFileRoute("/api/public/cs/email-inbound")({
               .split("|")
               .map((x) => x.trim())
               .filter(Boolean),
+            convite: str("convite"),
+            lista: {
+              listUnsubscribe: str("list_unsubscribe"),
+              listId: str("list_id"),
+              precedence: str("precedence"),
+            },
           });
           return Response.json({ ...result, devolvido });
         } catch (e) {

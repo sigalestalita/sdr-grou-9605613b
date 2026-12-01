@@ -1,4 +1,11 @@
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
+import {
+  ehEmailDeLista,
+  ehEnderecoInterno,
+  htmlVazio,
+  lerConvite,
+  textoDoConvite,
+} from "@/lib/cs/email-entrada";
 import { getCalendlyMe, listCalendlyEvents } from "@/lib/cs/calendly.server";
 
 export type CsAccess = { isManager: boolean; inCs: boolean };
@@ -252,6 +259,10 @@ export type InboundEmail = {
   references?: string[] | null;
   /** Só nomes dos anexos (o conteúdo fica no e-mail original). */
   anexos?: string[] | null;
+  /** Conteúdo do anexo text/calendar (convite do Outlook, que costuma vir sem corpo). */
+  convite?: string | null;
+  /** Cabeçalho List-Unsubscribe/List-Id/Precedence: e-mail de lista não liga a cliente. */
+  lista?: { listUnsubscribe?: string | null; listId?: string | null; precedence?: string | null };
 };
 
 function emailDomain(address: string | null | undefined): string | null {
@@ -265,6 +276,8 @@ const FREE_MAIL = ["gmail.com", "hotmail.com", "outlook.com", "yahoo.com", "iclo
 /** Cliente dono de um endereço: contato exato, senão domínio corporativo. */
 export async function clientForAddress(address: string | null): Promise<string | null> {
   if (!address) return null;
+  // Endereço da própria Grou nunca é de cliente (havia uma ficha "Grou" com contato interno).
+  if (ehEnderecoInterno(address)) return null;
   const { data: contact } = await supabaseAdmin
     .from("cs_contacts")
     .select("client_uid")
@@ -307,7 +320,9 @@ export async function storeInboundEmail(payload: InboundEmail) {
     )?.toLowerCase() ?? null;
 
   let clientUid: string | null = null;
-  if (outbound) {
+  if (payload.lista && ehEmailDeLista(payload.lista)) {
+    // Newsletter/divulgação: fica só na caixa da pessoa, não vira e-mail "de cliente".
+  } else if (outbound) {
     for (const addr of [...to, ...cc]) {
       if (boxOwner.has(addr)) continue;
       clientUid = await clientForAddress(addr);
@@ -327,7 +342,9 @@ export async function storeInboundEmail(payload: InboundEmail) {
     ownerUserId = client?.cs_responsavel_id ?? null;
   }
 
-  const text = payload.text ?? null;
+  const convite = lerConvite(payload.convite);
+  const semCorpo = !(payload.text ?? "").trim() && htmlVazio(payload.html);
+  const text = semCorpo && convite ? textoDoConvite(convite) : (payload.text ?? null);
   const snippet = (text ?? payload.html ?? "")
     .replace(/<[^>]+>/g, " ")
     .replace(/\s+/g, " ")
@@ -358,7 +375,8 @@ export async function storeInboundEmail(payload: InboundEmail) {
       in_reply_to: payload.inReplyTo?.trim() || null,
       referencias: payload.references?.length ? payload.references : null,
       anexos: payload.anexos?.length ? payload.anexos.map((nome) => ({ nome })) : null,
-      raw: payload as never,
+      convite,
+      raw: { ...payload, convite: undefined } as never,
     } as never,
     { onConflict: "message_id" },
   );

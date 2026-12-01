@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import {
   Archive,
   ArchiveRestore,
+  CalendarDays,
   Forward,
   Loader2,
   Mail,
@@ -39,6 +40,7 @@ import {
 } from "@/lib/caixa-email.functions";
 import { BarraFormatacao, useAtalhosDoCorpo } from "@/components/email-marketing/barra-formatacao";
 import { useSubirImagem } from "@/components/email-marketing/editor-de-email";
+import { htmlVazio, quandoDoConvite, respostaLegivel, type Convite } from "@/lib/cs/email-entrada";
 
 export const Route = createFileRoute("/_app/cs-emails")({
   component: CaixaDeEmailPage,
@@ -449,10 +451,16 @@ function Mensagem({ e, aberta: inicial }: { e: EmailDaCaixa; aberta: boolean }) 
       </button>
       {aberta && (
         <div className="border-t p-2.5">
-          {e.html ? (
-            <CorpoHtml html={e.html} />
-          ) : (
+          {e.convite && <CartaoDoConvite c={e.convite} />}
+          {!htmlVazio(e.html) ? (
+            <CorpoHtml html={e.html as string} />
+          ) : e.convite ? null : (e.texto ?? e.trecho ?? "").trim() ? (
             <pre className="whitespace-pre-wrap font-sans text-[13px]">{e.texto ?? e.trecho}</pre>
+          ) : (
+            <p className="text-[12.5px] italic text-muted-foreground">
+              Este e-mail chegou sem texto no corpo
+              {e.anexos.length ? " (o conteúdo está nos anexos)." : "."}
+            </p>
           )}
           {e.anexos.length > 0 && (
             <p className="mt-2 flex flex-wrap items-center gap-1 text-[11.5px] text-muted-foreground">
@@ -461,6 +469,50 @@ function Mensagem({ e, aberta: inicial }: { e: EmailDaCaixa; aberta: boolean }) 
             </p>
           )}
         </div>
+      )}
+    </div>
+  );
+}
+
+/** Convite de agenda (Outlook manda o "Atualizado"/"Cancelado" só com o .ics, sem corpo). */
+function CartaoDoConvite({ c }: { c: Convite }) {
+  const quando = quandoDoConvite(c);
+  const tipo =
+    c.metodo === "CANCEL"
+      ? "Reunião cancelada"
+      : c.metodo === "REPLY"
+        ? "Resposta ao convite"
+        : "Convite de reunião";
+  return (
+    <div
+      className={`mb-2 rounded-md border p-3 text-[13px] ${
+        c.metodo === "CANCEL" ? "border-destructive/40 bg-destructive/5" : "bg-muted/40"
+      }`}
+    >
+      <p className="flex items-center gap-1.5 text-[11.5px] font-medium uppercase tracking-wide text-muted-foreground">
+        <CalendarDays className="h-3.5 w-3.5" /> {tipo}
+      </p>
+      <p className="mt-1 font-semibold">{c.titulo ?? "(sem título)"}</p>
+      {quando && <p className="mt-1">{quando}</p>}
+      {c.local && <p className="text-muted-foreground">{c.local}</p>}
+      {c.organizador && (
+        <p className="mt-1 text-[12px] text-muted-foreground">Organizador: {c.organizador}</p>
+      )}
+      {c.participantes.length > 0 && (
+        <p className="mt-1 text-[12px] text-muted-foreground">
+          Participantes:{" "}
+          {c.participantes
+            .map((p) => {
+              const r = respostaLegivel(p.resposta);
+              return `${p.nome ?? p.email}${r && r !== "sem resposta" ? ` (${r})` : ""}`;
+            })
+            .join(", ")}
+        </p>
+      )}
+      {c.descricao && (
+        <pre className="mt-2 max-h-60 overflow-auto whitespace-pre-wrap border-t pt-2 font-sans text-[12.5px]">
+          {c.descricao}
+        </pre>
       )}
     </div>
   );
