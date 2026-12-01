@@ -1,5 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { nomeDaConversa } from "@/lib/whatsapp/nome-da-conversa";
 
 /**
  * Conversas com mensagens não lidas do lead (minhas + sem responsável).
@@ -13,7 +14,7 @@ export const getInboxNotificationPulse = createServerFn({ method: "GET" })
       supabase
         .from("whatsapp_conversations")
         .select(
-          "id, lead_id, account_id, assigned_user_id, assumed_by_user_id, unread_count, last_preview, last_message_at, status, leads:lead_id(name, company_name)",
+          "id, lead_id, account_id, assigned_user_id, assumed_by_user_id, unread_count, last_preview, last_message_at, status, leads:lead_id(name, company_name), contato:contact_id(name, phone)",
         )
         .gt("unread_count", 0)
         .or(
@@ -22,16 +23,27 @@ export const getInboxNotificationPulse = createServerFn({ method: "GET" })
         .order("last_message_at", { ascending: false, nullsFirst: false })
         .limit(50),
       supabase.from("user_roles").select("role").eq("user_id", userId),
-      supabase.from("whatsapp_accounts").select("id").eq("owner_user_id", userId),
+      supabase.from("whatsapp_accounts").select("id, owner_user_id, espelhada"),
     ]);
     if (error) throw new Error(error.message);
     /*
      * Gestão (super admin / gestão) é avisada só do que é dela: conversa
      * atribuída a ela, assumida por ela ou, sem responsável, num número dela.
      * As conversas sem responsável dos outros números ficam para o time.
+     * Número pessoal espelhado (o celular da própria pessoa) não gera aviso
+     * para a gestão: o celular já avisa, e no Compass isso parecia "lead
+     * respondeu" do WhatsApp do SDR.
      */
     const gestao = (papeis ?? []).some((p) => p.role === "super_admin" || p.role === "gestao");
-    const minhasContas = new Set((contas ?? []).map((c) => c.id as string));
+    const listaDeContas = (contas ?? []) as Array<{
+      id: string;
+      owner_user_id: string | null;
+      espelhada: boolean | null;
+    }>;
+    const minhasContas = new Set(
+      listaDeContas.filter((c) => c.owner_user_id === userId).map((c) => c.id),
+    );
+    const espelhadas = new Set(listaDeContas.filter((c) => c.espelhada).map((c) => c.id));
     const daPessoa = (r: {
       assigned_user_id: string | null;
       assumed_by_user_id?: string | null;
@@ -41,9 +53,11 @@ export const getInboxNotificationPulse = createServerFn({ method: "GET" })
       r.assumed_by_user_id === userId ||
       (!r.assigned_user_id && !!r.account_id && minhasContas.has(r.account_id));
     const rows = (data ?? [])
-      .filter((r) => !gestao || daPessoa(r))
+      .filter((r) => !gestao || (daPessoa(r) && !(r.account_id && espelhadas.has(r.account_id))))
       .map((r) => {
         const lead = r.leads as { name?: string | null; company_name?: string | null } | null;
+        const contato = (r as { contato?: { name?: string | null; phone?: string | null } | null })
+          .contato;
         return {
           id: r.id,
           leadId: r.lead_id,
@@ -51,7 +65,7 @@ export const getInboxNotificationPulse = createServerFn({ method: "GET" })
           unread: r.unread_count ?? 0,
           preview: r.last_preview ?? null,
           lastMessageAt: r.last_message_at,
-          leadName: lead?.name ?? "Lead",
+          leadName: nomeDaConversa(lead, contato),
           company: lead?.company_name ?? null,
         };
       });
