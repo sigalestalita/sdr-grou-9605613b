@@ -1,3 +1,4 @@
+import { CicloDeVidaDaEmpresa } from "@/components/empresa/ciclo-de-vida";
 import { AnalistasPdaTab } from "@/components/cs/analistas-pda-tab";
 import { createFileRoute, Link, useNavigate, useParams } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
@@ -297,6 +298,7 @@ function FichaDoCliente({ clientUid }: { clientUid: string }) {
                 {health.label} · {client.health_score ?? 0}
               </Badge>
             )}
+            {client.company_id && <CicloDeVidaDaEmpresa companyId={client.company_id} />}
           </div>
           <p className="mt-1 text-xs text-muted-foreground">
             {CS_CLIENT_TYPE_LABEL[client.tipo_lead] ?? client.tipo_lead} ·{" "}

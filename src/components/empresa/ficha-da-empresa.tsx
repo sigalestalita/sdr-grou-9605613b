@@ -1,3 +1,4 @@
+import { CicloDeVidaDaEmpresa } from "@/components/empresa/ciclo-de-vida";
 import { useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -184,6 +185,7 @@ export function FichaDaEmpresa({ companyId }: { companyId: string }) {
             <Badge variant="outline" className="text-[10px]">
               Ainda não é cliente
             </Badge>
+            <CicloDeVidaDaEmpresa companyId={e.id} />
             {abertos.length > 0 && (
               <Badge variant="outline" className={`text-[10px] ${STATUS_NEGOCIO.open.cls}`}>
                 {abertos.length} negócio{abertos.length > 1 ? "s" : ""} aberto
@@ -195,7 +197,6 @@ export function FichaDaEmpresa({ companyId }: { companyId: string }) {
             {[
               e.tipo_lead ? (TIPO_EMPRESA[e.tipo_lead] ?? e.tipo_lead) : null,
               e.fonte_original,
-              e.lifecycle,
               `Dono: ${pessoa(e.owner_user_id)}`,
               `SDR: ${pessoa(e.sdr_user_id)}`,
               anterior ? `antes "${anterior}"` : null,
