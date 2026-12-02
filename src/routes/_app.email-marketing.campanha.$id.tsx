@@ -43,6 +43,7 @@ import {
   useContagemReengajamento,
 } from "@/components/email-marketing/reengajamento";
 import { Card } from "@/components/ui/card";
+import { CompartilharResultados } from "@/components/marketing/compartilhar-resultados";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -890,6 +891,9 @@ function Painel({
           <Copy className="mr-1 h-3.5 w-3.5" /> Duplicar
         </Button>
         <ReengajarBotao campanhaId={c.id} enviados={m.enviados} />
+        {m.enviados > 0 && (
+          <CompartilharResultados tipo="campanha" titulo={c.nome} email_ids={[c.id]} />
+        )}
         <span className="text-[12px] text-muted-foreground">
           Início {dataHora(c.iniciada_em)}
           {c.concluida_em ? ` · fim ${dataHora(c.concluida_em)}` : ""}

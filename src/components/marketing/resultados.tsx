@@ -21,6 +21,7 @@ import {
 } from "@/lib/marketing/resultados";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { CompartilharResultados } from "@/components/marketing/compartilhar-resultados";
 
 const pct = (n: number, d: number) => `${(taxa(n, d) * 100).toFixed(1).replace(".", ",")}%`;
 const num = (v: number) => v.toLocaleString("pt-BR");
@@ -36,6 +37,8 @@ type Email = {
   cliques: number;
   descadastros: number;
   respostas: number;
+  aberturas_brutas?: number;
+  cliques_brutos?: number;
 };
 type Teste = ReturnType<typeof testeDuasProporcoes>;
 const NIVEL: Record<Teste["nivel"], string> = {
@@ -56,6 +59,13 @@ function Secao({ titulo, children }: { titulo: string; children: React.ReactNode
 
 export function TabelaEmails({ emails }: { emails: Email[] }) {
   if (!emails.length) return <p className="text-sm text-muted-foreground">Nenhum e-mail ligado.</p>;
+  const robos = emails.reduce(
+    (s, e) => ({
+      aberturas: s.aberturas + Math.max(0, (e.aberturas_brutas ?? e.aberturas) - e.aberturas),
+      cliques: s.cliques + Math.max(0, (e.cliques_brutos ?? e.cliques) - e.cliques),
+    }),
+    { aberturas: 0, cliques: 0 },
+  );
   return (
     <div className="overflow-x-auto border-y">
       <table className="w-full text-sm">
@@ -105,7 +115,9 @@ export function TabelaEmails({ emails }: { emails: Email[] }) {
       </table>
       <p className="px-2 py-2 text-xs text-muted-foreground">
         Entregues = enviados sem falha (o provedor não informa devolução depois do envio). Aberturas
-        e cliques únicos.
+        e cliques únicos, só de pessoas.
+        {robos.aberturas + robos.cliques > 0 &&
+          ` Descontamos ${num(robos.aberturas)} aberturas e ${num(robos.cliques)} cliques automáticos de filtros de segurança dos e-mails corporativos (até 60 s depois do envio ou cliques em vários links ao mesmo tempo).`}
       </p>
     </div>
   );
@@ -120,6 +132,8 @@ function Links({
     url: string;
     cliques: number;
     unicos: number;
+    humanos: number;
+    rotulo: string;
     utm_content: string | null;
   }[];
   nomes: Record<string, string>;
@@ -138,13 +152,14 @@ function Links({
           className="grid grid-cols-[minmax(0,1fr)_auto] gap-3 py-2"
         >
           <div className="min-w-0">
-            <p className="truncate">{l.url}</p>
+            <p className="truncate font-medium">{l.rotulo}</p>
+            <p className="truncate text-xs text-muted-foreground">{l.url}</p>
             <p className="text-xs text-muted-foreground">
               {nomes[l.campanha_id] ?? ""} {l.utm_content ? `· utm_content ${l.utm_content}` : ""}
             </p>
           </div>
           <span className="shrink-0">
-            {num(l.unicos)} pessoas · {num(l.cliques)} cliques
+            {num(l.humanos)} pessoas · {num(l.cliques)} cliques (com robôs)
           </span>
         </div>
       ))}
@@ -286,6 +301,13 @@ export function CompararCampanhas() {
       {error && <p className="text-destructive">{error.message}</p>}
       {data && (
         <>
+          <div className="flex justify-end">
+            <CompartilharResultados
+              tipo="comparacao"
+              titulo={data.emails.map((e) => e.nome).join(" × ")}
+              email_ids={ids}
+            />
+          </div>
           <TabelaEmails emails={data.emails} />
           <Secao titulo="Confiança da diferença">
             {data.testes.map((t) => (
@@ -416,7 +438,15 @@ const NOME_META: Record<string, string> = {
   vendas: "Vendas",
 };
 
-export function ResultadosDoPlano({ id, publicado }: { id: string; publicado: boolean }) {
+export function ResultadosDoPlano({
+  id,
+  publicado,
+  nome,
+}: {
+  id: string;
+  publicado: boolean;
+  nome?: string;
+}) {
   const ver = useServerFn(resultadosDoPlano);
   const ab = useServerFn(testeAb);
   const aprender = useServerFn(gerarAprendizados);
@@ -477,6 +507,11 @@ export function ResultadosDoPlano({ id, publicado }: { id: string; publicado: bo
   };
   return (
     <div className="space-y-8">
+      {data.emails.length + data.whatsapp.length > 0 && (
+        <div className="flex justify-end">
+          <CompartilharResultados tipo="plano" titulo={nome ?? "Resultados da campanha"} plano_id={id} />
+        </div>
+      )}
       {!publicado && (
         <p className="text-sm text-muted-foreground">
           Os números aparecem quando as peças publicadas forem enviadas.

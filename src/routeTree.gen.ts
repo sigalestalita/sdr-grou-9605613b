@@ -69,6 +69,7 @@ import { Route as AppUsoRouteImport } from './routes/_app.uso'
 import { Route as AppUsuariosRouteImport } from './routes/_app.usuarios'
 import { Route as AppWhatsappRouteImport } from './routes/_app.whatsapp'
 import { Route as PropostaTokenRouteImport } from './routes/proposta.$token'
+import { Route as RelatorioTokenRouteImport } from './routes/relatorio.$token'
 import { Route as ReuniaoTokenRouteImport } from './routes/reuniao.$token'
 import { Route as RevisaoTokenRouteImport } from './routes/revisao.$token'
 import { Route as AppAnalyticsChatThreadIdRouteImport } from './routes/_app.analytics-chat.$threadId'
@@ -434,6 +435,11 @@ const AppWhatsappRoute = AppWhatsappRouteImport.update({
 const PropostaTokenRoute = PropostaTokenRouteImport.update({
   id: '/proposta/$token',
   path: '/proposta/$token',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const RelatorioTokenRoute = RelatorioTokenRouteImport.update({
+  id: '/relatorio/$token',
+  path: '/relatorio/$token',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ReuniaoTokenRoute = ReuniaoTokenRouteImport.update({
@@ -863,6 +869,7 @@ export interface FileRoutesByFullPath {
   '/usuarios': typeof AppUsuariosRoute
   '/whatsapp': typeof AppWhatsappRouteWithChildren
   '/proposta/$token': typeof PropostaTokenRoute
+  '/relatorio/$token': typeof RelatorioTokenRoute
   '/reuniao/$token': typeof ReuniaoTokenRoute
   '/revisao/$token': typeof RevisaoTokenRoute
   '/analytics-chat/$threadId': typeof AppAnalyticsChatThreadIdRoute
@@ -989,6 +996,7 @@ export interface FileRoutesByTo {
   '/uso': typeof AppUsoRoute
   '/usuarios': typeof AppUsuariosRoute
   '/proposta/$token': typeof PropostaTokenRoute
+  '/relatorio/$token': typeof RelatorioTokenRoute
   '/reuniao/$token': typeof ReuniaoTokenRoute
   '/revisao/$token': typeof RevisaoTokenRoute
   '/analytics-chat/$threadId': typeof AppAnalyticsChatThreadIdRoute
@@ -1119,6 +1127,7 @@ export interface FileRoutesById {
   '/_app/usuarios': typeof AppUsuariosRoute
   '/_app/whatsapp': typeof AppWhatsappRouteWithChildren
   '/proposta/$token': typeof PropostaTokenRoute
+  '/relatorio/$token': typeof RelatorioTokenRoute
   '/reuniao/$token': typeof ReuniaoTokenRoute
   '/revisao/$token': typeof RevisaoTokenRoute
   '/_app/analytics-chat/$threadId': typeof AppAnalyticsChatThreadIdRoute
@@ -1249,6 +1258,7 @@ export interface FileRouteTypes {
     | '/usuarios'
     | '/whatsapp'
     | '/proposta/$token'
+    | '/relatorio/$token'
     | '/reuniao/$token'
     | '/revisao/$token'
     | '/analytics-chat/$threadId'
@@ -1375,6 +1385,7 @@ export interface FileRouteTypes {
     | '/uso'
     | '/usuarios'
     | '/proposta/$token'
+    | '/relatorio/$token'
     | '/reuniao/$token'
     | '/revisao/$token'
     | '/analytics-chat/$threadId'
@@ -1504,6 +1515,7 @@ export interface FileRouteTypes {
     | '/_app/usuarios'
     | '/_app/whatsapp'
     | '/proposta/$token'
+    | '/relatorio/$token'
     | '/reuniao/$token'
     | '/revisao/$token'
     | '/_app/analytics-chat/$threadId'
@@ -1582,6 +1594,7 @@ export interface RootRouteChildren {
   PrivacidadeRoute: typeof PrivacidadeRoute
   ResetPasswordRoute: typeof ResetPasswordRoute
   PropostaTokenRoute: typeof PropostaTokenRoute
+  RelatorioTokenRoute: typeof RelatorioTokenRoute
   ReuniaoTokenRoute: typeof ReuniaoTokenRoute
   RevisaoTokenRoute: typeof RevisaoTokenRoute
   ApiPublicIntegracaoRoute: typeof ApiPublicIntegracaoRoute
@@ -2047,6 +2060,13 @@ declare module '@tanstack/react-router' {
       path: '/proposta/$token'
       fullPath: '/proposta/$token'
       preLoaderRoute: typeof PropostaTokenRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/relatorio/$token': {
+      id: '/relatorio/$token'
+      path: '/relatorio/$token'
+      fullPath: '/relatorio/$token'
+      preLoaderRoute: typeof RelatorioTokenRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/reuniao/$token': {
@@ -2727,6 +2747,7 @@ const rootRouteChildren: RootRouteChildren = {
   PrivacidadeRoute: PrivacidadeRoute,
   ResetPasswordRoute: ResetPasswordRoute,
   PropostaTokenRoute: PropostaTokenRoute,
+  RelatorioTokenRoute: RelatorioTokenRoute,
   ReuniaoTokenRoute: ReuniaoTokenRoute,
   RevisaoTokenRoute: RevisaoTokenRoute,
   ApiPublicIntegracaoRoute: ApiPublicIntegracaoRoute,

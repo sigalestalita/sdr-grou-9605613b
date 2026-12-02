@@ -47,6 +47,8 @@ async function numerosEmail(ctx: CtxNucleo, ids: string[]) {
     cliques: n(r.cliques),
     descadastros: n(r.descadastros),
     respostas: n(r.respostas),
+    aberturas_brutas: n(r.aberturas_brutas),
+    cliques_brutos: n(r.cliques_brutos),
   }));
 }
 async function links(ctx: CtxNucleo, ids: string[]) {
@@ -58,6 +60,7 @@ async function links(ctx: CtxNucleo, ids: string[]) {
       url: l.url,
       cliques: n(l.cliques),
       unicos: n(l.unicos),
+      humanos: n(l.humanos),
     })),
   );
 }

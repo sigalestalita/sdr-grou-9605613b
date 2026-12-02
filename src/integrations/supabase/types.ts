@@ -7196,6 +7196,72 @@ export type Database = {
           },
         ]
       }
+      relatorios_compartilhados: {
+        Row: {
+          acessos: number
+          created_at: string
+          criado_por: string
+          email_ids: string[]
+          expira_em: string | null
+          foto: Json | null
+          foto_em: string | null
+          id: string
+          marca: string
+          modo: string
+          plano_id: string | null
+          revogado_em: string | null
+          senha_hash: string | null
+          tipo: string
+          titulo: string
+          token_hash: string
+          ultimo_acesso_em: string | null
+          updated_at: string
+          whatsapp_ids: string[]
+        }
+        Insert: {
+          acessos?: number
+          created_at?: string
+          criado_por: string
+          email_ids?: string[]
+          expira_em?: string | null
+          foto?: Json | null
+          foto_em?: string | null
+          id?: string
+          marca?: string
+          modo?: string
+          plano_id?: string | null
+          revogado_em?: string | null
+          senha_hash?: string | null
+          tipo: string
+          titulo: string
+          token_hash: string
+          ultimo_acesso_em?: string | null
+          updated_at?: string
+          whatsapp_ids?: string[]
+        }
+        Update: {
+          acessos?: number
+          created_at?: string
+          criado_por?: string
+          email_ids?: string[]
+          expira_em?: string | null
+          foto?: Json | null
+          foto_em?: string | null
+          id?: string
+          marca?: string
+          modo?: string
+          plano_id?: string | null
+          revogado_em?: string | null
+          senha_hash?: string | null
+          tipo?: string
+          titulo?: string
+          token_hash?: string
+          ultimo_acesso_em?: string | null
+          updated_at?: string
+          whatsapp_ids?: string[]
+        }
+        Relationships: []
+      }
       reunioes_analisadas: {
         Row: {
           atualizado_em: string
@@ -9079,6 +9145,7 @@ export type Database = {
         Returns: {
           campanha_id: string
           cliques: number
+          humanos: number
           unicos: number
           url: string
         }[]
@@ -9109,6 +9176,15 @@ export type Database = {
           respostas: number
         }[]
       }
+      mkt_linha_por_hora: {
+        Args: { _emails: string[] }
+        Returns: {
+          aberturas: number
+          cliques: number
+          envios: number
+          hora: string
+        }[]
+      }
       mkt_pode_ver_resultados: {
         Args: Record<PropertyKey, never>
         Returns: boolean
@@ -9129,9 +9205,11 @@ export type Database = {
         Args: { _ids: string[] }
         Returns: {
           aberturas: number
+          aberturas_brutas: number
           assunto: string
           campanha_id: string
           cliques: number
+          cliques_brutos: number
           descadastros: number
           enviados: number
           falhas: number

@@ -30,9 +30,19 @@ export function utmContent(url: string): string | null {
   }
 }
 
-export type LinhaLink = { campanha_id: string; url: string; cliques: number; unicos: number };
+export type LinhaLink = {
+  campanha_id: string;
+  url: string;
+  cliques: number;
+  unicos: number;
+  /** Pessoas que clicaram, sem os robôs dos filtros de segurança. */
+  humanos?: number;
+};
 export function agruparLinks(linhas: LinhaLink[]) {
-  const m = new Map<string, LinhaLink & { utm_content: string | null }>();
+  const m = new Map<
+    string,
+    LinhaLink & { humanos: number; utm_content: string | null; rotulo: string }
+  >();
   for (const l of linhas) {
     const url = normalizarLink(l.url);
     const k = `${l.campanha_id}|${url}`;
@@ -40,16 +50,32 @@ export function agruparLinks(linhas: LinhaLink[]) {
     if (a) {
       a.cliques += l.cliques;
       a.unicos += l.unicos;
+      a.humanos += l.humanos ?? l.unicos;
     } else
       m.set(k, {
         campanha_id: l.campanha_id,
         url,
         cliques: l.cliques,
         unicos: l.unicos,
+        humanos: l.humanos ?? l.unicos,
         utm_content: utmContent(url),
+        rotulo: rotuloDoLink(url),
       });
   }
-  return [...m.values()].sort((a, b) => b.cliques - a.cliques);
+  return [...m.values()].sort((a, b) => b.humanos - a.humanos || b.cliques - a.cliques);
+}
+
+/** Nome legível do destino, sem parâmetros (para relatório de quem é de fora). */
+export function rotuloDoLink(url: string): string {
+  try {
+    const u = new URL(url);
+    const host = u.hostname.replace(/^www\./, "");
+    if (host === "wa.me" || host.endsWith("whatsapp.com")) return "WhatsApp";
+    const caminho = u.pathname.replace(/\/$/, "");
+    return caminho && caminho !== "/" ? `${host}${caminho}` : host;
+  } catch {
+    return "Link";
+  }
 }
 
 export const DIAS_DE_ATRIBUICAO = 30;

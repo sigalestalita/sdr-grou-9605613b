@@ -832,7 +832,7 @@ function PlanoPage() {
           <NutricaoDoPlano plano={ed.plano} mudar={plano} editavel={editavel && !acao.isPending} />
         </TabsContent>
         <TabsContent value="resultados" className="mt-5">
-          <ResultadosDoPlano id={id} publicado={data.status === "publicado"} />
+          <ResultadosDoPlano id={id} publicado={data.status === "publicado"} nome={data.nome} />
         </TabsContent>
         <TabsContent value="briefing" className="mt-5">
           <fieldset disabled={!editavel || acao.isPending} className="space-y-5">
