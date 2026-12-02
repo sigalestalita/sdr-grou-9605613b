@@ -83,7 +83,7 @@ function EmpresasParecidasPage() {
   const gestao = useGestao();
   const [aba, setAba] = useState<Aba>(busca0.aba ?? "pendentes");
   const [motivo, setMotivo] = useState<
-    "" | "Mesmo CNPJ" | "Mesmo domínio" | "Nome parecido" | "Possíveis filiais"
+    "" | "Mesmo CNPJ" | "Mesmo domínio" | "Nome parecido" | "Nome contido" | "Possíveis filiais"
   >("");
   const [busca, setBusca] = useState("");
   const [mostrar, setMostrar] = useState(POR_PAGINA);
@@ -128,11 +128,12 @@ function EmpresasParecidasPage() {
           <Combine className="h-5 w-5 text-muted-foreground" /> Empresas parecidas
         </h1>
         <p className="mt-1 max-w-3xl text-[13px] text-muted-foreground">
-          Empresas com o mesmo CNPJ, o mesmo domínio ou o nome parecido. Para cada grupo:{" "}
-          <strong>Mesclar</strong> (é a mesma empresa — tudo vai para a que fica e a outra sai),{" "}
-          <strong>São filiais</strong> (unidades de uma rede, como Sicredi, Gerdau, Ambev — ficam
-          ligadas à empresa-mãe, sem mesclar), <strong>Excluir</strong> (desativa: some das listas,
-          o histórico fica) ou <strong>Não são a mesma</strong>.
+          Empresas com o mesmo CNPJ, o mesmo domínio, o nome parecido ou um nome contido no outro
+          (ex.: Martinelli e Martinelli Advogados). Para cada grupo: <strong>Mesclar</strong> (é a
+          mesma empresa — tudo vai para a que fica e a outra sai), <strong>São filiais</strong>{" "}
+          (unidades de uma rede, como Sicredi, Gerdau, Ambev — ficam ligadas à empresa-mãe, sem
+          mesclar), <strong>Excluir</strong> (desativa: some das listas, o histórico fica) ou{" "}
+          <strong>Não são a mesma</strong>.
         </p>
         {!gestao && (
           <p className="mt-2 max-w-3xl rounded-md border border-primary/30 bg-primary/5 px-3 py-2 text-[12px]">
@@ -184,7 +185,14 @@ function EmpresasParecidasPage() {
 
           <div className="flex flex-wrap items-center gap-2">
             {(
-              ["", "Possíveis filiais", "Mesmo CNPJ", "Mesmo domínio", "Nome parecido"] as const
+              [
+                "",
+                "Possíveis filiais",
+                "Mesmo CNPJ",
+                "Mesmo domínio",
+                "Nome parecido",
+                "Nome contido",
+              ] as const
             ).map((m) => (
               <Button
                 key={m || "todos"}
@@ -751,7 +759,7 @@ function Revisadas() {
       </p>
     );
   const dt = (v: string) => format(new Date(v), "dd/MM/yyyy HH:mm");
-  const rotuloGrupo = (g: string) => g.replace(/^(cnpj|dominio|nome):/, "");
+  const rotuloGrupo = (g: string) => g.replace(/^(cnpj|dominio|nome|contido):/, "");
   return (
     <div className="space-y-4">
       <Card className="p-3">
