@@ -24,6 +24,7 @@ import {
   DEFAULT_HEALTH_WEIGHTS,
   DEFAULT_ROUTING,
   DEFAULT_NOVO_CLIENTE,
+  DEFAULT_CARTEIRA,
   DEFAULT_STAGE_SLA,
   HEALTH_CRITERIA_LABEL,
   type CsTaskType,
@@ -41,7 +42,7 @@ import { MasterclassSettings } from "@/components/cs/cs-masterclass-settings";
 import { DEFAULT_MASTERCLASS_CONFIG, type MasterclassConfig } from "@/lib/cs/masterclass";
 import { JourneySettings } from "@/components/cs/cs-journey-settings";
 import { AgendaTarefasConfig } from "@/components/cs/agenda-tarefas-config";
-import { ClienteNovoParaCs } from "@/components/cs/cliente-novo-para-cs";
+import { ClienteNovoParaCs, DonoDaCarteira } from "@/components/cs/cliente-novo-para-cs";
 import { DEFAULT_JOURNEY_CONFIG, type JourneyConfig } from "@/lib/cs/journey";
 import { Plus, Save, Trash2, Upload } from "lucide-react";
 
@@ -627,6 +628,12 @@ export function CsSettingsPanel({
                 ))}
               </div>
             </div>
+
+            <DonoDaCarteira
+              valor={{ ...DEFAULT_CARTEIRA, ...(r.carteira ?? {}) }}
+              mudar={(carteira) => setR({ ...r, carteira })}
+              profiles={profiles}
+            />
 
             <ClienteNovoParaCs
               valor={{ ...DEFAULT_NOVO_CLIENTE, ...(r.novo_cliente ?? {}) }}

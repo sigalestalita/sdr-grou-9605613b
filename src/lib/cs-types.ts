@@ -280,6 +280,8 @@ export type RoutingConfig = {
   rr_cursor: number;
   /** Venda ganha → ficha do CS (gatilho deals_envia_para_cs → cs_enviar_cliente_ganho). */
   novo_cliente?: NovoClienteCs;
+  /** Venda ganha → dono da carteira comercial. */
+  carteira?: CarteiraComercial;
 };
 
 export type NovoClienteCs = {
@@ -328,6 +330,26 @@ export type RegraDeCs = {
   /** …ou rodízio entre estes CS (dois ou mais), com a vez guardada na própria regra. */
   rodizio?: string[];
   cursor?: number;
+};
+
+/**
+ * Dono da carteira comercial quando um negócio vira ganho (gatilho
+ * deals_envia_para_cs → carteira_definir_dono). Só define dono de conta que
+ * ainda não tem dono; regras próprias na ordem; nenhuma bateu → quem vendeu.
+ */
+export type CarteiraComercial = {
+  ativo: boolean;
+  regras: RegraDeCs[];
+  /** Nenhuma regra bateu: "vendedor" = executivo do negócio (senão o dono); "sem_dono" = gestão decide. */
+  padrao: "vendedor" | "sem_dono";
+  avisar_gestao: boolean;
+};
+
+export const DEFAULT_CARTEIRA: CarteiraComercial = {
+  ativo: false,
+  regras: [],
+  padrao: "vendedor",
+  avisar_gestao: true,
 };
 
 export const TIPOS_DE_VENDA: Array<{ valor: string; rotulo: string }> = [
