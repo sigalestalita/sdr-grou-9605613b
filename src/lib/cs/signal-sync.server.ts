@@ -204,13 +204,17 @@ export async function syncSignalFromSheet(opts?: {
 
     const loadClients = async () => {
       // Paginação obrigatória: o Data API limita a 1000 linhas por consulta.
-      const data: Array<{ client_uid: string; nome_empresa: string; login_pda: string | null }> =
-        [];
+      const data: Array<{
+        client_uid: string;
+        nome_empresa: string;
+        login_pda: string | null;
+        mesclado_em: string | null;
+      }> = [];
       const PAGE = 1000;
       for (let from = 0; ; from += PAGE) {
         const { data: page, error } = await supabaseAdmin
           .from("cs_clients")
-          .select("client_uid, nome_empresa, login_pda")
+          .select("client_uid, nome_empresa, login_pda, mesclado_em")
           .order("client_uid")
           .range(from, from + PAGE - 1);
         if (error) throw new Error(error.message);
@@ -220,10 +224,26 @@ export async function syncSignalFromSheet(opts?: {
       const byName = new Map<string, string>();
       const byUid = new Map<string, string>();
       const byLogin = new Map<string, string>();
-      for (const c of data ?? []) {
-        byUid.set(norm(c.client_uid), c.client_uid);
-        byName.set(norm(c.nome_empresa), c.client_uid);
-        if (c.login_pda) byLogin.set(norm(c.login_pda), c.client_uid);
+      /*
+       * Ficha mesclada segue para a que ficou (mesclado_em, em cadeia). A planilha
+       * guarda o código da ficha antiga: sem isso a sinaleira continuaria indo para
+       * a ficha desativada e a que ficou pararia de receber consumo e sinal.
+       * Nome e login apontam para a ficha ativa (a mesclada não disputa a chave).
+       */
+      const destino = new Map(data.map((c) => [c.client_uid, c.mesclado_em]));
+      const final = (uid: string) => {
+        let atual = uid;
+        for (let i = 0; i < 10; i++) {
+          const prox = destino.get(atual);
+          if (!prox || prox === atual) break;
+          atual = prox;
+        }
+        return atual;
+      };
+      for (const c of data ?? []) byUid.set(norm(c.client_uid), final(c.client_uid));
+      for (const c of [...data].sort((a, b) => Number(!a.mesclado_em) - Number(!b.mesclado_em))) {
+        byName.set(norm(c.nome_empresa), final(c.client_uid));
+        if (c.login_pda) byLogin.set(norm(c.login_pda), final(c.client_uid));
       }
       return { byName, byUid, byLogin };
     };
@@ -290,6 +310,7 @@ export async function syncSignalFromSheet(opts?: {
             .from("cs_clients")
             .select("client_uid, company_id")
             .not("company_id", "is", null)
+            .is("mesclado_em", null)
             .order("client_uid")
             .range(from, from + 999);
           if (error) throw new Error(error.message);
