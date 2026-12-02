@@ -1,4 +1,5 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { abrirOuNovaAba } from "@/lib/abrir-aba";
 import { useMemo, useState } from "react";
 import { FAIXAS_VENCIMENTO, faixaVencimento } from "@/lib/cs/vencimento";
 import { useQuery } from "@tanstack/react-query";
@@ -93,7 +94,13 @@ function Kpi({
   );
 }
 
-function CadenceCard({ row, onOpen }: { row: CsCadenceRow; onOpen: () => void }) {
+function CadenceCard({
+  row,
+  onOpen,
+}: {
+  row: CsCadenceRow;
+  onOpen: (e?: React.MouseEvent) => void;
+}) {
   const p = row.plan;
   const TrendIcon = TREND_ICON[p.trend];
   return (
@@ -101,7 +108,8 @@ function CadenceCard({ row, onOpen }: { row: CsCadenceRow; onOpen: () => void })
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <button
-            onClick={onOpen}
+            onClick={(e) => onOpen(e)}
+            onAuxClick={(e) => e.button === 1 && onOpen(e)}
             className="truncate text-left text-sm font-semibold hover:underline"
           >
             {row.clientName}
@@ -180,8 +188,11 @@ function CsCadenciaPage() {
   const [vencimento, setVencimento] = useState<string>("");
   const [search, setSearch] = useState("");
   const navigate = useNavigate();
-  const setOpenUid = (uid: string | null) => {
-    if (uid) navigate({ to: "/empresas/$uid", params: { uid } });
+  const setOpenUid = (uid: string | null, e?: React.MouseEvent) => {
+    if (uid)
+      abrirOuNovaAba(e, `/empresas/${uid}`, () =>
+        navigate({ to: "/empresas/$uid", params: { uid } }),
+      );
   };
 
   const { data, isLoading } = useQuery({
@@ -367,7 +378,8 @@ function CsCadenciaPage() {
                 {(byWeekday[d] ?? []).slice(0, 4).map((r) => (
                   <button
                     key={r.clientUid}
-                    onClick={() => setOpenUid(r.clientUid)}
+                    onClick={(e) => setOpenUid(r.clientUid, e)}
+                    onAuxClick={(e) => e.button === 1 && setOpenUid(r.clientUid, e)}
                     className="flex w-full items-center gap-1.5 truncate text-left text-xs hover:underline"
                   >
                     <span
@@ -404,7 +416,7 @@ function CsCadenciaPage() {
         <div className="space-y-3">
           <div className="text-xs text-muted-foreground">{rows.length} clientes listados</div>
           {rows.slice(0, 200).map((r) => (
-            <CadenceCard key={r.clientUid} row={r} onOpen={() => setOpenUid(r.clientUid)} />
+            <CadenceCard key={r.clientUid} row={r} onOpen={(e) => setOpenUid(r.clientUid, e)} />
           ))}
           {rows.length > 200 ? (
             <div className="text-xs text-muted-foreground">
