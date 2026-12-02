@@ -113,6 +113,7 @@ BEGIN
       WHEN 'lost_reason' THEN expr := 't.lost_reason'; tipo := 'texto';
       WHEN 'executivo_user_id' THEN expr := 't.executivo_user_id::text'; tipo := 'pessoa';
       WHEN 'owner_user_id' THEN expr := 't.owner_user_id::text'; tipo := 'pessoa';
+      WHEN 'vendido_por' THEN expr := 'coalesce(t.executivo_user_id, t.owner_user_id)::text'; tipo := 'pessoa';
       WHEN 'sdr_user_id' THEN expr := 't.sdr_user_id::text'; tipo := 'pessoa';
       WHEN 'created_at' THEN expr := 'coalesce(t.created_at_original::timestamptz, t.created_at)'; tipo := 'data';
       WHEN 'closed_at' THEN expr := 'coalesce(t.closed_at_original::timestamptz, t.closed_at)'; tipo := 'data';

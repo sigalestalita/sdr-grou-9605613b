@@ -1,13 +1,14 @@
 -- Cliente novo para o CS: venda ganha (no Compass ou vinda do RD) cria/ativa a ficha do CS
 -- e escolhe o CS pela regra de Configurações CS → Roteamento (cs_settings.routing.novo_cliente).
 -- Aplicada pelo painel do banco em 02/12/2026; este arquivo é o registro.
+-- Também: campo "vendido_por" (coalesce(executivo_user_id, owner_user_id)) em automacao_expr('negocio').
 
 CREATE OR REPLACE FUNCTION public.cs_enviar_cliente_ganho(_deal_id uuid, _origem text DEFAULT 'gatilho')
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path TO 'public' AS $$
 DECLARE
   cfg jsonb; nc jsonb; d record; c record; f record;
   tv text; consultoria boolean; regra text; pool uuid[]; escolhido uuid; motivo text;
-  cursor_ int; rg jsonb; etapa text; uid text; acao text; manter text[]; tipos text[];
+  cursor_ int; rg jsonb; ri int; rpool uuid[]; rcur int; etapa text; uid text; acao text; manter text[]; tipos text[];
 BEGIN
   SELECT value INTO cfg FROM cs_settings WHERE key = 'routing' FOR UPDATE;
   nc := coalesce(cfg->'novo_cliente', '{}'::jsonb);
@@ -51,10 +52,23 @@ BEGIN
   ELSE
     regra := coalesce(nullif(nc->>'regra', ''), 'rodizio');
     -- Regras por campo (Configurações CS → Roteamento), na ordem: a primeira que bate escolhe o CS.
-    FOR rg IN SELECT * FROM jsonb_array_elements(coalesce(nc->'regras', '[]'::jsonb)) LOOP
-      CONTINUE WHEN nullif(rg->>'cs', '') IS NULL OR coalesce(jsonb_array_length(rg->'condicoes'), 0) = 0 OR coalesce((rg->>'ativa')::boolean, true) = false;
+    FOR rg, ri IN SELECT x.r, x.i - 1 FROM jsonb_array_elements(coalesce(nc->'regras', '[]'::jsonb)) WITH ORDINALITY AS x(r, i) LOOP
+      CONTINUE WHEN coalesce(jsonb_array_length(rg->'condicoes'), 0) = 0 OR coalesce((rg->>'ativa')::boolean, true) = false;
+      CONTINUE WHEN nullif(rg->>'cs', '') IS NULL AND coalesce(jsonb_array_length(rg->'rodizio'), 0) = 0;
       IF EXISTS (SELECT 1 FROM public.automacao_filtrar('negocio', rg->'condicoes', ARRAY[d.id::text])) THEN
-        escolhido := (rg->>'cs')::uuid; motivo := 'regra: ' || coalesce(nullif(rg->>'nome', ''), 'sem nome'); EXIT;
+        IF coalesce(jsonb_array_length(rg->'rodizio'), 0) > 0 THEN
+          -- Rodízio entre os CS da regra, com a vez guardada na própria regra.
+          rpool := ARRAY(SELECT u::uuid FROM jsonb_array_elements_text(rg->'rodizio') WITH ORDINALITY AS y(u, k)
+                   WHERE NOT (coalesce((nc->>'pular_ausentes')::boolean, true) AND public.cs_ausente_hoje(u::uuid)) ORDER BY k);
+          IF coalesce(array_length(rpool, 1), 0) = 0 THEN CONTINUE; END IF;
+          rcur := coalesce((rg->>'cursor')::int, 0);
+          escolhido := rpool[(rcur % array_length(rpool, 1)) + 1];
+          UPDATE cs_settings SET value = jsonb_set(value, ARRAY['novo_cliente','regras', ri::text, 'cursor'], to_jsonb((rcur + 1) % array_length(rpool, 1))), updated_at = now() WHERE key = 'routing';
+          motivo := 'regra: ' || coalesce(nullif(rg->>'nome', ''), 'sem nome') || ' (rodízio)';
+        ELSE
+          escolhido := (rg->>'cs')::uuid; motivo := 'regra: ' || coalesce(nullif(rg->>'nome', ''), 'sem nome');
+        END IF;
+        EXIT;
       END IF;
     END LOOP;
     IF escolhido IS NOT NULL THEN

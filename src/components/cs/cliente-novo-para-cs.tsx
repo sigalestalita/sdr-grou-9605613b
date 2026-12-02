@@ -292,6 +292,8 @@ export function ClienteNovoParaCs({
   );
 }
 
+const emRodizio = (r: RegraDeCs) => r.modo === "rodizio" || (r.rodizio?.length ?? 0) > 0;
+
 /*
  * Regras próprias da Grou para escolher o CS (porte, faixa de funcionários,
  * segmento, UF, valor, produto, tipo de venda, executivo… qualquer campo do
@@ -364,11 +366,22 @@ function RegrasProprias({
             />
             <span className="text-[12px] text-muted-foreground">→ CS</span>
             <select
-              value={r.cs ?? ""}
-              onChange={(e) => trocar(i, { ...r, cs: e.target.value || null })}
+              value={emRodizio(r) ? "__rodizio" : (r.cs ?? "")}
+              onChange={(e) =>
+                e.target.value === "__rodizio"
+                  ? trocar(i, {
+                      ...r,
+                      modo: "rodizio",
+                      cs: null,
+                      rodizio: r.rodizio ?? [],
+                      cursor: 0,
+                    })
+                  : trocar(i, { ...r, modo: "cs", cs: e.target.value || null, rodizio: [] })
+              }
               className="h-8 rounded-md border bg-background px-2 text-[13px]"
             >
               <option value="">escolha…</option>
+              <option value="__rodizio">Rodízio entre…</option>
               {profiles.map((p) => (
                 <option key={p.id} value={p.id}>
                   {p.full_name || p.email}
@@ -400,6 +413,33 @@ function RegrasProprias({
               </Button>
             </div>
           </div>
+          {emRodizio(r) && (
+            <div className="flex flex-wrap items-center gap-1">
+              <span className="text-[11px] text-muted-foreground">Rodízio entre:</span>
+              {profiles.map((p) => {
+                const on = (r.rodizio ?? []).includes(p.id);
+                return (
+                  <button
+                    key={p.id}
+                    type="button"
+                    onClick={() =>
+                      trocar(i, {
+                        ...r,
+                        rodizio: on
+                          ? (r.rodizio ?? []).filter((x) => x !== p.id)
+                          : [...(r.rodizio ?? []), p.id],
+                      })
+                    }
+                    className={`rounded-full border px-2 py-0.5 text-[11px] ${
+                      on ? "border-primary bg-primary text-primary-foreground" : "hover:bg-muted"
+                    }`}
+                  >
+                    {p.full_name || p.email}
+                  </button>
+                );
+              })}
+            </div>
+          )}
           {cat.data ? (
             <div className="space-y-1.5">
               {r.condicoes.map((c, k) => (
@@ -433,7 +473,7 @@ function RegrasProprias({
               >
                 + condição (todas precisam bater)
               </button>
-              {(!r.cs || r.condicoes.length === 0) && (
+              {((!r.cs && !(r.rodizio ?? []).length) || r.condicoes.length === 0) && (
                 <p className="text-[11px] text-warning">
                   Regra sem CS ou sem condição não é usada.
                 </p>
