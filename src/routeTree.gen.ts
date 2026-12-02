@@ -58,6 +58,7 @@ import { Route as AppKanbanRouteImport } from './routes/_app.kanban'
 import { Route as AppLeadsAnalyticsRouteImport } from './routes/_app.leads-analytics'
 import { Route as AppMigracaoRdRouteImport } from './routes/_app.migracao-rd'
 import { Route as AppNovidadesRouteImport } from './routes/_app.novidades'
+import { Route as AppOkrsRouteImport } from './routes/_app.okrs'
 import { Route as AppPlaybookRouteImport } from './routes/_app.playbook'
 import { Route as AppPropostasRouteImport } from './routes/_app.propostas'
 import { Route as AppRelatoriosRouteImport } from './routes/_app.relatorios'
@@ -377,6 +378,11 @@ const AppMigracaoRdRoute = AppMigracaoRdRouteImport.update({
 const AppNovidadesRoute = AppNovidadesRouteImport.update({
   id: '/novidades',
   path: '/novidades',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppOkrsRoute = AppOkrsRouteImport.update({
+  id: '/okrs',
+  path: '/okrs',
   getParentRoute: () => AppRoute,
 } as any)
 const AppPlaybookRoute = AppPlaybookRouteImport.update({
@@ -840,6 +846,7 @@ export interface FileRoutesByFullPath {
   '/leads-analytics': typeof AppLeadsAnalyticsRoute
   '/migracao-rd': typeof AppMigracaoRdRoute
   '/novidades': typeof AppNovidadesRoute
+  '/okrs': typeof AppOkrsRoute
   '/playbook': typeof AppPlaybookRoute
   '/propostas': typeof AppPropostasRoute
   '/relatorios': typeof AppRelatoriosRoute
@@ -965,6 +972,7 @@ export interface FileRoutesByTo {
   '/leads-analytics': typeof AppLeadsAnalyticsRoute
   '/migracao-rd': typeof AppMigracaoRdRoute
   '/novidades': typeof AppNovidadesRoute
+  '/okrs': typeof AppOkrsRoute
   '/playbook': typeof AppPlaybookRoute
   '/propostas': typeof AppPropostasRoute
   '/relatorios': typeof AppRelatoriosRoute
@@ -1092,6 +1100,7 @@ export interface FileRoutesById {
   '/_app/leads-analytics': typeof AppLeadsAnalyticsRoute
   '/_app/migracao-rd': typeof AppMigracaoRdRoute
   '/_app/novidades': typeof AppNovidadesRoute
+  '/_app/okrs': typeof AppOkrsRoute
   '/_app/playbook': typeof AppPlaybookRoute
   '/_app/propostas': typeof AppPropostasRoute
   '/_app/relatorios': typeof AppRelatoriosRoute
@@ -1220,6 +1229,7 @@ export interface FileRouteTypes {
     | '/leads-analytics'
     | '/migracao-rd'
     | '/novidades'
+    | '/okrs'
     | '/playbook'
     | '/propostas'
     | '/relatorios'
@@ -1345,6 +1355,7 @@ export interface FileRouteTypes {
     | '/leads-analytics'
     | '/migracao-rd'
     | '/novidades'
+    | '/okrs'
     | '/playbook'
     | '/propostas'
     | '/relatorios'
@@ -1471,6 +1482,7 @@ export interface FileRouteTypes {
     | '/_app/leads-analytics'
     | '/_app/migracao-rd'
     | '/_app/novidades'
+    | '/_app/okrs'
     | '/_app/playbook'
     | '/_app/propostas'
     | '/_app/relatorios'
@@ -1945,6 +1957,13 @@ declare module '@tanstack/react-router' {
       path: '/novidades'
       fullPath: '/novidades'
       preLoaderRoute: typeof AppNovidadesRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/okrs': {
+      id: '/_app/okrs'
+      path: '/okrs'
+      fullPath: '/okrs'
+      preLoaderRoute: typeof AppOkrsRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/playbook': {
@@ -2596,6 +2615,7 @@ interface AppRouteChildren {
   AppLeadsAnalyticsRoute: typeof AppLeadsAnalyticsRoute
   AppMigracaoRdRoute: typeof AppMigracaoRdRoute
   AppNovidadesRoute: typeof AppNovidadesRoute
+  AppOkrsRoute: typeof AppOkrsRoute
   AppPlaybookRoute: typeof AppPlaybookRoute
   AppPropostasRoute: typeof AppPropostasRoute
   AppRelatoriosRoute: typeof AppRelatoriosRoute
@@ -2657,6 +2677,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppLeadsAnalyticsRoute: AppLeadsAnalyticsRoute,
   AppMigracaoRdRoute: AppMigracaoRdRoute,
   AppNovidadesRoute: AppNovidadesRoute,
+  AppOkrsRoute: AppOkrsRoute,
   AppPlaybookRoute: AppPlaybookRoute,
   AppPropostasRoute: AppPropostasRoute,
   AppRelatoriosRoute: AppRelatoriosRoute,

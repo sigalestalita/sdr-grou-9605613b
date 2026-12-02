@@ -10,6 +10,7 @@ import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/lib/use-auth";
 import {
+  Goal,
   Kanban as KanbanIcon,
   BriefcaseBusiness,
   Calculator,
@@ -297,6 +298,7 @@ const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
     // BI: leitura analítica de todos os módulos
     label: "BI",
     items: [
+      { to: "/okrs", label: "OKRs dos times", icon: Goal },
       { to: "/relatorios", label: "Relatórios", icon: FileBarChart },
       { to: "/leads-analytics", label: "Performance SDR", icon: LineChart, team: "comercial" },
       // Números do RD do dia corrente: o relatório do RD só atualiza de madrugada.

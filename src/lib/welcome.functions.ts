@@ -185,6 +185,7 @@ export const BLOCOS_INICIO = [
   "executivo",
   "gestaoComercial",
   "cs",
+  "okrs",
 ] as const;
 export type BlocoInicio = (typeof BLOCOS_INICIO)[number];
 type Db = { from: (t: string) => any }; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -313,6 +314,7 @@ export const getWelcome = createServerFn({ method: "GET" })
       cs: targetMemberships.some((m) => teamBySlug.get(m.team)?.modulo === "cs"),
       gestaoSdr: superAdmin || temNoTime("sdr"),
       gestaoComercial: superAdmin || temNoTime("executivo"),
+      okrs: targetIsManager || targetMemberships.length > 0,
     };
     /*
      * A pessoa escolhe quais blocos quer ver (quem tem vários papéis, como a
@@ -329,6 +331,7 @@ export const getWelcome = createServerFn({ method: "GET" })
       cs: disponiveis.cs && escolhido("cs"),
       gestaoSdr: disponiveis.gestaoSdr && escolhido("gestaoSdr"),
       gestaoComercial: disponiveis.gestaoComercial && escolhido("gestaoComercial"),
+      okrs: disponiveis.okrs && escolhido("okrs"),
     };
 
     // ---- pessoas que a gestão pode escolher ----
@@ -696,6 +699,8 @@ export const getWelcome = createServerFn({ method: "GET" })
           access: m.access,
         })),
         isManager: targetIsManager,
+        /** Times da pessoa (slug), para o bloco de OKRs; a gestão vê todos. */
+        equipes: targetMemberships.map((m) => m.team),
       },
       pickable,
       show,
