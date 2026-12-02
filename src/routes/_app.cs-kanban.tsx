@@ -1,4 +1,5 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { abrirOuNovaAba } from "@/lib/abrir-aba";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -94,7 +95,7 @@ function CadenceKanbanCard({
 }: {
   card: TaskCard;
   weekStart: string;
-  onOpen: () => void;
+  onOpen: (e?: React.MouseEvent) => void;
   onToggle: (done: boolean) => void;
   onMove: (weekday: number) => void;
   busy: boolean;
@@ -115,7 +116,8 @@ function CadenceKanbanCard({
         />
         <div className="min-w-0 flex-1">
           <button
-            onClick={onOpen}
+            onClick={(e) => onOpen(e)}
+            onAuxClick={(e) => e.button === 1 && onOpen(e)}
             className={`block truncate text-left text-sm font-semibold hover:underline ${done ? "line-through" : ""}`}
           >
             {row.clientName}
@@ -191,8 +193,11 @@ function CsKanbanPage() {
   const [search, setSearch] = useState("");
   const [hideDone, setHideDone] = useState(false);
   const navigate = useNavigate();
-  const setOpenUid = (uid: string | null) => {
-    if (uid) navigate({ to: "/empresas/$uid", params: { uid } });
+  const setOpenUid = (uid: string | null, e?: React.MouseEvent) => {
+    if (uid)
+      abrirOuNovaAba(e, `/empresas/${uid}`, () =>
+        navigate({ to: "/empresas/$uid", params: { uid } }),
+      );
   };
 
   const cadenceQ = useQuery({
@@ -512,7 +517,7 @@ function CsKanbanPage() {
                   card={c}
                   weekStart={weekStart}
                   busy={mutation.isPending}
-                  onOpen={() => setOpenUid(c.row.clientUid)}
+                  onOpen={(e) => setOpenUid(c.row.clientUid, e)}
                   onToggle={(done) => toggle(c, done)}
                   onMove={(wd) => move(c, wd)}
                   diasCheios={diasCheiosDe(c.row.ownerId)}

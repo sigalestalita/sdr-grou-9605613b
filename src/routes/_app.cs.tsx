@@ -1,4 +1,5 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { abrirOuNovaAba } from "@/lib/abrir-aba";
 import { useEffect, useMemo, useState } from "react";
 import { useCurrentRole } from "@/lib/use-role";
 import { listEmpresasDaBase, type EmpresaDaBase } from "@/lib/empresa-unificada.functions";
@@ -221,7 +222,10 @@ function CsPage() {
     setFilters((f) => ({ ...f, [k]: v }));
 
   // Abre a página da empresa (substitui o antigo modal).
-  const openClient = (uid: string) => navigate({ to: "/empresas/$uid", params: { uid } });
+  const openClient = (uid: string, e?: React.MouseEvent) =>
+    abrirOuNovaAba(e, `/empresas/${uid}`, () =>
+      navigate({ to: "/empresas/$uid", params: { uid } }),
+    );
 
   const { data, isLoading } = useQuery({
     queryKey: ["cs-board", user?.id],
@@ -835,7 +839,12 @@ function CsPage() {
                     const e = l.e;
                     const vazio = <td className="text-muted-foreground">—</td>;
                     return (
-                      <tr key={e.id} className="cursor-pointer" onClick={() => openClient(e.id)}>
+                      <tr
+                        key={e.id}
+                        className="cursor-pointer"
+                        onClick={(ev) => openClient(e.id, ev)}
+                        onAuxClick={(ev) => ev.button === 1 && openClient(e.id, ev)}
+                      >
                         <td>
                           <div className="flex min-w-0 items-center gap-2">
                             <span className="h-2 w-2 shrink-0 rounded-full border border-muted-foreground/40" />
@@ -888,7 +897,8 @@ function CsPage() {
                     <tr
                       key={c.client_uid}
                       className="cursor-pointer"
-                      onClick={() => openClient(c.client_uid)}
+                      onClick={(ev) => openClient(c.client_uid, ev)}
+                      onAuxClick={(ev) => ev.button === 1 && openClient(c.client_uid, ev)}
                     >
                       <td>
                         <div className="flex min-w-0 items-center gap-2">
