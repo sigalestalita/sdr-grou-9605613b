@@ -29,7 +29,13 @@ export const DIAS_UTEIS = [1, 2, 3, 4, 5] as const;
 
 type PlanoMinimo = Pick<
   CadencePlan,
-  "due" | "urgency" | "overdueDays" | "dueAt" | "daysSinceContact" | "suggestedWeekday"
+  | "due"
+  | "urgency"
+  | "overdueDays"
+  | "dueAt"
+  | "daysSinceContact"
+  | "suggestedWeekday"
+  | "naRenovacao"
 >;
 
 export type LinhaDaCarteira = { clientUid: string; ownerId: string | null; plan: PlanoMinimo };
@@ -142,6 +148,9 @@ export function montarSemana(
     const sobras: LinhaDaCarteira[] = [];
     for (const l of salvas) {
       const t = tarefaPorCliente.get(l.clientUid)!;
+      // Cliente que entrou na fase de renovação (10º mês) é do comercial: o card
+      // pendente sai do quadro do CS; o já feito continua, como registro.
+      if (!t.done && l.plan.naRenovacao) continue;
       const d = DIAS_UTEIS.includes(t.weekday as 1) ? t.weekday : 1;
       // Salvo fica onde está (mesmo acima da capacidade); só o pendente em dia
       // indisponível vai para outro dia.
@@ -179,7 +188,7 @@ export function montarSemana(
     }
 
     const fila = carteira
-      .filter((l) => !tarefaPorCliente.has(l.clientUid))
+      .filter((l) => !tarefaPorCliente.has(l.clientUid) && !l.plan.naRenovacao)
       .sort((a, b) => compararPrioridade(a.plan, b.plan));
     for (const l of fila) {
       const d = diaComVaga(l.plan.suggestedWeekday, ocupacao, cap, primeiroDia, permitidos);

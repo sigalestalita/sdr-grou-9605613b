@@ -137,3 +137,19 @@ describe("primeiroDiaComVagaNova", () => {
     expect(primeiroDiaComVagaNova("2026-11-16", new Date(2026, 10, 26))).toBe(6);
   });
 });
+
+describe("fase de renovação (10º mês) fica com o comercial", () => {
+  it("cliente em renovação não entra na fila e o card pendente sai do quadro", () => {
+    const linhas = [
+      linha(1, "marcela", { naRenovacao: true, due: false }),
+      linha(2, "marcela", { naRenovacao: true }),
+      linha(3, "marcela"),
+    ];
+    const tarefas = [
+      { clientUid: "c1", weekday: 2, done: false, ownerId: "marcela" },
+      { clientUid: "c2", weekday: 3, done: true, ownerId: "marcela" },
+    ];
+    const s = montarSemana(linhas, tarefas, 8, 1);
+    expect(s.map((i) => i.clientUid).sort()).toEqual(["c2", "c3"]);
+  });
+});

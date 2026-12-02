@@ -76,7 +76,12 @@ export type CadencePlan = {
   daysToRenewal: number | null;
   contactsWithResponse: number;
   goalAtRisk: boolean;
+  /** Do 10º mês em diante: renovação é do comercial, fora da cadência do CS. */
+  naRenovacao?: boolean;
 };
+
+/** Dia do contrato em que começa a fase de renovação (mesmo corte de cs_stage_from_contract). */
+export const DIAS_INICIO_RENOVACAO = 305;
 
 const DAY = 86400000;
 const RANK: Record<string, number> = { vermelho: 1, amarelo: 2, verde: 3 };
@@ -362,23 +367,43 @@ export function computeCadence(input: CadenceInput): CadencePlan {
       action: "Verificar sincronização da sinaleira antes de agir.",
     };
 
-  // Renovação ≤ 60 dias com cliente fora do verde exige contato imediato.
-  if (
-    daysToRenewal !== null &&
-    daysToRenewal <= 60 &&
-    daysToRenewal >= 0 &&
-    color !== "verde" &&
-    color !== "preto"
-  ) {
-    rule = {
-      intervalDays: 0,
-      urgency: color === "vermelho" ? "crise" : "urgente",
-      reason: `Renovação em ${daysToRenewal} dias com sinaleira ${color}.`,
+  /*
+   * Fase de renovação (do 10º mês em diante: dia 305 do contrato, ou 60 dias ou
+   * menos para renovar): é do comercial, como negócio de renovação com o
+   * executivo da conta. O CS atua do fim do onboarding (60 dias) ao 10º mês
+   * (regra da Marcela, 02/12/2026); aqui o cliente sai da cadência e do Kanban.
+   */
+  const naRenovacao =
+    (licenseDays !== null && licenseDays >= DIAS_INICIO_RENOVACAO) ||
+    (daysToRenewal !== null && daysToRenewal <= 60);
+  if (naRenovacao && !inGrace) {
+    return {
+      color,
+      weeksInColor: weeks,
+      trend,
+      consumoPct,
+      inGrace: false,
+      graceWeeks: 0,
+      intervalDays: null,
+      daysSinceContact,
+      dueAt: null,
+      overdueDays: 0,
+      due: false,
+      urgency: "nenhuma",
+      reason:
+        daysToRenewal !== null
+          ? daysToRenewal >= 0
+            ? `Fase de renovação: renova em ${daysToRenewal} dias.`
+            : `Fase de renovação: venceu há ${-daysToRenewal} dias.`
+          : "Fase de renovação (10º mês em diante).",
       action:
-        color === "vermelho"
-          ? "Modo crise: conversa de CS + Executivo antes de abrir a renovação."
-          : "Contato imediato independente do histórico — preparar renovação.",
-      escalate: color === "vermelho" ? "executivo" : (rule.escalate ?? null),
+        "Fora da cadência do CS: a renovação é conduzida pelo executivo da conta, como negócio no comercial.",
+      suggestedWeekday: 5,
+      escalate: null,
+      daysToRenewal,
+      contactsWithResponse,
+      goalAtRisk: false,
+      naRenovacao: true,
     };
   }
 
