@@ -310,6 +310,11 @@ export const CAMPOS: Record<Entidade, Campo[]> = {
         { campo: "lost_reason", nome: "Motivo de perda", tipo: "texto" },
         { campo: "executivo_user_id", nome: "Executivo", tipo: "pessoa" },
         { campo: "owner_user_id", nome: "Dono", tipo: "pessoa" },
+        {
+          campo: "vendido_por",
+          nome: "Vendido por (executivo, senão dono)",
+          tipo: "pessoa",
+        },
         { campo: "sdr_user_id", nome: "SDR", tipo: "pessoa" },
         { campo: "created_at", nome: "Criado em", tipo: "data" },
         { campo: "closed_at", nome: "Fechado em (ganho/perdido)", tipo: "data" },

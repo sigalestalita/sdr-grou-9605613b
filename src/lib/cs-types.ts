@@ -321,7 +321,13 @@ export type RegraDeCs = {
     dias?: number;
     ref?: string;
   }>;
+  /** "cs" = um CS fixo; "rodizio" = alterna entre os da lista. */
+  modo?: "cs" | "rodizio";
+  /** Um CS fixo para a regra… */
   cs: string | null;
+  /** …ou rodízio entre estes CS (dois ou mais), com a vez guardada na própria regra. */
+  rodizio?: string[];
+  cursor?: number;
 };
 
 export const TIPOS_DE_VENDA: Array<{ valor: string; rotulo: string }> = [
