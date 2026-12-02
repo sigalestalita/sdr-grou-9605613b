@@ -1,0 +1,21 @@
+-- Empresas parecidas: critério "Nome contido" (um nome inteiro é o começo do outro, ex.: "Martinelli"
+-- e "Martinelli Advogados"), só em grupos de até 4 empresas com pelo menos um cliente ativo do CS
+-- (evita genéricos como "grupo", "hospital", "sicredi"). Compara pelos 3 primeiros começos do nome.
+-- Aplicada pelo painel do banco em 02/12/2026 (CREATE OR REPLACE de public.empresas_parecidas);
+-- este arquivo é só o registro. NÃO é migração do Drizzle (o Lovable não deve rodar de novo).
+--
+-- Trechos novos dentro da função (o resto é igual à versão anterior):
+--   cli AS (SELECT DISTINCT k.company_id AS id FROM cs_clients k
+--            WHERE k.ativo AND k.mesclado_em IS NULL AND k.company_id IS NOT NULL),
+--   prefixos AS (SELECT b.id, array_to_string((string_to_array(b.chave,' '))[1:i],' ') AS p
+--                  FROM base b, generate_series(1,3) i
+--                 WHERE i < coalesce(array_length(string_to_array(b.chave,' '),1),0)),
+--   contidos AS (SELECT a.chave AS curta, a.id AS curta_id, pr.id AS longa_id
+--                  FROM base a JOIN prefixos pr ON pr.p = a.chave
+--                 WHERE length(a.chave) >= 5 AND pr.id <> a.id),
+--   contidos_ok AS (SELECT ct.curta FROM contidos ct GROUP BY ct.curta
+--                   HAVING count(DISTINCT ct.longa_id) + 1 <= 4
+--                      AND (bool_or(ct.longa_id IN (SELECT cli.id FROM cli))
+--                           OR bool_or(ct.curta_id IN (SELECT cli.id FROM cli)))),
+--   grupos: + UNION 'contido:' || curta, 'Nome contido' (curta_id e longa_id)
+--   escolhidos: ordem cnpj (0), dominio (1), nome (2), contido (3).
