@@ -3,6 +3,7 @@ import { createFileRoute } from "@tanstack/react-router";
 /**
  * Recalcula o health score da carteira ativa inteira. Chamado todo dia pelo
  * agendamento no banco, depois do sync da sinaleira, com o mesmo token dele.
+ * Também passa ao comercial quem entrou na fase de renovação (60 dias).
  */
 export const Route = createFileRoute("/api/public/hooks/recalcular-saude")({
   server: {
@@ -26,7 +27,16 @@ export const Route = createFileRoute("/api/public/hooks/recalcular-saude")({
             status: r.erros ? "partial" : "success",
             detail: { ...r, ms: Date.now() - inicio } as never,
           });
-          return Response.json({ ok: true, ...r });
+          // Fase de renovação → comercial (aviso ao executivo; negócio se ligado).
+          let renovacao: unknown = null;
+          try {
+            const { passarRenovacoesAoComercial } =
+              await import("@/lib/cs/renovacao-comercial.server");
+            renovacao = await passarRenovacoesAoComercial();
+          } catch (e) {
+            renovacao = { erro: e instanceof Error ? e.message : String(e) };
+          }
+          return Response.json({ ok: true, ...r, renovacao });
         } catch (e) {
           const erro = e instanceof Error ? e.message : String(e);
           await supabaseAdmin.from("integration_logs").insert({

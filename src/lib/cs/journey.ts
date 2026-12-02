@@ -16,7 +16,17 @@ export type JourneyEmail = {
   /** Texto com [nome]; a assinatura é acrescentada no envio. */
   corpo: string;
   ativo: boolean;
+  /**
+   * Quem assina e recebe a resposta: o CS da conta ou o executivo (comercial).
+   * Sem valor: CS, exceto o E-mail 4 (10 meses), que abre a renovação e é do comercial.
+   */
+  remetente?: "cs" | "comercial";
 };
+
+/** Quem assina o e-mail da jornada (o E-mail 4 é do comercial por padrão). */
+export function remetenteDoEmail(e: Pick<JourneyEmail, "id" | "remetente">): "cs" | "comercial" {
+  return e.remetente ?? (e.id === "jornada-4" ? "comercial" : "cs");
+}
 
 export type JourneyConfig = {
   /** aprovacao: fica pendente até o analista clicar Enviar; automatico: envia no dia. */

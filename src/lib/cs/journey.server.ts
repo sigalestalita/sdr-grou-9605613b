@@ -4,6 +4,7 @@ import {
   DEFAULT_JOURNEY_CONFIG,
   journeyBodyToHtml,
   planJourney,
+  remetenteDoEmail,
   renderJourneyBody,
   type JourneyConfig,
 } from "@/lib/cs/journey";
@@ -134,7 +135,7 @@ export async function sendJourneyEmail(id: string, sentBy: string | null) {
   const cfg = await getJourneyConfig();
   const { data: row, error } = await supabaseAdmin
     .from("cs_journey_emails")
-    .select("*, cs_clients(nome_empresa, cs_responsavel_id)")
+    .select("*, cs_clients(nome_empresa, cs_responsavel_id, comercial_responsavel_id, company_id)")
     .eq("id", id)
     .maybeSingle();
   if (error) throw new Error(error.message);
@@ -155,17 +156,51 @@ export async function sendJourneyEmail(id: string, sentBy: string | null) {
   const client = row.cs_clients as {
     nome_empresa: string;
     cs_responsavel_id: string | null;
+    comercial_responsavel_id: string | null;
+    company_id: string | null;
   } | null;
+  // Quem assina: o CS da conta ou, no e-mail que abre a renovação, o executivo.
+  let responsavel = client?.cs_responsavel_id ?? null;
+  let assinatura = cfg.assinatura;
+  if (remetenteDoEmail(tpl) === "comercial") {
+    let exec = client?.comercial_responsavel_id ?? null;
+    if (!exec && client?.company_id) {
+      const { data: emp } = await supabaseAdmin
+        .from("companies")
+        .select("owner_user_id")
+        .eq("id", client.company_id)
+        .maybeSingle();
+      exec = (emp?.owner_user_id as string | null) ?? null;
+    }
+    if (exec) {
+      responsavel = exec;
+      const { data: perfil } = await supabaseAdmin
+        .from("profiles")
+        .select("full_name")
+        .eq("id", exec)
+        .maybeSingle();
+      assinatura = (perfil?.full_name as string | null)?.split(" ")[0] || assinatura;
+    }
+  }
   let replyTo: string | null = null;
-  if (cfg.responder_para_responsavel && client?.cs_responsavel_id) {
+  if (cfg.responder_para_responsavel && responsavel) {
     const { data: integ } = await supabaseAdmin
       .from("cs_user_integrations")
       .select("email_address")
-      .eq("user_id", client.cs_responsavel_id)
+      .eq("user_id", responsavel)
       .maybeSingle();
     replyTo = integ?.email_address ?? null;
+    if (!replyTo) {
+      const { data: perfil } = await supabaseAdmin
+        .from("profiles")
+        .select("email")
+        .eq("id", responsavel)
+        .maybeSingle();
+      const e = (perfil?.email as string | null) ?? null;
+      replyTo = e && /@grougp\.com\.br$/i.test(e) ? e : null;
+    }
   }
-  const text = renderJourneyBody(tpl.corpo, toName, cfg.assinatura);
+  const text = renderJourneyBody(tpl.corpo, toName, assinatura);
   const resendKey = process.env.RESEND_API_KEY;
   if (!resendKey) throw new Error("RESEND_API_KEY não configurada");
   const res = await fetch("https://connector-gateway.lovable.dev/resend/emails", {
@@ -176,7 +211,7 @@ export async function sendJourneyEmail(id: string, sentBy: string | null) {
       "Content-Type": "application/json",
     },
     body: JSON.stringify({
-      from: `${cfg.assinatura} · Grou <noreply@grougp.com.br>`,
+      from: `${assinatura} · Grou <noreply@grougp.com.br>`,
       to: [to],
       ...(replyTo ? { reply_to: replyTo } : {}),
       subject: tpl.assunto,
@@ -212,7 +247,7 @@ export async function sendJourneyEmail(id: string, sentBy: string | null) {
       message_id: `journey:${id}`,
       direction: "outbound",
       from_email: replyTo ?? "noreply@grougp.com.br",
-      from_name: cfg.assinatura,
+      from_name: assinatura,
       to_emails: [to],
       cc_emails: [],
       subject: tpl.assunto,
@@ -220,7 +255,7 @@ export async function sendJourneyEmail(id: string, sentBy: string | null) {
       body_text: text,
       received_at: now,
       client_uid: row.client_uid,
-      owner_user_id: client?.cs_responsavel_id ?? sentBy,
+      owner_user_id: responsavel ?? sentBy,
       mailbox: replyTo,
       raw: { journey_email_id: id, email_id: row.email_id } as never,
     },
