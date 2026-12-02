@@ -1,4 +1,7 @@
-import { createHash, randomBytes } from "node:crypto";
+// Import por namespace: este arquivo é carregado por funções auxiliares que também
+// vão no pacote do navegador (onde node:crypto é um módulo vazio). Com import
+// nomeado o build quebra; assim só falharia se fosse executado no navegador, o que não acontece.
+import * as nodeCrypto from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { PlanoSchema, type Peca, type Plano } from "./modelo";
 import {
@@ -22,8 +25,8 @@ export async function admin(): Promise<SupabaseClient> {
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
   return supabaseAdmin as unknown as SupabaseClient;
 }
-export const hashToken = (t: string) => createHash("sha256").update(t).digest("hex");
-export const novoToken = () => randomBytes(32).toString("base64url");
+export const hashToken = (t: string) => nodeCrypto.createHash("sha256").update(t).digest("hex");
+export const novoToken = () => nodeCrypto.randomBytes(32).toString("base64url");
 export const hashDaPeca = (p: Peca) => hashToken(canonico(conteudoDaPeca(p)));
 export const linkDoRevisor = (token: string) => `${COMPASS_URL}/revisao/${token}`;
 const REMETENTE = "Grou <noreply@grougp.com.br>";
@@ -319,16 +322,14 @@ export async function sincronizarRevisoes(planoId: string) {
       (c) => lista.find((s) => s.peca_chave === c)?.conteudo ?? null,
     );
     if (r.novas.length)
-      await db
-        .from("mkt_revisor_pecas")
-        .insert(
-          r.novas.map((n) => ({
-            revisor_id: rev.id,
-            peca_chave: n.peca_chave,
-            hash: n.hash,
-            conteudo: atuais.find((a) => a.chave === n.peca_chave)!.conteudo,
-          })),
-        );
+      await db.from("mkt_revisor_pecas").insert(
+        r.novas.map((n) => ({
+          revisor_id: rev.id,
+          peca_chave: n.peca_chave,
+          hash: n.hash,
+          conteudo: atuais.find((a) => a.chave === n.peca_chave)!.conteudo,
+        })),
+      );
     for (const m of r.mudaram) {
       await db
         .from("mkt_revisor_pecas")

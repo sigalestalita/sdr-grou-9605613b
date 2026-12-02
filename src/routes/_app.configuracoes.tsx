@@ -16,6 +16,7 @@ import { getStatusMetaLeads } from "@/lib/meta-leads.functions";
 import { MetaLeadsCard } from "@/components/meta-leads-card";
 import { ContaAzulConexaoCard } from "@/components/faturamento/conta-azul";
 import { SalesCoachIntegracaoCard } from "@/components/sales-coach-integracao-card";
+import { AvisosWhatsappCard } from "@/components/avisos-whatsapp-card";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -199,6 +200,7 @@ function SettingsPage() {
       <ContaAzulConexaoCard />
 
       {(isSuperAdmin || isGestao) && <SalesCoachIntegracaoCard />}
+      {(isSuperAdmin || isGestao) && <AvisosWhatsappCard />}
 
       <Card className="p-5 space-y-3">
         <div className="flex justify-between items-center">

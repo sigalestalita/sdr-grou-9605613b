@@ -102,6 +102,7 @@ import { Route as ApiPublicEmailDescadastroRouteImport } from './routes/api/publ
 import { Route as ApiPublicFichasWebhookRouteImport } from './routes/api/public/fichas/webhook'
 import { Route as ApiPublicGoogleCallbackRouteImport } from './routes/api/public/google/callback'
 import { Route as ApiPublicHooksAutomacoesRouteImport } from './routes/api/public/hooks/automacoes'
+import { Route as ApiPublicHooksAvisosWhatsappRouteImport } from './routes/api/public/hooks/avisos-whatsapp'
 import { Route as ApiPublicHooksCampanhasAgendadasRouteImport } from './routes/api/public/hooks/campanhas-agendadas'
 import { Route as ApiPublicHooksEmailCampanhasRouteImport } from './routes/api/public/hooks/email-campanhas'
 import { Route as ApiPublicHooksEspelhoSdrRouteImport } from './routes/api/public/hooks/espelho-sdr'
@@ -608,6 +609,12 @@ const ApiPublicHooksAutomacoesRoute =
     path: '/api/public/hooks/automacoes',
     getParentRoute: () => rootRouteImport,
   } as any)
+const ApiPublicHooksAvisosWhatsappRoute =
+  ApiPublicHooksAvisosWhatsappRouteImport.update({
+    id: '/api/public/hooks/avisos-whatsapp',
+    path: '/api/public/hooks/avisos-whatsapp',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiPublicHooksCampanhasAgendadasRoute =
   ApiPublicHooksCampanhasAgendadasRouteImport.update({
     id: '/api/public/hooks/campanhas-agendadas',
@@ -896,6 +903,7 @@ export interface FileRoutesByFullPath {
   '/api/public/fichas/webhook': typeof ApiPublicFichasWebhookRoute
   '/api/public/google/callback': typeof ApiPublicGoogleCallbackRoute
   '/api/public/hooks/automacoes': typeof ApiPublicHooksAutomacoesRoute
+  '/api/public/hooks/avisos-whatsapp': typeof ApiPublicHooksAvisosWhatsappRoute
   '/api/public/hooks/campanhas-agendadas': typeof ApiPublicHooksCampanhasAgendadasRoute
   '/api/public/hooks/email-campanhas': typeof ApiPublicHooksEmailCampanhasRoute
   '/api/public/hooks/espelho-sdr': typeof ApiPublicHooksEspelhoSdrRoute
@@ -1022,6 +1030,7 @@ export interface FileRoutesByTo {
   '/api/public/fichas/webhook': typeof ApiPublicFichasWebhookRoute
   '/api/public/google/callback': typeof ApiPublicGoogleCallbackRoute
   '/api/public/hooks/automacoes': typeof ApiPublicHooksAutomacoesRoute
+  '/api/public/hooks/avisos-whatsapp': typeof ApiPublicHooksAvisosWhatsappRoute
   '/api/public/hooks/campanhas-agendadas': typeof ApiPublicHooksCampanhasAgendadasRoute
   '/api/public/hooks/email-campanhas': typeof ApiPublicHooksEmailCampanhasRoute
   '/api/public/hooks/espelho-sdr': typeof ApiPublicHooksEspelhoSdrRoute
@@ -1152,6 +1161,7 @@ export interface FileRoutesById {
   '/api/public/fichas/webhook': typeof ApiPublicFichasWebhookRoute
   '/api/public/google/callback': typeof ApiPublicGoogleCallbackRoute
   '/api/public/hooks/automacoes': typeof ApiPublicHooksAutomacoesRoute
+  '/api/public/hooks/avisos-whatsapp': typeof ApiPublicHooksAvisosWhatsappRoute
   '/api/public/hooks/campanhas-agendadas': typeof ApiPublicHooksCampanhasAgendadasRoute
   '/api/public/hooks/email-campanhas': typeof ApiPublicHooksEmailCampanhasRoute
   '/api/public/hooks/espelho-sdr': typeof ApiPublicHooksEspelhoSdrRoute
@@ -1282,6 +1292,7 @@ export interface FileRouteTypes {
     | '/api/public/fichas/webhook'
     | '/api/public/google/callback'
     | '/api/public/hooks/automacoes'
+    | '/api/public/hooks/avisos-whatsapp'
     | '/api/public/hooks/campanhas-agendadas'
     | '/api/public/hooks/email-campanhas'
     | '/api/public/hooks/espelho-sdr'
@@ -1408,6 +1419,7 @@ export interface FileRouteTypes {
     | '/api/public/fichas/webhook'
     | '/api/public/google/callback'
     | '/api/public/hooks/automacoes'
+    | '/api/public/hooks/avisos-whatsapp'
     | '/api/public/hooks/campanhas-agendadas'
     | '/api/public/hooks/email-campanhas'
     | '/api/public/hooks/espelho-sdr'
@@ -1537,6 +1549,7 @@ export interface FileRouteTypes {
     | '/api/public/fichas/webhook'
     | '/api/public/google/callback'
     | '/api/public/hooks/automacoes'
+    | '/api/public/hooks/avisos-whatsapp'
     | '/api/public/hooks/campanhas-agendadas'
     | '/api/public/hooks/email-campanhas'
     | '/api/public/hooks/espelho-sdr'
@@ -1591,6 +1604,7 @@ export interface RootRouteChildren {
   ApiPublicFichasWebhookRoute: typeof ApiPublicFichasWebhookRoute
   ApiPublicGoogleCallbackRoute: typeof ApiPublicGoogleCallbackRoute
   ApiPublicHooksAutomacoesRoute: typeof ApiPublicHooksAutomacoesRoute
+  ApiPublicHooksAvisosWhatsappRoute: typeof ApiPublicHooksAvisosWhatsappRoute
   ApiPublicHooksCampanhasAgendadasRoute: typeof ApiPublicHooksCampanhasAgendadasRoute
   ApiPublicHooksEmailCampanhasRoute: typeof ApiPublicHooksEmailCampanhasRoute
   ApiPublicHooksEspelhoSdrRoute: typeof ApiPublicHooksEspelhoSdrRoute
@@ -2280,6 +2294,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPublicHooksAutomacoesRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/public/hooks/avisos-whatsapp': {
+      id: '/api/public/hooks/avisos-whatsapp'
+      path: '/api/public/hooks/avisos-whatsapp'
+      fullPath: '/api/public/hooks/avisos-whatsapp'
+      preLoaderRoute: typeof ApiPublicHooksAvisosWhatsappRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/hooks/campanhas-agendadas': {
       id: '/api/public/hooks/campanhas-agendadas'
       path: '/api/public/hooks/campanhas-agendadas'
@@ -2736,6 +2757,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiPublicFichasWebhookRoute: ApiPublicFichasWebhookRoute,
   ApiPublicGoogleCallbackRoute: ApiPublicGoogleCallbackRoute,
   ApiPublicHooksAutomacoesRoute: ApiPublicHooksAutomacoesRoute,
+  ApiPublicHooksAvisosWhatsappRoute: ApiPublicHooksAvisosWhatsappRoute,
   ApiPublicHooksCampanhasAgendadasRoute: ApiPublicHooksCampanhasAgendadasRoute,
   ApiPublicHooksEmailCampanhasRoute: ApiPublicHooksEmailCampanhasRoute,
   ApiPublicHooksEspelhoSdrRoute: ApiPublicHooksEspelhoSdrRoute,
