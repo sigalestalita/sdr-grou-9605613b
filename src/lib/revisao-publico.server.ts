@@ -1,21 +1,12 @@
 import { getRequestIP, setResponseHeader } from "@tanstack/react-start/server";
 import type { z } from "zod";
-import type {
-  ComentarLinkSchema,
-  DecidirPecaSchema,
-  VerRevisaoSchema,
-} from "@/lib/revisao-publico.functions";
+import type { VerRevisaoSchema, ComentarLinkSchema, DecidirPecaSchema } from "./revisao-publico.functions";
 
-/*
- * Núcleo da página pública /revisao/<token> (ver revisao-publico.functions.ts).
- * Fica num arquivo .server porque usa a API de servidor do TanStack Start
- * (cabeçalhos e IP); importado só dentro dos handlers.
- */
-
+/* Núcleo da página pública /revisao/<token> (só servidor). Ver revisao-publico.functions.ts. */
 async function contexto(token: string) {
   setResponseHeader("Cache-Control", "private, no-store");
   setResponseHeader("X-Robots-Tag", "noindex, nofollow");
-  const s = await import("./revisao.server");
+  const s = await import("./marketing/revisao.server");
   const db = await s.admin();
   const ip = getRequestIP({ xForwardedFor: true }) ?? "sem-ip";
   const { data: livre } = await db.rpc("mkt_registrar_tentativa", {
@@ -31,7 +22,7 @@ async function contexto(token: string) {
     )
     .eq("token_hash", s.hashToken(token))
     .maybeSingle();
-  const { validadeDoLink } = await import("./revisao");
+  const { validadeDoLink } = await import("./marketing/revisao");
   const v = validadeDoLink(rev as { revogado_em: string | null; expira_em: string } | null);
   if (v !== "ok")
     throw new Error(
@@ -41,13 +32,13 @@ async function contexto(token: string) {
           ? "O prazo deste link terminou."
           : "Link inválido.",
     );
-  const revisor = rev as import("./revisao.server").Revisor;
+  const revisor = rev as import("./marketing/revisao.server").Revisor;
   const plano = await s.carregarPlano(db, revisor.plano_id);
   return { s, db, revisor, plano };
 }
 
 async function garantirPecas(c: Awaited<ReturnType<typeof contexto>>) {
-  const { conteudoDaPeca } = await import("./revisao");
+  const { conteudoDaPeca } = await import("./marketing/revisao");
   const { data } = await c.db
     .from("mkt_revisor_pecas")
     .select("peca_chave")
@@ -74,8 +65,8 @@ export async function verRevisaoNucleo(data: z.infer<typeof VerRevisaoSchema>) {
     .from("mkt_plano_revisores")
     .update({ ultimo_acesso_em: new Date().toISOString() })
     .eq("id", c.revisor.id);
-  const { renderEmail } = await import("../email-marketing/render");
-  const { conteudoDaPeca } = await import("./revisao");
+  const { renderEmail } = await import("./email-marketing/render");
+  const { conteudoDaPeca } = await import("./marketing/revisao");
   const p = c.plano.plano;
   const [estimativa, pecasDb, comentarios] = await Promise.all([
     c.s.estimarBase(c.db, p),
@@ -269,7 +260,7 @@ export async function decidirPecaNucleo(data: z.infer<typeof DecidirPecaSchema>)
     .update({ status: data.decisao, decidido_em: agora, hash: c.s.hashDaPeca(peca) })
     .eq("revisor_id", c.revisor.id)
     .eq("peca_chave", data.peca_chave);
-  const { situacaoDoRevisor } = await import("./revisao");
+  const { situacaoDoRevisor } = await import("./marketing/revisao");
   const { data: pecas } = await c.db
     .from("mkt_revisor_pecas")
     .select("status")
@@ -308,7 +299,7 @@ export async function decidirPecaNucleo(data: z.infer<typeof DecidirPecaSchema>)
 
 export async function aprovarCampanhaNucleo(data: z.infer<typeof VerRevisaoSchema>) {
   const c = await contexto(data.token);
-  const { podeAprovarCampanha } = await import("./revisao");
+  const { podeAprovarCampanha } = await import("./marketing/revisao");
   const { data: pecas } = await c.db
     .from("mkt_revisor_pecas")
     .select("peca_chave,status")

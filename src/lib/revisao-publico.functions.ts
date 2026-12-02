@@ -30,24 +30,25 @@ export const DecidirPecaSchema = z
 
 export const verRevisao = createServerFn({ method: "POST" })
   .inputValidator((d) => VerRevisaoSchema.parse(d))
-  .handler(async ({ data }) =>
-    (await import("./marketing/revisao-publico.server")).verRevisaoNucleo(data),
-  );
-
+  .handler(async ({ data }) => {
+    const { verRevisaoNucleo } = await import("./revisao-publico.server");
+    return verRevisaoNucleo(data);
+  });
 export const comentarPeloLink = createServerFn({ method: "POST" })
   .inputValidator((d) => ComentarLinkSchema.parse(d))
-  .handler(async ({ data }) =>
-    (await import("./marketing/revisao-publico.server")).comentarPeloLinkNucleo(data),
-  );
-
+  .handler(async ({ data }) => {
+    const { comentarPeloLinkNucleo } = await import("./revisao-publico.server");
+    return comentarPeloLinkNucleo(data);
+  });
 export const decidirPeca = createServerFn({ method: "POST" })
   .inputValidator((d) => DecidirPecaSchema.parse(d))
-  .handler(async ({ data }) =>
-    (await import("./marketing/revisao-publico.server")).decidirPecaNucleo(data),
-  );
-
+  .handler(async ({ data }) => {
+    const { decidirPecaNucleo } = await import("./revisao-publico.server");
+    return decidirPecaNucleo(data);
+  });
 export const aprovarCampanha = createServerFn({ method: "POST" })
   .inputValidator((d) => VerRevisaoSchema.parse(d))
-  .handler(async ({ data }) =>
-    (await import("./marketing/revisao-publico.server")).aprovarCampanhaNucleo(data),
-  );
+  .handler(async ({ data }) => {
+    const { aprovarCampanhaNucleo } = await import("./revisao-publico.server");
+    return aprovarCampanhaNucleo(data);
+  });
