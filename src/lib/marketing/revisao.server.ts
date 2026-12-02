@@ -8,6 +8,7 @@ import {
   podeAvisarAgora,
   precisaReenviar,
   reconciliar,
+  revisoresParaAvisar,
   situacaoDoRevisor,
   type SituacaoRevisor,
 } from "./revisao";
@@ -236,7 +237,8 @@ async function responsaveisAgendamento(db: SupabaseClient): Promise<string[]> {
 export function descreverPeca(p: Plano["regua"][number]) {
   const canal = p.canal === "email" ? "E-mail" : p.canal === "whatsapp" ? "WhatsApp" : "Tarefa";
   const [a, m, d] = p.data.split("-");
-  const titulo = p.canal === "email" ? p.assunto : p.canal === "whatsapp" ? p.cabecalho || p.assunto : p.titulo;
+  const titulo =
+    p.canal === "email" ? p.assunto : p.canal === "whatsapp" ? p.cabecalho || p.assunto : p.titulo;
   return `${p.chave} · ${canal} · ${d}/${m}/${a} às ${p.hora}${titulo ? ` · ${titulo}` : ""}`;
 }
 
@@ -276,7 +278,7 @@ export async function enviarLink(
   plano: PlanoLinha,
   revisor: { id: string; nome: string; email: string; expira_em: string },
   token: string,
-  motivo: "novo" | "mudou",
+  motivo: "novo" | "mudou" | "reenvio",
 ) {
   const { data: criador } = await db
     .from("profiles")
@@ -293,7 +295,9 @@ export async function enviarLink(
   const frase =
     motivo === "mudou"
       ? `Algumas peças da campanha "${plano.nome}" mudaram depois da sua revisão. Pode dar uma olhada de novo? A página mostra o antes e o depois.`
-      : `Você foi convidado para revisar a campanha "${plano.nome}". Pelo link você vê as peças como vão chegar, a estimativa de quem recebe, comenta e aprova.`;
+      : motivo === "reenvio"
+        ? `Segue de novo o seu link para revisar a campanha "${plano.nome}". Use este: o link anterior deixou de valer. O que você já comentou e aprovou continua lá.`
+        : `Você foi convidado para revisar a campanha "${plano.nome}". Pelo link você vê as peças como vão chegar, a estimativa de quem recebe, comenta e aprova.`;
   const texto = `Olá, ${primeiro}!\n\n${frase}\n\n${link}\n\nPrazo para aprovar: ${prazo}.\n\nGrou`;
   const html = `<div style="font-family:Arial,sans-serif;font-size:15px;color:#111827;max-width:560px">
 <p>Olá, ${esc(primeiro)}!</p><p>${esc(frase)}</p>
@@ -373,16 +377,14 @@ export async function sincronizarRevisoes(planoId: string) {
       (c) => lista.find((s) => s.peca_chave === c)?.conteudo ?? null,
     );
     if (r.novas.length)
-      await db
-        .from("mkt_revisor_pecas")
-        .insert(
-          r.novas.map((n) => ({
-            revisor_id: rev.id,
-            peca_chave: n.peca_chave,
-            hash: n.hash,
-            conteudo: atuais.find((a) => a.chave === n.peca_chave)!.conteudo,
-          })),
-        );
+      await db.from("mkt_revisor_pecas").insert(
+        r.novas.map((n) => ({
+          revisor_id: rev.id,
+          peca_chave: n.peca_chave,
+          hash: n.hash,
+          conteudo: atuais.find((a) => a.chave === n.peca_chave)!.conteudo,
+        })),
+      );
     for (const m of r.mudaram) {
       await db
         .from("mkt_revisor_pecas")
@@ -483,4 +485,44 @@ export async function avisarComentarios(
       : `${rev.nome} fez ${pend.length} comentários em ${plano.nome}`,
     corpo + (pend.length > 5 ? `\n… e mais ${pend.length - 5}` : ""),
   );
+}
+
+/**
+ * Rotina (gancho das automações, de 5 em 5 minutos): avisa os comentários do link
+ * que ficaram esperando a janela de 10 min, mesmo que o revisor tenha parado de
+ * mexer na página.
+ */
+export async function avisarComentariosPendentes() {
+  const db = await admin();
+  const { data: pend, error } = await db
+    .from("mkt_plano_comentarios")
+    .select("revisor_id")
+    .eq("origem", "link")
+    .is("avisado_em", null)
+    .not("revisor_id", "is", null)
+    .limit(500);
+  if (error) throw new Error(error.message);
+  const ids = [...new Set((pend ?? []).map((c) => c.revisor_id as string))];
+  if (!ids.length) return { avisados: 0 };
+  const { data: revs } = await db
+    .from("mkt_plano_revisores")
+    .select(
+      "id,plano_id,nome,email,criado_por,status,expira_em,revogado_em,ultimo_aviso_em,base_aprovada",
+    )
+    .in("id", ids);
+  const lista = (revs ?? []) as Revisor[];
+  const prontos = new Set(revisoresParaAvisar(pend ?? [], lista));
+  let avisados = 0;
+  const planos = new Map<string, PlanoLinha>();
+  for (const rev of lista.filter((r) => prontos.has(r.id))) {
+    try {
+      if (!planos.has(rev.plano_id))
+        planos.set(rev.plano_id, await carregarPlano(db, rev.plano_id));
+      await avisarComentarios(db, planos.get(rev.plano_id)!, rev);
+      avisados++;
+    } catch (e) {
+      console.error("[revisao] aviso pendente", e instanceof Error ? e.message : e);
+    }
+  }
+  return { avisados };
 }
