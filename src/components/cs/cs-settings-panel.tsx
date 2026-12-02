@@ -23,6 +23,7 @@ import {
   DEFAULT_HEALTH_SIGNAL_POINTS,
   DEFAULT_HEALTH_WEIGHTS,
   DEFAULT_ROUTING,
+  DEFAULT_NOVO_CLIENTE,
   DEFAULT_STAGE_SLA,
   HEALTH_CRITERIA_LABEL,
   type CsTaskType,
@@ -40,6 +41,7 @@ import { MasterclassSettings } from "@/components/cs/cs-masterclass-settings";
 import { DEFAULT_MASTERCLASS_CONFIG, type MasterclassConfig } from "@/lib/cs/masterclass";
 import { JourneySettings } from "@/components/cs/cs-journey-settings";
 import { AgendaTarefasConfig } from "@/components/cs/agenda-tarefas-config";
+import { ClienteNovoParaCs } from "@/components/cs/cliente-novo-para-cs";
 import { DEFAULT_JOURNEY_CONFIG, type JourneyConfig } from "@/lib/cs/journey";
 import { Plus, Save, Trash2, Upload } from "lucide-react";
 
@@ -625,6 +627,14 @@ export function CsSettingsPanel({
                 ))}
               </div>
             </div>
+
+            <ClienteNovoParaCs
+              valor={{ ...DEFAULT_NOVO_CLIENTE, ...(r.novo_cliente ?? {}) }}
+              mudar={(nc) => setR({ ...r, novo_cliente: nc })}
+              profiles={profiles}
+              roleta={r.cs_round_robin}
+              consultoria={r.consultoria_cs}
+            />
             {saveBar}
           </>
         )}

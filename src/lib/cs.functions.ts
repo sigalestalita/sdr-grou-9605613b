@@ -973,6 +973,20 @@ export const saveCsSettings = createServerFn({ method: "POST" })
             cs_round_robin: z.array(z.string().uuid()),
             comercial_high: z.array(z.string().uuid()),
             renovacao_cs: z.string().uuid().nullable(),
+            novo_cliente: z
+              .object({
+                ativo: z.boolean(),
+                regra: z.enum(["rodizio", "menor_carteira", "fixo"]),
+                cs_fixo: z.string().uuid().nullable(),
+                tipos_venda: z.array(z.string().max(40)).max(20),
+                manter_cs_em: z.array(z.string().max(40)).max(20),
+                etapa_inicial: z.enum(["onboarding", "ativacao", "renovacao"]),
+                valor_minimo: z.number().min(0),
+                janela_dias: z.number().int().min(1).max(365),
+                pular_ausentes: z.boolean(),
+                avisar_gestao: z.boolean(),
+              })
+              .optional(),
           })
           .optional(),
       })
@@ -994,7 +1008,11 @@ export const saveCsSettings = createServerFn({ method: "POST" })
     if (data.sla) await saveCsSetting(supabase, "stage_sla_days", data.sla);
     if (data.routing) {
       const current = await getRouting(supabase);
-      await saveCsSetting(supabase, "routing", { ...data.routing, rr_cursor: current.rr_cursor });
+      await saveCsSetting(supabase, "routing", {
+        ...data.routing,
+        novo_cliente: data.routing.novo_cliente ?? current.novo_cliente,
+        rr_cursor: current.rr_cursor,
+      });
     }
     return { ok: true };
   });
@@ -1709,4 +1727,74 @@ export const listCsConsultorias = createServerFn({ method: "GET" })
         (a.dataRenovacao ?? "9999").localeCompare(b.dataRenovacao ?? "9999"),
       ),
     };
+  });
+
+/** Últimos envios de cliente novo ao CS (venda ganha → ficha do CS). Só gestão. */
+export const enviosDeClienteNovo = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const { data: gestor } = await context.supabase.rpc("is_manager", { _user_id: context.userId });
+    if (!gestor) return { envios: [] };
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data } = await supabaseAdmin
+      .from("integration_logs")
+      .select("status, detail, created_at")
+      .eq("action", "cliente_novo_cs")
+      .order("created_at", { ascending: false })
+      .limit(15);
+    const ids = [
+      ...new Set(
+        ((data ?? []) as Array<{ detail: { cs?: string } | null }>)
+          .map((r) => r.detail?.cs)
+          .filter(Boolean) as string[],
+      ),
+    ];
+    const { data: perfis } = ids.length
+      ? await supabaseAdmin.from("profiles").select("id, full_name").in("id", ids)
+      : { data: [] };
+    const nome = new Map(
+      ((perfis ?? []) as Array<{ id: string; full_name: string | null }>).map((p) => [
+        p.id,
+        p.full_name,
+      ]),
+    );
+    return {
+      envios: (
+        (data ?? []) as Array<{
+          status: string;
+          detail: Record<string, unknown> | null;
+          created_at: string;
+        }>
+      ).map((r) => ({
+        em: r.created_at,
+        status: r.status,
+        empresa: (r.detail?.empresa as string) ?? null,
+        clientUid: (r.detail?.client_uid as string) ?? null,
+        cs: r.detail?.cs ? (nome.get(String(r.detail.cs)) ?? null) : null,
+        regra: (r.detail?.regra as string) ?? (r.detail?.erro as string) ?? null,
+        acao: (r.detail?.acao as string) ?? null,
+        tipoVenda: (r.detail?.tipo_venda as string) ?? null,
+      })),
+    };
+  });
+
+/** Aplica a regra de agora às vendas ganhas dos últimos N dias que ficaram sem CS. Só gestão. */
+export const enviarGanhosPendentesAoCs = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => z.object({ dias: z.number().int().min(1).max(365) }).parse(d))
+  .handler(async ({ data, context }) => {
+    const { data: r, error } = await (
+      context.supabase as unknown as {
+        rpc: (
+          f: string,
+          a: Record<string, unknown>,
+        ) => Promise<{ data: unknown; error: { message: string } | null }>;
+      }
+    ).rpc("cs_enviar_ganhos_pendentes", { _dias: data.dias });
+    if (error) throw new Error(error.message);
+    const res = r as {
+      enviados?: number;
+      itens?: Array<{ acao?: string; motivo?: string }>;
+    } | null;
+    return { enviados: Number(res?.enviados ?? 0), itens: res?.itens ?? [] };
   });
