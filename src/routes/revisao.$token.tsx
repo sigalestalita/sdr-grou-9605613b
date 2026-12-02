@@ -421,7 +421,7 @@ function CartaoPeca({ token, peca, dados }: { token: string; peca: Peca; dados: 
           ref={caixa}
           className="mx-auto w-full max-w-[340px] rounded-[2rem] border-8 border-neutral-800 bg-[#e5ddd5] p-3"
         >
-          <div className="space-y-1 rounded-lg bg-white p-3 text-sm shadow-sm">
+          <div className="space-y-1 rounded-lg bg-white p-3 text-sm text-neutral-900 shadow-sm">
             {peca.whatsapp.cabecalho && <p className="font-semibold">{peca.whatsapp.cabecalho}</p>}
             <p className="whitespace-pre-wrap break-words">
               <Zap texto={peca.whatsapp.modelo} />
