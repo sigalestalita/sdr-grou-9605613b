@@ -156,6 +156,15 @@ export const listarAutomacoes = createServerFn({ method: "GET" })
     };
   });
 
+/** Só o catálogo (pessoas, etapas, funis, campanhas, formulários) para editores de condição fora das Automações. */
+export const lerCatalogoDeCondicoes = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    await exigirGestao(context.supabase, context.userId);
+    const db = context.supabase as unknown as Db;
+    return catalogo(db);
+  });
+
 export const salvarAutomacao = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d) =>

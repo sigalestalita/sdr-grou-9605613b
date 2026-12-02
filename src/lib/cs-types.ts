@@ -299,6 +299,29 @@ export type NovoClienteCs = {
   /** Quem está ausente hoje (férias/folga na agenda de tarefas) sai da roleta. */
   pular_ausentes: boolean;
   avisar_gestao: boolean;
+  /**
+   * Regras próprias da Grou, na ordem: a primeira cujas condições (campos do
+   * negócio e da empresa: porte, nº de funcionários, segmento, UF, valor,
+   * produto, tipo de venda, executivo…) baterem escolhe o CS. Nenhuma bateu:
+   * consultoria → CS de consultorias; senão a regra padrão.
+   */
+  regras?: RegraDeCs[];
+};
+
+export type RegraDeCs = {
+  nome: string;
+  ativa: boolean;
+  /** Mesmo formato das condições das Automações (entidade "negocio"). */
+  condicoes: Array<{
+    campo: string;
+    op: string;
+    valor?: string | number | boolean | string[] | null;
+    de?: string;
+    ate?: string;
+    dias?: number;
+    ref?: string;
+  }>;
+  cs: string | null;
 };
 
 export const TIPOS_DE_VENDA: Array<{ valor: string; rotulo: string }> = [
@@ -322,6 +345,7 @@ export const DEFAULT_NOVO_CLIENTE: NovoClienteCs = {
   janela_dias: 30,
   pular_ausentes: true,
   avisar_gestao: true,
+  regras: [],
 };
 
 export const DEFAULT_ROUTING: RoutingConfig = {
