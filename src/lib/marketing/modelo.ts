@@ -33,7 +33,7 @@ export const PecaSchema = z.object({
   corpo: z.string().max(100_000),
   objetivo_da_peca: z.string().max(2000),
   formato: z.enum(["texto", "html"]).default("texto"),
-  imagem_topo: z.string().url().nullable().default(null),
+  imagem_topo: z.union([z.literal("sem-topo"), z.string().url()]).nullable().default(null),
   modelo: z.string().max(4096).default(""),
   cabecalho: z.string().max(200).default(""),
   rodape: z.string().max(200).default(""),
@@ -63,7 +63,7 @@ export const NutricaoSchema = z.object({
         preheader: z.string().max(200),
         corpo: z.string().max(60000),
         formato: z.enum(["texto", "html"]).default("texto"),
-        imagem_topo: z.string().url().nullable().default(null),
+        imagem_topo: z.union([z.literal("sem-topo"), z.string().url()]).nullable().default(null),
       }),
     )
     .min(2)
