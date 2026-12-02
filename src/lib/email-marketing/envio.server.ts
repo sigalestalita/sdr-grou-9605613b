@@ -2,6 +2,13 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { PUBLIC_SITE_URL } from "@/lib/propostas/site";
 import { renderEmail, type Contato } from "./render";
+import {
+  escolherExecutivo,
+  usaExecutivo,
+  variaveisDoExecutivo,
+  whatsappNormalizado,
+  type Executivo,
+} from "./executivo";
 
 /*
  * Envio das campanhas de e-mail pelo Resend (conector do Lovable).
@@ -52,10 +59,77 @@ type Campanha = {
   reengajar_ate?: string | null;
 };
 
+/** Executivos com WhatsApp cadastrado (app_settings.executivos_contato = { user_id: { whatsapp } }). */
+async function executivosCadastrados(): Promise<Map<string, Executivo>> {
+  const { data } = await db()
+    .from("app_settings")
+    .select("value")
+    .eq("key", "executivos_contato")
+    .maybeSingle();
+  const cfg = ((data as { value?: Record<string, { whatsapp?: string }> } | null)?.value ??
+    {}) as Record<string, { whatsapp?: string }>;
+  const ids = Object.keys(cfg);
+  if (!ids.length) return new Map();
+  const { data: perfis } = await db().from("profiles").select("id, full_name, email").in("id", ids);
+  const m = new Map<string, Executivo>();
+  for (const p of (perfis ?? []) as Row[]) {
+    const w = whatsappNormalizado(String(cfg[String(p.id)]?.whatsapp ?? ""));
+    if (w && p.full_name)
+      m.set(String(p.id), {
+        id: String(p.id),
+        nome: String(p.full_name),
+        email: (p.email as string) ?? null,
+        whatsapp: w,
+      });
+  }
+  return m;
+}
+
+/** Executivo de cada lead: comercial do CS (cliente ativo), dono da empresa, dono no RD. */
+async function executivosDosLeads(
+  leadIds: string[],
+  cadastrados: Map<string, Executivo>,
+): Promise<Map<string, Executivo>> {
+  const r = new Map<string, Executivo>();
+  if (!leadIds.length || !cadastrados.size) return r;
+  const { data: leads } = await db()
+    .from("leads")
+    .select("id, company_id, rd_owner")
+    .in("id", leadIds);
+  const ls = (leads ?? []) as Row[];
+  const empresas = [...new Set(ls.map((l) => l.company_id).filter(Boolean))] as string[];
+  const [cs, co] = empresas.length
+    ? await Promise.all([
+        db()
+          .from("cs_clients")
+          .select("company_id, comercial_responsavel_id")
+          .in("company_id", empresas)
+          .eq("ativo", true),
+        db().from("companies").select("id, owner_user_id").in("id", empresas),
+      ])
+    : [{ data: [] }, { data: [] }];
+  const doCs = new Map<string, string>();
+  for (const x of (cs.data ?? []) as Row[])
+    if (x.comercial_responsavel_id && !doCs.has(String(x.company_id)))
+      doCs.set(String(x.company_id), String(x.comercial_responsavel_id));
+  const dono = new Map(((co.data ?? []) as Row[]).map((x) => [String(x.id), x.owner_user_id as string | null]));
+  const porNome = new Map([...cadastrados.values()].map((e) => [e.nome.toLowerCase(), e.id]));
+  for (const l of ls) {
+    const emp = l.company_id ? String(l.company_id) : "";
+    const e = escolherExecutivo(
+      [doCs.get(emp), dono.get(emp), porNome.get(String(l.rd_owner ?? "").toLowerCase())],
+      cadastrados,
+    );
+    if (e) r.set(String(l.id), e);
+  }
+  return r;
+}
+
 async function enviarUm(
   c: Campanha,
   contato: Contato,
   token: string | null,
+  executivo: Executivo | null = null,
 ): Promise<{ ok: true; id: string | null } | { ok: false; erro: string; status: number }> {
   const { lovable, resend } = chaves();
   const urls = token ? urlsDoEnvio(token) : null;
@@ -69,7 +143,10 @@ async function enviarUm(
     urlClique: urls?.clique ?? null,
     urlAbertura: urls?.abertura ?? null,
     urlDescadastro: urls?.descadastro ?? `${PUBLIC_SITE_URL}/descadastro`,
+    extras: variaveisDoExecutivo(executivo),
   });
+  // E-mail com o executivo da conta: a resposta vai para ele.
+  const responderPara = (executivo?.email && usaExecutivo(c.corpo, c.assunto, c.preheader) ? executivo.email : null) ?? c.responder_para;
   const res = await fetch(GATEWAY, {
     method: "POST",
     headers: {
@@ -83,7 +160,7 @@ async function enviarUm(
       subject: token ? r.assunto : `[TESTE] ${r.assunto}`,
       html: r.html,
       text: r.texto,
-      ...(c.responder_para ? { reply_to: c.responder_para } : {}),
+      ...(responderPara ? { reply_to: responderPara } : {}),
       headers: urls
         ? {
             "List-Unsubscribe": `<${urls.descadastroUmClique}>`,
@@ -243,11 +320,17 @@ export async function processarFila(opts?: { tempoMaxMs?: number }) {
   for (const c of (campanhas ?? []) as Campanha[]) {
     const { data: pend } = await db()
       .from("email_envios")
-      .select("id, email, nome, empresa, token")
+      .select("id, email, nome, empresa, token, lead_id")
       .eq("campanha_id", c.id)
       .eq("status", "pendente")
       .limit(Math.min(saldo, 300));
     const lista = (pend ?? []) as Row[];
+    const executivos = usaExecutivo(c.corpo, c.assunto, c.preheader)
+      ? await executivosDosLeads(
+          lista.map((l) => l.lead_id).filter(Boolean) as string[],
+          await executivosCadastrados(),
+        )
+      : new Map<string, Executivo>();
     if (!lista.length) {
       const { count } = await db()
         .from("email_envios")
@@ -288,6 +371,7 @@ export async function processarFila(opts?: { tempoMaxMs?: number }) {
             c,
             { email: String(l.email), nome: l.nome as string, empresa: l.empresa as string },
             String(l.token),
+            executivos.get(String(l.lead_id)) ?? null,
           );
           if (r.ok) {
             resumo.enviados++;

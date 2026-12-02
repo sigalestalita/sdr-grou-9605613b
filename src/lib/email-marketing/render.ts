@@ -1,3 +1,4 @@
+import { VARIAVEIS_EXECUTIVO } from "./executivo";
 /*
  * Montagem do e-mail de campanha — parte pura, sem banco (testável).
  *
@@ -288,7 +289,7 @@ ${o.urlAbertura ? `<img src="${esc(o.urlAbertura)}" width="1" height="1" alt="" 
 
 /** Variáveis usadas no texto que o Compass não conhece. */
 export function variaveisDesconhecidas(texto: string, extras: string[] = []): string[] {
-  const conhecidas = new Set(["nome", "primeiro_nome", "empresa", "email", ...extras]);
+  const conhecidas = new Set(["nome", "primeiro_nome", "empresa", "email", ...VARIAVEIS_EXECUTIVO, ...extras]);
   const achadas = [...texto.matchAll(/\{\{\s*([a-z_]+)/gi)].map((m) => m[1].toLowerCase());
   return [...new Set(achadas.filter((v) => !conhecidas.has(v)))];
 }
