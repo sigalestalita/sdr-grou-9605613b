@@ -37,7 +37,7 @@ BEGIN
   SELECT * INTO f FROM cs_clients
    WHERE company_id = d.company_id AND mesclado_em IS NULL
    ORDER BY ativo DESC, created_at LIMIT 1;
-  consultoria := coalesce(c.tipo_lead, '') = 'consultoria' OR tv LIKE '%consultoria%';
+  consultoria := coalesce(c.tipo_lead::text, '') = 'consultoria' OR tv LIKE '%consultoria%';
   etapa := coalesce(nullif(nc->>'etapa_inicial', ''), 'onboarding');
 
   -- Já tem CS: mantém (upsell, cross-sell, recompra ou ficha ativa com responsável).
