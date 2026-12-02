@@ -135,7 +135,7 @@ export function funilPublico(totaisFunil: Record<string, unknown> | null | undef
 /** Tira do HTML do e-mail tudo o que leva a fora (links ficam inertes) e pixels. */
 export function htmlSemRastreio(html: string) {
   return html
-    .replace(/href="[^"]*"/gi, 'href="#" onclick="return false"')
+    .replace(/href="[^"]*"/gi, 'href="#"')
     .replace(/<img[^>]+width="1"[^>]*>/gi, "");
 }
 
@@ -151,4 +151,10 @@ export function horasContinuas(horas: Hora[]): Hora[] {
     out.push(h ?? { hora: new Date(t).toISOString(), envios: 0, aberturas: 0, cliques: 0 });
   }
   return out;
+}
+
+/** "Lumi by Grou · Clientes +200 · dez/26 · A (tecnologia)" vira "A (tecnologia)". */
+export function nomeCurto(nome: string) {
+  const partes = nome.split(" · ").map((p) => p.trim()).filter(Boolean);
+  return partes.length > 1 ? partes[partes.length - 1] : nome;
 }

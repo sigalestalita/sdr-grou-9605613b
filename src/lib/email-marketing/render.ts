@@ -217,7 +217,11 @@ export function textoParaHtml(texto: string, link: (u: string) => string = (u) =
 
 /** Reescreve os href de um HTML pronto para passar pelo rastreio. */
 export function rastrearLinksHtml(html: string, link: (u: string) => string): string {
-  return html.replace(/href="(https?:\/\/[^"]+)"/gi, (_, u: string) => `href="${esc(link(u))}"`);
+  // O href vem escapado do HTML (&amp;); o destino tem de ser a URL de verdade.
+  return html.replace(
+    /href="(https?:\/\/[^"]+)"/gi,
+    (_, u: string) => `href="${esc(link(u.replace(/&amp;/gi, "&")))}"`,
+  );
 }
 
 export function renderEmail(o: OpcoesRender): { html: string; texto: string; assunto: string } {

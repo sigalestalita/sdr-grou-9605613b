@@ -6,6 +6,7 @@ import {
   horasContinuas,
   htmlSemRastreio,
   linksPublicos,
+  nomeCurto,
   testesAb,
   totais,
   validadeDoRelatorio,
@@ -106,5 +107,10 @@ describe("relatório compartilhável", () => {
     expect(r).toHaveLength(4);
     expect(r[1]).toEqual({ hora: "2026-12-02T13:00:00.000Z", envios: 0, aberturas: 0, cliques: 0 });
     expect(horasContinuas([])).toEqual([]);
+  });
+
+  it("nome curto da versão", () => {
+    expect(nomeCurto("Lumi by Grou · Clientes +200 · dez/26 · A (tecnologia)")).toBe("A (tecnologia)");
+    expect(nomeCurto("Natal 2026")).toBe("Natal 2026");
   });
 });

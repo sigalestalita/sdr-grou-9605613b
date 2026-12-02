@@ -4,6 +4,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { useQuery } from "@tanstack/react-query";
 import { Loader2, Lock, Mail, MessageCircle } from "lucide-react";
 import { verRelatorio } from "@/lib/relatorio-compartilhado.functions";
+import { nomeCurto } from "@/lib/marketing/relatorio";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
@@ -200,7 +201,8 @@ function Conteudo({
 }) {
   const t = r.totais;
   const m = MARCAS[marca] ?? MARCAS.neutra;
-  const nomeCampanha = (id: string) => r.emails.find((e) => e.campanha_id === id)?.nome ?? "";
+  const nomeCampanha = (id: string) =>
+    nomeCurto(r.emails.find((e) => e.campanha_id === id)?.nome ?? "");
   return (
     <div className="space-y-5">
       <header className="space-y-1">
@@ -286,11 +288,11 @@ function Conteudo({
                   ).map(([rot, tt]) => (
                     <div key={`${x.b}-${rot}`} className="rounded-lg bg-[var(--m-suave)] p-3 text-sm">
                       <div className="text-xs text-[#6b7280]">
-                        Teste A/B · {rot}: {x.a} × {x.b}
+                        Teste A/B · {rot}: {nomeCurto(x.a)} × {nomeCurto(x.b)}
                       </div>
                       <div className="mt-1 font-medium text-[var(--m-tinta)]">
                         {tt.lider
-                          ? `${tt.lider === "a" ? x.a : x.b} na frente por ${Math.abs(tt.diferenca_pp).toLocaleString("pt-BR", { maximumFractionDigits: 1 })} p.p.`
+                          ? `${nomeCurto(tt.lider === "a" ? x.a : x.b)} na frente por ${Math.abs(tt.diferenca_pp).toLocaleString("pt-BR", { maximumFractionDigits: 1 })} p.p.`
                           : "Empatadas"}
                       </div>
                       <div className="text-xs text-[#6b7280]">{veredito[tt.nivel]}</div>
@@ -452,7 +454,7 @@ function Conteudo({
 
 function Horas({ horas }: { horas: R["horas"] }) {
   const max = Math.max(1, ...horas.map((h) => h.aberturas));
-  const larg = 100 / Math.max(horas.length, 1);
+  const larg = 100 / Math.max(horas.length, 12);
   return (
     <div className="overflow-x-auto">
       <svg viewBox="0 0 100 40" preserveAspectRatio="none" className="h-40 w-full min-w-[480px]" role="img" aria-label="Aberturas e cliques por hora">
@@ -470,9 +472,9 @@ function Horas({ horas }: { horas: R["horas"] }) {
         })}
       </svg>
       <div className="flex min-w-[480px] justify-between text-[10px] text-[#6b7280]">
-        <span>{dataHora(horas[0]?.hora ?? null)}</span>
-        <span>{dataHora(horas[Math.floor(horas.length / 2)]?.hora ?? null)}</span>
-        <span>{dataHora(horas[horas.length - 1]?.hora ?? null)}</span>
+        {[...new Set([0, Math.floor(horas.length / 2), horas.length - 1])].map((i) => (
+          <span key={i}>{dataHora(horas[i]?.hora ?? null)}</span>
+        ))}
       </div>
     </div>
   );
