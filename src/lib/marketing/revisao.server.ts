@@ -217,6 +217,60 @@ export async function avisarCriador(
 }
 
 /** E-mail com o link para o revisor; responder vai para quem criou o plano. */
+/** Quem faz o agendamento final dos disparos (app_settings.mkt_agendamento_responsaveis); padrão: Talita e Letícia. */
+const AGENDAMENTO_PADRAO = [
+  "94382594-3268-40e0-9f64-3bdeba040f7d",
+  "5adf9527-a843-43cc-b5e6-d5d9898887d1",
+];
+async function responsaveisAgendamento(db: SupabaseClient): Promise<string[]> {
+  const { data } = await db
+    .from("app_settings")
+    .select("value")
+    .eq("key", "mkt_agendamento_responsaveis")
+    .maybeSingle();
+  const v = (data as { value?: unknown } | null)?.value;
+  return Array.isArray(v) && v.length ? v.map(String) : AGENDAMENTO_PADRAO;
+}
+
+/** Peça em uma linha: chave, canal, data e hora sugeridas e o assunto. */
+export function descreverPeca(p: Plano["regua"][number]) {
+  const canal = p.canal === "email" ? "E-mail" : p.canal === "whatsapp" ? "WhatsApp" : "Tarefa";
+  const [a, m, d] = p.data.split("-");
+  const titulo = p.canal === "email" ? p.assunto : p.canal === "whatsapp" ? p.cabecalho || p.assunto : p.titulo;
+  return `${p.chave} · ${canal} · ${d}/${m}/${a} às ${p.hora}${titulo ? ` · ${titulo}` : ""}`;
+}
+
+/**
+ * Avisa quem criou o plano e quem agenda os disparos (no Compass e por e-mail). O link de
+ * revisão só confirma texto e data: o agendamento final é sempre feito por essas pessoas.
+ */
+export async function avisarResponsaveis(
+  db: SupabaseClient,
+  plano: PlanoLinha,
+  titulo: string,
+  corpo: string,
+) {
+  try {
+    const para = [...new Set([plano.criado_por, ...(await responsaveisAgendamento(db))])];
+    const link = `/marketing/gerador/${plano.id}`;
+    await db.from("notificacoes").insert(
+      para.map((user_id) => ({
+        user_id,
+        tipo: "mencao",
+        titulo: titulo.slice(0, 200),
+        corpo: corpo.slice(0, 2000),
+        link,
+        deal_id: null,
+        criado_por: null,
+      })),
+    );
+    const { enviarMencaoPorEmail } = await import("@/lib/notificacoes-email.server");
+    await enviarMencaoPorEmail({ para, titulo, corpo, link });
+  } catch (e) {
+    console.error("[revisao] aviso", e instanceof Error ? e.message : e);
+  }
+}
+
 export async function enviarLink(
   db: SupabaseClient,
   plano: PlanoLinha,

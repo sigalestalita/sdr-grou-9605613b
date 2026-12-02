@@ -485,6 +485,11 @@ function CartaoPeca({ token, peca, dados }: { token: string; peca: Peca; dados: 
           onChange={(ev) => setTexto(ev.target.value)}
           maxLength={3000}
         />
+        <p className="text-xs text-muted-foreground">
+          Aprovar confirma o texto e a data sugerida ({peca.data.split("-").reverse().join("/")} às{" "}
+          {peca.hora}). Nada é disparado pelo link: o agendamento final é feito pela equipe de
+          marketing da Grou.
+        </p>
         <div className="flex flex-wrap gap-2">
           <Button
             size="sm"
@@ -507,7 +512,7 @@ function CartaoPeca({ token, peca, dados }: { token: string; peca: Peca; dados: 
             disabled={decidir.isPending || est?.status === "aprovou"}
             onClick={() => decidir.mutate("aprovou")}
           >
-            Aprovar peça
+            Aprovar texto e data
           </Button>
         </div>
         {(comentar.error || decidir.error) && (

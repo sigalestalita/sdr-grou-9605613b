@@ -281,6 +281,14 @@ export async function decidirPecaNucleo(data: z.infer<typeof DecidirPecaSchema>)
     tipo: data.decisao === "aprovou" ? "aprovou_peca" : "ajuste_peca",
     peca_chave: data.peca_chave,
   });
+  const linha = c.s.descreverPeca(peca);
+  if (data.decisao === "aprovou")
+    await c.s.avisarResponsaveis(
+      c.db,
+      c.plano,
+      `${c.revisor.nome} aprovou ${data.peca_chave} de ${c.plano.nome}`,
+      `Aprovada (texto e data sugerida): ${linha}.${data.comentario ? ` Comentário: ${data.comentario}` : ""} Nada foi agendado: o disparo é agendado por vocês no Compass.`,
+    );
   if (data.decisao === "pediu_ajuste") {
     if (c.plano.status === "aprovado_solicitantes")
       await c.db
@@ -289,11 +297,11 @@ export async function decidirPecaNucleo(data: z.infer<typeof DecidirPecaSchema>)
         .eq("id", c.plano.id)
         .eq("status", "aprovado_solicitantes");
     await c.s.avisarComentarios(c.db, c.plano, c.revisor, true);
-    await c.s.avisarCriador(
+    await c.s.avisarResponsaveis(
       c.db,
       c.plano,
-      `${c.revisor.nome} pediu ajuste em ${data.peca_chave}`,
-      `${c.plano.nome}: ${data.comentario}`,
+      `${c.revisor.nome} pediu ajuste em ${data.peca_chave} de ${c.plano.nome}`,
+      `Ajuste pedido em ${linha}. Comentário: ${data.comentario}`,
     );
   }
   return { ok: true, status };
@@ -347,15 +355,14 @@ export async function aprovarCampanhaNucleo(data: z.infer<typeof VerRevisaoSchem
       .update({ status: "aprovado_solicitantes" })
       .eq("id", c.plano.id)
       .in("status", ["rascunho", "em_revisao"]);
-  await c.s.avisarCriador(
+  const resumo = c.plano.plano.regua.map((x) => `- ${c.s.descreverPeca(x)}`).join("\n");
+  await c.s.avisarResponsaveis(
     c.db,
     c.plano,
     todosAprovaram
-      ? `Solicitantes aprovaram ${c.plano.nome}`
+      ? `Todos aprovaram ${c.plano.nome}: pode seguir para o agendamento`
       : `${c.revisor.nome} aprovou ${c.plano.nome}`,
-    todosAprovaram
-      ? "Todos os revisores aprovaram. A gestão pode aprovar e publicar."
-      : "Aprovação registrada pelo link de revisão.",
+    `${todosAprovaram ? "Todos os revisores aprovaram." : "Aprovação registrada pelo link de revisão; ainda falta revisor."} Peças e datas confirmadas:\n${resumo}\nNada foi agendado: o disparo é agendado por vocês no Compass.`,
   );
   return { ok: true, todosAprovaram };
 }
