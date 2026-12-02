@@ -9,7 +9,12 @@ import type { Condicao } from "@/lib/automacoes/modelo";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { TIPOS_DE_VENDA, type NovoClienteCs, type RegraDeCs } from "@/lib/cs-types";
+import {
+  TIPOS_DE_VENDA,
+  type CarteiraComercial,
+  type NovoClienteCs,
+  type RegraDeCs,
+} from "@/lib/cs-types";
 import { enviarGanhosPendentesAoCs, enviosDeClienteNovo } from "@/lib/cs.functions";
 
 type Profile = { id: string; full_name: string | null; email: string | null };
@@ -299,14 +304,19 @@ const emRodizio = (r: RegraDeCs) => r.modo === "rodizio" || (r.rodizio?.length ?
  * segmento, UF, valor, produto, tipo de venda, executivo… qualquer campo do
  * negócio ou da empresa). Avaliadas na ordem; a primeira que bate escolhe.
  */
-function RegrasProprias({
+export function RegrasProprias({
   regras,
   mudar,
   profiles,
+  quem = "CS",
+  ajuda,
 }: {
   regras: RegraDeCs[];
   mudar: (r: RegraDeCs[]) => void;
   profiles: Profile[];
+  /** O que a regra escolhe: "CS" ou "Dono". */
+  quem?: string;
+  ajuda?: string;
 }) {
   const catFn = useServerFn(lerCatalogoDeCondicoes);
   const cat = useQuery({
@@ -347,9 +357,8 @@ function RegrasProprias({
       </div>
       {regras.length === 0 && (
         <p className="text-[12px] text-muted-foreground">
-          Nenhuma. Ex.: "Mais de 500 funcionários → Marcela", "UF = SP → Isac", "Produto contém
-          Certificação → Tais". A primeira regra que bater escolhe o CS; se nenhuma bater, vale a
-          consultoria e depois a regra padrão abaixo.
+          {ajuda ??
+            'Nenhuma. Ex.: "Mais de 500 funcionários → Marcela", "UF = SP → Isac", "Produto contém Certificação → Tais". A primeira regra que bater escolhe o CS; se nenhuma bater, vale a consultoria e depois a regra padrão abaixo.'}
         </p>
       )}
       {regras.map((r, i) => (
@@ -364,7 +373,7 @@ function RegrasProprias({
               value={r.nome}
               onChange={(e) => trocar(i, { ...r, nome: e.target.value })}
             />
-            <span className="text-[12px] text-muted-foreground">→ CS</span>
+            <span className="text-[12px] text-muted-foreground">→ {quem}</span>
             <select
               value={emRodizio(r) ? "__rodizio" : (r.cs ?? "")}
               onChange={(e) =>
@@ -475,7 +484,7 @@ function RegrasProprias({
               </button>
               {((!r.cs && !(r.rodizio ?? []).length) || r.condicoes.length === 0) && (
                 <p className="text-[11px] text-warning">
-                  Regra sem CS ou sem condição não é usada.
+                  Regra sem {quem} ou sem condição não é usada.
                 </p>
               )}
             </div>
@@ -484,6 +493,73 @@ function RegrasProprias({
           )}
         </div>
       ))}
+    </div>
+  );
+}
+
+/*
+ * Venda ganha → dono da carteira comercial (Gestão da Carteira Comercial).
+ * Regra no banco: carteira_definir_dono, chamada pelo mesmo gatilho da venda
+ * ganha, antes do CS. Conta que já tem dono fica com ele.
+ */
+export function DonoDaCarteira({
+  valor,
+  mudar,
+  profiles,
+}: {
+  valor: CarteiraComercial;
+  mudar: (v: CarteiraComercial) => void;
+  profiles: Profile[];
+}) {
+  return (
+    <div className="space-y-3 rounded-lg border p-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <p className="text-sm font-semibold">Dono da carteira comercial (venda ganha)</p>
+        <label className="ml-auto flex items-center gap-2 text-xs">
+          <input
+            type="checkbox"
+            checked={valor.ativo}
+            onChange={(e) => mudar({ ...valor, ativo: e.target.checked })}
+          />
+          {valor.ativo ? "Ligado" : "Desligado"}
+        </label>
+      </div>
+      <p className="max-w-[80ch] text-[12.5px] text-muted-foreground">
+        Quando um negócio com valor vira <b>ganho</b> e a conta ainda não tem dono na Gestão da
+        Carteira Comercial, o Compass escolhe o dono: primeiro pelas regras abaixo, na ordem; se
+        nenhuma bater, pelo padrão. Conta que já tem dono fica com ele (upsell, cross-sell,
+        recompra). SDR nunca conta como quem vendeu.
+      </p>
+      <RegrasProprias
+        regras={valor.regras}
+        mudar={(regras) => mudar({ ...valor, regras })}
+        profiles={profiles}
+        quem="Dono"
+        ajuda='Nenhuma. Ex.: "Mais de 200 funcionários → rodízio Tais e Maicon", "Consultoria → Mariana". Se nenhuma bater, vale o padrão abaixo.'
+      />
+      <div className="grid gap-3 sm:grid-cols-2">
+        <label className="block space-y-1">
+          <span className="text-xs text-muted-foreground">Se nenhuma regra bater</span>
+          <select
+            value={valor.padrao}
+            onChange={(e) =>
+              mudar({ ...valor, padrao: e.target.value as CarteiraComercial["padrao"] })
+            }
+            className="h-9 w-full rounded-md border bg-background px-2 text-sm"
+          >
+            <option value="vendedor">Fica com quem vendeu</option>
+            <option value="sem_dono">Fica sem dono (a gestão define)</option>
+          </select>
+        </label>
+        <label className="flex items-center gap-2 pt-5 text-xs">
+          <input
+            type="checkbox"
+            checked={valor.avisar_gestao}
+            onChange={(e) => mudar({ ...valor, avisar_gestao: e.target.checked })}
+          />
+          Avisar a gestão no sino
+        </label>
+      </div>
     </div>
   );
 }
