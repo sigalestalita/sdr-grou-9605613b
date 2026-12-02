@@ -109,7 +109,7 @@ export async function verRevisaoNucleo(data: z.infer<typeof VerRevisaoSchema>) {
       atual: Object.fromEntries(
         Object.entries(conteudoDaPeca(x)).map(([k, v]) => [k, JSON.stringify(v ?? null)]),
       ) as Record<string, string>,
-      email: null as null | { assunto: string; preheader: string; html: string; texto: string },
+      email: null as null | { assunto: string; preheader: string; html: string; texto: string; executivo: boolean },
       whatsapp: null as null | {
         cabecalho: string;
         modelo: string;
@@ -137,6 +137,8 @@ export async function verRevisaoNucleo(data: z.infer<typeof VerRevisaoSchema>) {
           preheader: x.preheader,
           html: semLinks(r.html),
           texto: r.texto,
+          // o botão de WhatsApp e a resposta vão para o executivo de cada conta
+          executivo: /\{\{\s*executivo/i.test(`${x.assunto}\n${x.preheader}\n${x.corpo}`),
         },
       };
     }

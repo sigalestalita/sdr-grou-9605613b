@@ -378,6 +378,14 @@ function CartaoPeca({ token, peca, dados }: { token: string; peca: Peca; dados: 
             {peca.email.preheader && (
               <p className="text-muted-foreground">{peca.email.preheader}</p>
             )}
+            {peca.email.executivo && (
+              <p className="mt-2 rounded-md bg-muted px-2 py-1.5 text-xs text-muted-foreground">
+                Personalizado: cada cliente recebe o botão de WhatsApp e o nome do executivo
+                responsável pela conta dele, e a resposta vai para esse executivo. Quem não tem
+                executivo cadastrado recebe o número geral de atendimento da Grou, como nesta
+                prévia.
+              </p>
+            )}
           </div>
           <div className="flex gap-1">
             <Button
