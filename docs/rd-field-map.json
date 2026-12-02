@@ -29,9 +29,7 @@
       "fill": 44.4,
       "action": "merge",
       "target": "companies.estado",
-      "merge_with": [
-        "Estado"
-      ],
+      "merge_with": ["Estado"],
       "note": "Texto livre com 203 variantes — normalizar para UF."
     },
     {
@@ -63,9 +61,7 @@
       "fill": 23.7,
       "action": "merge",
       "target": "companies.lifecycle",
-      "merge_with": [
-        "[Grou] Ciclo de Vida"
-      ],
+      "merge_with": ["[Grou] Ciclo de Vida"],
       "note": "Legado; só usar quando [Grou] Ciclo de Vida estiver vazio."
     },
     {
@@ -114,9 +110,7 @@
       "fill": 17.4,
       "action": "column",
       "target": "companies.fonte_original",
-      "merge_with": [
-        "Fonte original do tráfego - backup"
-      ]
+      "merge_with": ["Fonte original do tráfego - backup"]
     },
     {
       "rd": "[Grou] Login PDA",
@@ -200,9 +194,7 @@
       "fill": 6.7,
       "action": "derived",
       "target": "cs_contacts.analista_pda",
-      "merge_with": [
-        "Possui Analista PDA?"
-      ],
+      "merge_with": ["Possui Analista PDA?"],
       "note": "Flag na empresa sem dizer quem. Seed: marcar a empresa como 'analista declarado' até um contato ser marcado; o health score lê o contato."
     },
     {
@@ -284,9 +276,7 @@
       "fill": 0.7,
       "action": "tag",
       "target": "cs_client_tags",
-      "merge_with": [
-        "Status Self Guru"
-      ],
+      "merge_with": ["Status Self Guru"],
       "note": "Self Guru / Grou → tag 'base_self_guru'."
     },
     {
@@ -425,10 +415,7 @@
       "fill": 19.2,
       "action": "merge",
       "target": "deals.fonte_original",
-      "merge_with": [
-        "[backup] Fonte original do tráfego",
-        "[backup] Fonte de leads"
-      ],
+      "merge_with": ["[backup] Fonte original do tráfego", "[backup] Fonte de leads"],
       "note": "Também alimenta companies.fonte_original quando vazio."
     },
     {
@@ -511,7 +498,7 @@
       "type": "multiple_choice",
       "fill": 4.1,
       "action": "column",
-      "target": "cs_sales.category",
+      "target": "deals.categoria_venda",
       "note": "Licença PDA 15/30/50, Recompra Créditos, Certificação, Partner… — é a 'linha de recompra' que a Marcela quer ver de cara."
     },
     {
@@ -614,9 +601,7 @@
       "fill": 2.8,
       "action": "column",
       "target": "deals.status_reuniao",
-      "merge_with": [
-        "[SDR] Teve no-show?"
-      ]
+      "merge_with": ["[SDR] Teve no-show?"]
     },
     {
       "rd": "[C] Motivo de perda",
@@ -785,9 +770,7 @@
       "fill": 47.8,
       "action": "column",
       "target": "contacts.lifecycle",
-      "merge_with": [
-        "Ciclo de vida"
-      ],
+      "merge_with": ["Ciclo de vida"],
       "note": "Fase do contato, distinta da fase da empresa. Limpar U+200B."
     },
     {
@@ -811,9 +794,7 @@
       "fill": 27,
       "action": "history",
       "target": "contacts.last_activity_original",
-      "merge_with": [
-        "Data da última atividade backup"
-      ]
+      "merge_with": ["Data da última atividade backup"]
     },
     {
       "rd": "[MKT] Área de atuação",
@@ -864,10 +845,7 @@
       "fill": 3.3,
       "action": "column",
       "target": "cs_contacts.analista_pda",
-      "merge_with": [
-        "Analista PDA?",
-        "Analista PDA GROU Academy"
-      ],
+      "merge_with": ["Analista PDA?", "Analista PDA GROU Academy"],
       "note": "Seed direto do campo da onda 1. ~880 analistas projetados na base."
     },
     {
