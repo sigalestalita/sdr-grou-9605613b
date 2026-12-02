@@ -893,6 +893,10 @@ export type Database = {
           indicado_por: string | null
           iss_categoria_especial: boolean | null
           lifecycle: string | null
+          lifecycle_manual: string | null
+          lifecycle_manual_em: string | null
+          lifecycle_manual_motivo: string | null
+          lifecycle_manual_por: string | null
           linkedin_url: string | null
           nome: string
           nome_normalizado: string | null
@@ -936,6 +940,10 @@ export type Database = {
           indicado_por?: string | null
           iss_categoria_especial?: boolean | null
           lifecycle?: string | null
+          lifecycle_manual?: string | null
+          lifecycle_manual_em?: string | null
+          lifecycle_manual_motivo?: string | null
+          lifecycle_manual_por?: string | null
           linkedin_url?: string | null
           nome: string
           nome_normalizado?: never
@@ -978,6 +986,10 @@ export type Database = {
           indicado_por?: string | null
           iss_categoria_especial?: boolean | null
           lifecycle?: string | null
+          lifecycle_manual?: string | null
+          lifecycle_manual_em?: string | null
+          lifecycle_manual_motivo?: string | null
+          lifecycle_manual_por?: string | null
           linkedin_url?: string | null
           nome?: string
           nome_normalizado?: never
@@ -8983,6 +8995,10 @@ export type Database = {
             Database["public"]["Tables"]["deals"]["ComputedFields"]
           >
         }
+        Returns: string
+      }
+      definir_ciclo_de_vida: {
+        Args: { _ciclo: string; _company: string; _motivo?: string }
         Returns: string
       }
       desativar_empresas: {

@@ -281,6 +281,13 @@
       "when": 1796242364509,
       "tag": "0039_cs_journey_stage_por_renovacao",
       "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1796244895519,
+      "tag": "0040_ciclo_de_vida_manual",
+      "breakpoints": true
     }
   ]
 }
