@@ -97,6 +97,7 @@ export const GatilhoSchema = z.object({
   /** email_aberto/email_clicado: de qual campanha ou automação (vazio = qualquer). */
   campanha_id: z.string().uuid().optional(),
   automacao_id: z.string().uuid().optional(),
+  min_aberturas: z.number().int().min(2).max(2).optional(),
 });
 export type Gatilho = z.infer<typeof GatilhoSchema>;
 
@@ -449,13 +450,23 @@ export const TIPOS_PASSO = [
 export type TipoPasso = (typeof TIPOS_PASSO)[number];
 
 /** Quem recebe: um papel do registro ou uma pessoa (id). */
-export const DESTINOS = ["responsavel", "cs", "executivo", "sdr", "gestao"] as const;
+export const DESTINOS = [
+  "responsavel",
+  "cs",
+  "executivo",
+  "sdr",
+  "gestao",
+  "cs_empresa",
+  "comercial_empresa",
+] as const;
 export const NOME_DESTINO: Record<(typeof DESTINOS)[number], string> = {
   responsavel: "Responsável do registro",
   cs: "CS da conta",
   executivo: "Executivo",
   sdr: "SDR",
   gestao: "Gestão",
+  cs_empresa: "CS responsável pela empresa",
+  comercial_empresa: "Comercial responsável pela empresa",
 };
 
 export const PASSOS: Record<TipoPasso, { nome: string; ajuda: string; entidades: Entidade[] }> = {
@@ -548,6 +559,8 @@ const PassoSimplesSchema = z.discriminatedUnion("tipo", [
     para: Destino.default("responsavel"),
     titulo: z.string().min(1).max(180),
     prazo_dias: z.number().int().min(0).max(180).default(1),
+    instrucao: z.string().max(1500).optional(),
+    vencimento_em: z.string().datetime().optional(),
   }),
   z.object({
     id: Id,
@@ -596,6 +609,7 @@ type PassoSimples = z.infer<typeof PassoSimplesSchema>;
 
 /** Condição de um ramo: o registro agora, ou o que a pessoa fez com um e-mail do fluxo. */
 export const CondicaoDoRamoSchema = z.discriminatedUnion("tipo", [
+  z.object({ tipo: z.literal("campanha_sem_retorno") }),
   z.object({ tipo: z.literal("abriu_email"), passo: z.string().min(1).max(40) }),
   z.object({ tipo: z.literal("clicou_email"), passo: z.string().min(1).max(40) }),
   z.object({ tipo: z.literal("campos"), condicoes: z.array(CondicaoSchema).min(1).max(10) }),
@@ -834,7 +848,7 @@ export function resumoDoGatilho(g: Gatilho, nomeEtapa?: (id: string) => string):
     case "sem_atividade":
       return `${ent} sem atividade há ${g.dias ?? 0} dia(s)`;
     case "email_aberto":
-      return `${ent} abre e-mail${g.campanha_id ? " da campanha" : g.automacao_id ? " de uma automação" : ""}`;
+      return `${ent} abre e-mail${g.min_aberturas ? " 2 vezes" : ""}${g.campanha_id ? " da campanha" : g.automacao_id ? " de uma automação" : ""}`;
     case "email_clicado":
       return `${ent} clica em e-mail${g.campanha_id ? " da campanha" : g.automacao_id ? " de uma automação" : ""}`;
     case "publico":

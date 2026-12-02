@@ -1,9 +1,8 @@
-# Gerador de campanhas · etapa 1
-- [x] Dados, permissões, biblioteca aprovada e vínculo do exemplo Natal sem mudar campanhas.
-- [x] Schemas e checagens puras, públicos e cansaço, publicação idempotente só em rascunho.
-- [x] Geração IA implementada com argumentos válidos, catálogo, turmas e perguntas.
-- [ ] Confirmar geração real: formato corrigido, mas o teste atingiu 10 minutos sem resultado; não repetir automaticamente (resultado remoto desconhecido).
-- [x] Menu, lista, argumentos e edição/prévias do plano.
-- [x] Testes puros e regressões (50), AGENTS e acesso protegido sem erros.
-- [ ] Verificação completa das telas/publicação logada: bloqueada pela criação de conta de teste (falha do serviço).
-- [x] Commit final.
+# Gerador de campanhas · etapa 2
+- [x] WhatsApp: campos, checagens, públicos, publicação em rascunho e aprovação Meta explícita.
+- [x] Tarefas e nutrição com automações existentes desligadas e pendências para gatilhos indisponíveis.
+- [x] Comentários bloqueantes, revisão e notificações com proteção no banco.
+- [x] Preservar modelos Natal e todas as campanhas existentes (hashes conferidos).
+- [x] Telas, 112 testes, compilação sem erros e regras do projeto atualizadas.
+- [ ] Verificação autenticada de revisão/publicação: criação de conta temporária falhou; acesso redireciona ao login sem erros.
+- [ ] Confirmar geração IA ponta a ponta: depende do acesso autenticado; tentativa anterior de resultado desconhecido não repetida.

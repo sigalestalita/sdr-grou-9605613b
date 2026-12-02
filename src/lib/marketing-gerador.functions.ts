@@ -6,6 +6,12 @@ import type { Json } from "@/integrations/supabase/types";
 import { RegrasSchema, type Regras } from "@/lib/email-marketing/regras";
 import { FERIADOS_NACIONAIS } from "@/lib/cs/agenda-tarefas";
 import {
+  checarEtapa2,
+  montarWhatsApp,
+  montarAutomacoes,
+  comentariosBloqueiam,
+} from "./marketing/etapa2";
+import {
   IdSchema,
   SalvarPlanoSchema,
   StatusSchema,
@@ -74,7 +80,46 @@ export const listarGerador = createServerFn({ method: "GET" })
   .handler(({ context }) => listarGeradorNucleo(context));
 export async function verPlanoNucleo(ctx: CtxNucleo, data: z.infer<typeof IdSchema>) {
   const r = ok(await ctx.supabase.from("mkt_planos").select("*").eq("id", data.id).single());
-  return { ...r, plano: PlanoSchema.parse(r.plano), gestor: await gestorNucleo(ctx) };
+  const [comentarios, modelos, pessoas, gestor] = await Promise.all([
+    ctx.supabase
+      .from("mkt_plano_comentarios")
+      .select("*")
+      .eq("plano_id", data.id)
+      .order("created_at"),
+    ctx.supabase
+      .from("whatsapp_templates")
+      .select("id,name,status,body,header_text,footer_text,buttons,rejection_reason")
+      .eq("plano_id", data.id),
+    ctx.supabase.from("profiles").select("id,nome:full_name").order("full_name"),
+    gestorNucleo(ctx),
+  ]);
+  const plano = PlanoSchema.parse(r.plano);
+  const mapas = z.object({ templates: z.record(z.string()).default({}) }).parse(r.criados);
+  const templates = ok(modelos);
+  const originais = z
+    .object({
+      regua: z.array(z.object({ chave: z.string(), modelo: z.string().optional() })).default([]),
+    })
+    .parse(r.plano);
+  for (const p of plano.regua.filter((p) => p.canal === "whatsapp")) {
+    const tpl = templates.find((t) => t.id === mapas.templates[p.chave]);
+    if (tpl && !originais.regua.find((x) => x.chave === p.chave)?.modelo) {
+      p.modelo = tpl.body;
+      p.cabecalho = tpl.header_text ?? "";
+      p.rodape = tpl.footer_text ?? "";
+      p.botoes = z
+        .array(z.object({ type: z.literal("QUICK_REPLY"), text: z.string() }))
+        .parse(tpl.buttons ?? []);
+    }
+  }
+  return {
+    ...r,
+    plano,
+    gestor,
+    comentarios: ok(comentarios),
+    templates,
+    pessoas: ok(pessoas).map((p) => ({ ...p, nome: p.nome ?? "Colaborador" })),
+  };
 }
 export const verPlano = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
@@ -208,6 +253,27 @@ export async function checarPlanoNucleo(ctx: CtxNucleo, data: z.infer<typeof IdS
   const p = await verPlanoNucleo(ctx, data);
   const feriados = await feriadosDoPlano(ctx);
   const avisos = checarPlano(p.plano, p.inicio, p.fim, p.nome, feriados);
+  const argumentos = ok(
+    await ctx.supabase.from("mkt_argumentos").select("id,texto,aprovado,arquivado,valido_ate"),
+  );
+  const hoje = new Date().toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" });
+  const referencias = z
+    .object({ referencias_whatsapp: z.array(z.string()).default([]) })
+    .parse(p.criados);
+  avisos.push(
+    ...checarEtapa2(
+      p.plano,
+      feriados,
+      argumentos.filter((a) => argumentoValido(a, hoje)),
+      referencias.referencias_whatsapp,
+    ),
+  );
+  if (comentariosBloqueiam(p.comentarios))
+    avisos.push({
+      codigo: "comentario_bloqueante",
+      nivel: "erro",
+      texto: "Há comentários bloqueantes em aberto.",
+    });
   const publicos: Record<string, { total: number; emails: string[] }> = {};
   for (const publico of p.plano.publicos) {
     const emails = await emailsDoPublico(ctx, publico.regras);
@@ -269,10 +335,27 @@ export const checarPlanoSalvo = createServerFn({ method: "POST" })
 export async function mudarStatusPlanoNucleo(ctx: CtxNucleo, data: z.infer<typeof StatusSchema>) {
   if (data.status !== "em_revisao") await exigirGestor(ctx);
   const p = await verPlanoNucleo(ctx, data);
+  if (data.status === "em_revisao" && p.status !== "rascunho")
+    throw new Error("Só rascunhos podem ser enviados para revisão.");
+  if (data.status === "aprovado" && p.status !== "em_revisao")
+    throw new Error("Envie para revisão antes de aprovar.");
+  if (data.status === "rascunho") {
+    if (p.status !== "em_revisao" || !data.comentario.trim())
+      throw new Error("Devolva o plano em revisão com um comentário.");
+  }
   if (data.status === "aprovado") {
     const checks = await checarPlanoNucleo(ctx, data);
     if (checks.avisos.some((a) => a.nivel === "erro"))
       throw new Error("Corrija os erros antes de aprovar.");
+  }
+  if (data.status === "rascunho") {
+    return ok(
+      await ctx.supabase.rpc("mkt_devolver_plano", {
+        _id: p.id,
+        _versao: data.versao,
+        _texto: data.comentario.trim(),
+      }),
+    );
   }
   const campos =
     data.status === "aprovado"
@@ -303,10 +386,14 @@ export async function publicarPlanoNucleo(ctx: CtxNucleo, data: z.infer<typeof I
   if (checks.avisos.some((a) => a.nivel === "erro"))
     throw new Error("Corrija os erros e aprove novamente antes de publicar.");
   return ok(
-    await ctx.supabase.rpc("mkt_publicar_plano", {
+    await ctx.supabase.rpc("mkt_publicar_etapa2", {
       _id: p.id,
       _versao: p.updated_at,
-      _registros: json(montarPublicacao(p.plano, p.nome)),
+      _registros: json({
+        ...montarPublicacao(p.plano, p.nome),
+        whatsapp: montarWhatsApp(p.plano, p.nome, p.fim),
+        ...montarAutomacoes(p.plano, p.nome),
+      }),
     }),
   );
 }

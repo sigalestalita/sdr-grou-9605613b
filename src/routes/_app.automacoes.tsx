@@ -551,9 +551,11 @@ function resumoDoPasso(p: Passo, cat: CatalogoAutomacoes, todos: Passo[]): strin
     case "webhook":
       return p.url;
     case "se":
-      return p.condicao.tipo === "campos"
-        ? `${p.condicao.condicoes.length} condição(ões) nos campos`
-        : `${p.condicao.tipo === "abriu_email" ? "Abriu" : "Clicou em"} ${nomeDoEmail(todos, p.condicao.passo)}?`;
+      return p.condicao.tipo === "campanha_sem_retorno"
+        ? "Sem resposta, compra ou negócio aberto?"
+        : p.condicao.tipo === "campos"
+          ? `${p.condicao.condicoes.length} condição(ões) nos campos`
+          : `${p.condicao.tipo === "abriu_email" ? "Abriu" : "Clicou em"} ${nomeDoEmail(todos, p.condicao.passo)}?`;
   }
 }
 
@@ -851,6 +853,7 @@ function Editor({
                         setA({
                           ...a,
                           gatilho: {
+                            ...a.gatilho,
                             tipo: a.gatilho.tipo,
                             entidade: ent,
                             campanha_id: v.startsWith("c:") ? v.slice(2) : undefined,
@@ -1286,20 +1289,34 @@ function CamposDoSe({
           onChange({
             ...p,
             condicao:
-              tipo === "campos"
-                ? {
-                    tipo,
-                    condicoes: [{ campo: CAMPOS[entidade][0].campo, op: "igual", valor: "" }],
-                  }
-                : { tipo, passo: c.tipo === "campos" ? (emails.at(-1)?.id ?? "") : c.passo },
+              tipo === "campanha_sem_retorno"
+                ? { tipo }
+                : tipo === "campos"
+                  ? {
+                      tipo,
+                      condicoes: [{ campo: CAMPOS[entidade][0].campo, op: "igual", valor: "" }],
+                    }
+                  : {
+                      tipo,
+                      passo:
+                        c.tipo === "campos" || c.tipo === "campanha_sem_retorno"
+                          ? (emails.at(-1)?.id ?? "")
+                          : c.passo,
+                    },
           });
         }}
       >
         <option value="abriu_email">Abriu um e-mail deste fluxo</option>
         <option value="clicou_email">Clicou num link de um e-mail deste fluxo</option>
         <option value="campos">Condição nos campos do registro (agora)</option>
+        <option value="campanha_sem_retorno">Sem resposta, compra ou negócio aberto</option>
       </select>
-      {c.tipo !== "campos" ? (
+      {c.tipo === "campanha_sem_retorno" ? (
+        <p className="text-sm text-muted-foreground">
+          Respostas recebidas no Compass, descadastro e negócios da empresa são conferidos antes do
+          próximo e-mail.
+        </p>
+      ) : c.tipo !== "campos" ? (
         <>
           <select
             className={SELECT}

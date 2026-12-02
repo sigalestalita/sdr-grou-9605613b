@@ -211,6 +211,34 @@
       "when": 1796183101650,
       "tag": "0029_20261202042000_natal_modelo_plano",
       "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "7",
+      "when": 1796188208330,
+      "tag": "0030_gerador_etapa2_comentarios",
+      "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1796188450623,
+      "tag": "0031_gerador_etapa2_publicacao",
+      "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1796188553533,
+      "tag": "0032_gerador_revisao_devolucao",
+      "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1796189113261,
+      "tag": "0033_comentarios_acesso_autenticado",
+      "breakpoints": true
     }
   ]
 }

@@ -38,12 +38,26 @@ import {
 import { RegrasSchema } from "@/lib/email-marketing/regras";
 import { Campo, SELECT, statusNome } from "@/components/marketing/campos";
 import { Briefing } from "@/components/marketing/briefing";
+import { Comentarios } from "@/components/marketing/comentarios";
+import {
+  WhatsAppDaPeca,
+  TarefaDaPeca,
+  NutricaoDoPlano,
+} from "@/components/marketing/etapa2-editores";
+import { checarEtapa2, comentariosBloqueiam } from "@/lib/marketing/etapa2";
 import { RegrasPublico } from "@/components/marketing/publico";
 import { ConteudoDoEmail, PreviaDoEmail } from "@/components/email-marketing/editor-de-email";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogFooter,
+} from "@/components/ui/dialog";
 export const Route = createFileRoute("/_app/marketing/gerador_/$id")({
   component: PlanoPage,
   head: () => ({
@@ -83,6 +97,8 @@ function PlanoPage() {
   const [ed, setEd] = useState<Edicao | null>(null);
   const [dirty, setDirty] = useState(false);
   const [selecionada, setSelecionada] = useState(0);
+  const [devolucao, setDevolucao] = useState(false);
+  const [motivo, setMotivo] = useState("");
   useEffect(() => {
     if (data && !dirty)
       setEd({
@@ -118,10 +134,21 @@ function PlanoPage() {
     enabled: !!data,
     staleTime: 30000,
   });
-  const locais = useMemo(() => (ed ? checarPlano(ed.plano, ed.inicio, ed.fim, ed.nome) : []), [ed]);
-  const avisos = dirty
-    ? locais
-    : [...locais, ...(checks?.avisos.filter((a) => a.codigo === "cansaco") ?? [])];
+  const referencias = z
+    .object({ referencias_whatsapp: z.array(z.string()).default([]) })
+    .safeParse(data?.criados);
+  const refs = referencias.success ? referencias.data.referencias_whatsapp : [];
+  const locais = useMemo(
+    () =>
+      ed
+        ? [
+            ...checarPlano(ed.plano, ed.inicio, ed.fim, ed.nome),
+            ...checarEtapa2(ed.plano, [], undefined, refs),
+          ]
+        : [],
+    [ed, data?.criados],
+  );
+  const avisos = dirty ? locais : (checks?.avisos ?? locais);
   const salvarAtual = async () => {
     if (!ed) throw new Error("Plano não carregado");
     const r = await salvarFn({ data: SalvarPlanoSchema.parse(ed) });
@@ -139,7 +166,7 @@ function PlanoPage() {
   };
   const acao = useMutation({
     mutationFn: async (
-      tipo: "salvar" | "revisao" | "aprovar" | "publicar" | "arquivar" | "gerar",
+      tipo: "salvar" | "revisao" | "aprovar" | "publicar" | "arquivar" | "gerar" | "devolver",
     ) => {
       if (!ed) throw new Error("Plano não carregado");
       if (tipo === "publicar") {
@@ -173,13 +200,24 @@ function PlanoPage() {
             id,
             versao: r.updated_at,
             status:
-              tipo === "aprovar" ? "aprovado" : tipo === "arquivar" ? "arquivado" : "em_revisao",
+              tipo === "aprovar"
+                ? "aprovado"
+                : tipo === "arquivar"
+                  ? "arquivado"
+                  : tipo === "devolver"
+                    ? "rascunho"
+                    : "em_revisao",
+            comentario: tipo === "devolver" ? motivo : "",
           },
         });
       }
     },
     onSuccess: async (_r, tipo) => {
       if (tipo !== "gerar") await atualizar();
+      if (tipo === "devolver") {
+        setDevolucao(false);
+        setMotivo("");
+      }
       const resultado = z.object({ pulados: z.array(z.unknown()) }).safeParse(_r);
       toast.success(
         tipo === "publicar"
@@ -196,6 +234,9 @@ function PlanoPage() {
       campanhas: z.record(z.string()).default({}),
       segmentos: z.record(z.string()).default({}),
       templates: z.record(z.string()).default({}),
+      whatsapp: z.record(z.string()).default({}),
+      automacoes: z.record(z.string()).default({}),
+      pendencias: z.array(z.object({ chave: z.string(), motivo: z.string() })).default([]),
     })
     .safeParse(data?.criados);
   if (error) return <main className="p-6 text-destructive">{error.message}</main>;
@@ -239,6 +280,7 @@ function PlanoPage() {
                 variant="outline"
                 disabled={acao.isPending}
                 onClick={() => acao.mutate("revisao")}
+                hidden={data.status !== "rascunho"}
               >
                 Enviar à revisão
               </Button>
@@ -250,6 +292,8 @@ function PlanoPage() {
                 variant="outline"
                 disabled={
                   acao.isPending ||
+                  data.status !== "em_revisao" ||
+                  comentariosBloqueiam(data.comentarios) ||
                   avisos.some((a) => a.nivel === "erro") ||
                   !!checkError ||
                   isFetching
@@ -259,6 +303,15 @@ function PlanoPage() {
                 <Check className="mr-2 h-4 w-4" />
                 Aprovar
               </Button>
+              {data.status === "em_revisao" && (
+                <Button
+                  variant="outline"
+                  disabled={acao.isPending || dirty}
+                  onClick={() => setDevolucao(true)}
+                >
+                  Devolver com comentário
+                </Button>
+              )}
               <Button
                 disabled={
                   acao.isPending || dirty || !["aprovado", "publicado"].includes(data.status)
@@ -325,39 +378,64 @@ function PlanoPage() {
           </ul>
         </details>
       )}
-      {mapas.success && Object.keys(mapas.data.campanhas).length > 0 && (
-        <section className="space-y-3 border-y py-4">
-          <h2 className="font-semibold">Registros vinculados</h2>
-          <div className="flex flex-wrap gap-3">
-            {Object.entries(mapas.data.campanhas).map(([chave, cid]) => (
-              <Button key={chave} variant="outline" size="sm" asChild>
-                <Link to="/email-marketing/campanha/$id" params={{ id: cid }}>
-                  <Mail className="mr-2 h-4 w-4" />
-                  {chave}
-                </Link>
-              </Button>
+      {mapas.success &&
+        (Object.keys(mapas.data.campanhas).length > 0 ||
+          Object.keys(mapas.data.whatsapp).length > 0 ||
+          Object.keys(mapas.data.automacoes).length > 0) && (
+          <section className="space-y-3 border-y py-4">
+            <h2 className="font-semibold">Registros vinculados</h2>
+            <div className="flex flex-wrap gap-3">
+              {Object.entries(mapas.data.campanhas).map(([chave, cid]) => (
+                <Button key={chave} variant="outline" size="sm" asChild>
+                  <Link to="/email-marketing/campanha/$id" params={{ id: cid }}>
+                    <Mail className="mr-2 h-4 w-4" />
+                    {chave}
+                  </Link>
+                </Button>
+              ))}
+              {Object.entries(mapas.data.segmentos).map(([chave, sid]) => (
+                <Button key={chave} variant="outline" size="sm" asChild>
+                  <Link to="/email-marketing/segmentos" search={{ s: sid }}>
+                    Público · {chave}
+                  </Link>
+                </Button>
+              ))}
+              {Object.entries(mapas.data.whatsapp).map(([chave, cid]) => (
+                <Button key={chave} variant="outline" size="sm" asChild>
+                  <Link to="/whatsapp/campanhas/$id" params={{ id: cid }}>
+                    <MessageCircle className="mr-2 h-4 w-4" />
+                    {chave}
+                  </Link>
+                </Button>
+              ))}
+              {Object.entries(mapas.data.automacoes).map(([chave]) => (
+                <Button key={chave} variant="outline" size="sm" asChild>
+                  <Link to="/automacoes">
+                    <ListChecks className="mr-2 h-4 w-4" />
+                    {chave} · Automação
+                  </Link>
+                </Button>
+              ))}
+            </div>
+            {Object.keys(mapas.data.templates).length > 0 && (
+              <p className="text-sm text-muted-foreground">
+                WhatsApp: {Object.keys(mapas.data.templates).join(", ")} · templates existentes
+                vinculados
+              </p>
+            )}
+            {mapas.data.pendencias.map((p) => (
+              <p key={p.chave} className="text-sm text-muted-foreground">
+                {p.chave} · {p.motivo}
+              </p>
             ))}
-            {Object.entries(mapas.data.segmentos).map(([chave, sid]) => (
-              <Button key={chave} variant="outline" size="sm" asChild>
-                <Link to="/email-marketing/segmentos" search={{ s: sid }}>
-                  Público · {chave}
-                </Link>
-              </Button>
-            ))}
-          </div>
-          {Object.keys(mapas.data.templates).length > 0 && (
-            <p className="text-sm text-muted-foreground">
-              WhatsApp: {Object.keys(mapas.data.templates).join(", ")} · templates existentes
-              vinculados
-            </p>
-          )}
-        </section>
-      )}
+          </section>
+        )}
       <Tabs defaultValue="plano">
         <TabsList className="max-w-full overflow-auto">
           <TabsTrigger value="plano">Plano</TabsTrigger>
           <TabsTrigger value="publicos">Públicos</TabsTrigger>
           <TabsTrigger value="regua">Régua</TabsTrigger>
+          <TabsTrigger value="nutricao">Nutrição</TabsTrigger>
           <TabsTrigger value="briefing">Briefing</TabsTrigger>
         </TabsList>
         <TabsContent value="plano" className="mt-5">
@@ -607,37 +685,44 @@ function PlanoPage() {
                       </select>
                     </Campo>
                   </div>
-                  <Campo nome="Destinatários">
-                    <select
-                      className={SELECT}
-                      value={peca.reengajar ? `re:${peca.reengajar.de}` : (peca.publico ?? "")}
-                      onChange={(e) => {
-                        const v = e.target.value;
-                        patchPeca(
-                          v.startsWith("re:")
-                            ? {
-                                publico: null,
-                                reengajar: { de: v.slice(3), criterio: "nao_abriu" },
-                              }
-                            : { publico: v || null, reengajar: null },
-                        );
-                      }}
-                    >
-                      <option value="">Selecionar público</option>
-                      {ed.plano.publicos.map((p) => (
-                        <option key={p.chave} value={p.chave}>
-                          {p.nome}
-                        </option>
-                      ))}
-                      {ed.plano.regua
-                        .filter((p) => p.canal === "email" && p.chave !== peca.chave)
-                        .map((p) => (
-                          <option key={p.chave} value={`re:${p.chave}`}>
-                            Reengajar · {p.chave}
+                  {peca.canal !== "tarefa" && (
+                    <Campo nome="Destinatários">
+                      <select
+                        className={SELECT}
+                        value={peca.reengajar ? `re:${peca.reengajar.de}` : (peca.publico ?? "")}
+                        onChange={(e) => {
+                          const v = e.target.value;
+                          patchPeca(
+                            v.startsWith("re:")
+                              ? {
+                                  publico: null,
+                                  reengajar: { de: v.slice(3), criterio: "nao_abriu" },
+                                }
+                              : { publico: v || null, reengajar: null },
+                          );
+                        }}
+                      >
+                        <option value="">Selecionar público</option>
+                        {ed.plano.publicos.map((p) => (
+                          <option key={p.chave} value={p.chave}>
+                            {p.nome}
                           </option>
                         ))}
-                    </select>
-                  </Campo>
+                        {ed.plano.regua
+                          .filter(
+                            (p) =>
+                              peca.canal === "email" &&
+                              p.canal === "email" &&
+                              p.chave !== peca.chave,
+                          )
+                          .map((p) => (
+                            <option key={p.chave} value={`re:${p.chave}`}>
+                              Reengajar · {p.chave}
+                            </option>
+                          ))}
+                      </select>
+                    </Campo>
+                  )}
                   {peca.reengajar && (
                     <Campo nome="Critério">
                       <select
@@ -687,14 +772,26 @@ function PlanoPage() {
                         }}
                       />
                     </>
+                  ) : peca.canal === "whatsapp" ? (
+                    <WhatsAppDaPeca
+                      peca={peca}
+                      mudar={patchPeca}
+                      template={data.templates.find(
+                        (t) => t.id === (mapas.success ? mapas.data.templates[peca.chave] : null),
+                      )}
+                      gestor={data.gestor}
+                      dirty={dirty}
+                      referencia={refs.includes(peca.chave)}
+                      argumentos={opcoes?.argumentos ?? []}
+                      atualizar={atualizar}
+                    />
                   ) : (
-                    <Campo nome="Descrição">
-                      <Textarea
-                        rows={8}
-                        value={peca.corpo}
-                        onChange={(e) => patchPeca({ corpo: e.target.value })}
-                      />
-                    </Campo>
+                    <TarefaDaPeca
+                      peca={peca}
+                      mudar={patchPeca}
+                      pecas={ed.plano.regua}
+                      pessoas={data.pessoas}
+                    />
                   )}
                   <Button
                     variant="ghost"
@@ -712,6 +809,9 @@ function PlanoPage() {
               )}
             </div>
           </div>
+        </TabsContent>
+        <TabsContent value="nutricao" className="mt-5">
+          <NutricaoDoPlano plano={ed.plano} mudar={plano} editavel={editavel && !acao.isPending} />
         </TabsContent>
         <TabsContent value="briefing" className="mt-5">
           <fieldset disabled={!editavel || acao.isPending} className="space-y-5">
@@ -767,6 +867,34 @@ function PlanoPage() {
           </fieldset>
         </TabsContent>
       </Tabs>
+      <Comentarios
+        id={id}
+        comentarios={data.comentarios}
+        pessoas={data.pessoas}
+        pecas={ed.plano.regua.map((p) => p.chave)}
+        atualizar={atualizar}
+      />
+      <Dialog open={devolucao} onOpenChange={setDevolucao}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Devolver para ajustes</DialogTitle>
+          </DialogHeader>
+          <Campo nome="Motivo da devolução">
+            <Textarea value={motivo} onChange={(e) => setMotivo(e.target.value)} maxLength={5000} />
+          </Campo>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setDevolucao(false)}>
+              Cancelar
+            </Button>
+            <Button
+              disabled={acao.isPending || !motivo.trim()}
+              onClick={() => acao.mutate("devolver")}
+            >
+              Devolver plano
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </main>
   );
 }

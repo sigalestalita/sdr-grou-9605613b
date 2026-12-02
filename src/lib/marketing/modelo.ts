@@ -33,6 +33,40 @@ export const PecaSchema = z.object({
   objetivo_da_peca: z.string().max(2000),
   formato: z.enum(["texto", "html"]).default("texto"),
   imagem_topo: z.string().url().nullable().default(null),
+  modelo: z.string().max(4096).default(""),
+  cabecalho: z.string().max(200).default(""),
+  rodape: z.string().max(200).default(""),
+  botoes: z
+    .array(z.object({ type: z.literal("QUICK_REPLY"), text: z.string().max(100) }))
+    .max(10)
+    .default([]),
+  categoria: z.enum(["marketing", "utility", "authentication"]).default("marketing"),
+  fontes: z.array(z.string().uuid()).default([]),
+  para: z
+    .union([z.enum(["cs_responsavel", "comercial_responsavel"]), z.string().uuid()])
+    .default("cs_responsavel"),
+  gatilho: z.enum(["clicou", "respondeu_whatsapp_quero", "abriu_2x"]).default("clicou"),
+  referencia: chave.nullable().default(null),
+  titulo: z.string().max(180).default(""),
+  instrucao: z.string().max(1500).default(""),
+});
+export const NutricaoSchema = z.object({
+  principal: chave,
+  dias: z.number().int().min(1).max(180),
+  emails: z
+    .array(
+      z.object({
+        chave,
+        dias: z.number().int().min(1).max(180),
+        assunto: z.string().max(200),
+        preheader: z.string().max(200),
+        corpo: z.string().max(60000),
+        formato: z.enum(["texto", "html"]).default("texto"),
+        imagem_topo: z.string().url().nullable().default(null),
+      }),
+    )
+    .min(2)
+    .max(3),
 });
 export const PlanoSchema = z.object({
   objetivo: z.string().max(4000),
@@ -60,6 +94,7 @@ export const PlanoSchema = z.object({
   remetente_nome: z.string().min(1).max(80),
   remetente_email: z.string().regex(/^[^@\s]+@grougp\.com\.br$/i),
   responder_para: z.string().email(),
+  nutricao: NutricaoSchema.nullable().default(null),
 });
 export type Plano = z.infer<typeof PlanoSchema>;
 export type Peca = z.infer<typeof PecaSchema>;
@@ -103,8 +138,9 @@ export const ArgumentoSchema = z.object({
 });
 export const StatusSchema = z.object({
   id: z.string().uuid(),
-  status: z.enum(["em_revisao", "aprovado", "arquivado"]),
+  status: z.enum(["rascunho", "em_revisao", "aprovado", "arquivado"]),
   versao: z.string(),
+  comentario: z.string().max(5000).default(""),
 });
 export const IdSchema = z.object({ id: z.string().uuid() });
 export const ArgumentoAcaoSchema = z.object({

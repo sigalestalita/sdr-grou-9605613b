@@ -21,6 +21,8 @@ import {
   type Gatilho,
   type Passo,
 } from "./modelo";
+import { responsaveisDaEmpresa, campanhaSemRetorno } from "./campanha.server";
+import { colunaDoEngajamento } from "./campanha";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Admin = any;
@@ -375,7 +377,7 @@ async function candidatos(admin: Admin, g: Gatilho, desde: string): Promise<Cand
   }
 
   if (g.tipo === "email_aberto" || g.tipo === "email_clicado") {
-    const coluna = g.tipo === "email_aberto" ? "aberto_em" : "clicado_em";
+    const coluna = colunaDoEngajamento(g);
     let q = admin
       .from("email_envios")
       .select("id, lead_id, entidade, registro_id")
@@ -384,6 +386,7 @@ async function candidatos(admin: Admin, g: Gatilho, desde: string): Promise<Cand
       .limit(LIM);
     if (g.campanha_id) q = q.eq("campanha_id", g.campanha_id);
     if (g.automacao_id) q = q.eq("automacao_id", g.automacao_id);
+    if (g.min_aberturas) q = q.gte("aberturas", g.min_aberturas);
     const { data } = await q;
     const out: Candidato[] = [];
     for (const x of (data ?? []) as Linha[]) {
@@ -524,6 +527,11 @@ async function entrada(admin: Admin, a: LinhaAutomacao): Promise<number> {
 /* -------------------------------- Ações -------------------------------- */
 
 async function destinatarios(admin: Admin, para: string, r: Registro): Promise<string[]> {
+  if (para === "cs_empresa" || para === "comercial_empresa") {
+    const donos = await responsaveisDaEmpresa(admin, r.companyId);
+    const dono = para === "cs_empresa" ? donos.cs : donos.comercial;
+    return dono ? [dono] : [];
+  }
   if (para === "gestao") {
     const { data } = await admin.from("user_roles").select("user_id").in("role", ["gestao"]);
     return [...new Set((data ?? []).map((x: Linha) => String(x.user_id)))] as string[];
@@ -699,8 +707,57 @@ async function executar(
     }
     case "criar_tarefa": {
       const [dono] = await destinatarios(admin, p.para, r);
-      const prazo = new Date(Date.now() + p.prazo_dias * DIA).toISOString();
+      const prazo = p.vencimento_em ?? new Date(Date.now() + p.prazo_dias * DIA).toISOString();
       const titulo = t(p.titulo).slice(0, 300);
+      if (p.para === "cs_empresa" || p.para === "comercial_empresa" || p.instrucao) {
+        if (!dono || !r.companyId)
+          throw new Error("Empresa ou responsável não definido; nenhuma tarefa criada.");
+        const donos = await responsaveisDaEmpresa(admin, r.companyId);
+        if (
+          p.para === "cs_empresa" ||
+          (donos.clientUid && dono === donos.cs && p.para !== "comercial_empresa")
+        ) {
+          if (!donos.clientUid) throw new Error("A empresa não possui uma ficha ativa do CS.");
+          const { ajustarDataDaTarefa } = await import("@/lib/cs/agenda-tarefas.server");
+          const vencimento = await ajustarDataDaTarefa(admin, dono, prazo);
+          const { error } = await admin
+            .from("cs_tasks")
+            .insert({
+              client_uid: donos.clientUid,
+              owner_id: dono,
+              title: titulo,
+              notes: p.instrucao ?? null,
+              task_type: "outro",
+              due_at: vencimento.iso,
+              status: "pendente",
+              source: "automacao",
+              source_ref: automacaoId,
+            });
+          if (error) throw new Error(error.message);
+        } else {
+          const { error } = await admin
+            .from("company_activities")
+            .insert({
+              company_id: r.companyId,
+              author_id: dono,
+              tipo: "tarefa",
+              descricao: `${titulo}\n${p.instrucao ?? ""}\nPrazo: ${prazo}`,
+              occurred_at: prazo,
+            });
+          if (error) throw new Error(error.message);
+        }
+        const { error } = await admin
+          .from("notificacoes")
+          .insert({
+            user_id: dono,
+            tipo: "automacao",
+            titulo: `Tarefa: ${titulo}`.slice(0, 200),
+            corpo: p.instrucao ?? null,
+            link: `/empresas/${r.companyId}`,
+          });
+        if (error) throw new Error(error.message);
+        return `Tarefa na empresa para ${pessoas.get(dono)?.nome ?? "responsável"}`;
+      }
       if (r.entidade === "cliente" || (r.clientUid && r.entidade === "ticket")) {
         const { error } = await admin.from("cs_tasks").insert({
           client_uid: r.clientUid,
@@ -1007,6 +1064,18 @@ async function avaliarRamo(
   teste: boolean,
 ): Promise<{ sim: boolean; detalhe: string }> {
   const cond = p.condicao;
+  if (cond.tipo === "campanha_sem_retorno") {
+    const sim =
+      teste || (await campanhaSemRetorno(admin, execucaoId, r.id, r.contato.email, r.companyId));
+    return {
+      sim,
+      detalhe: teste
+        ? "Teste: simula nutrição sem resposta ou negócio"
+        : sim
+          ? "Sem resposta, compra ou negócio aberto"
+          : "Nutrição interrompida: resposta, compra, descadastro ou negócio",
+    };
+  }
   if (cond.tipo === "campos") {
     const sim = (await filtrarNoBanco(admin, r.entidade, cond.condicoes, [r.id])).has(r.id);
     return { sim, detalhe: `Condição nos campos: ${sim ? "sim" : "não"}` };

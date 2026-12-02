@@ -26,12 +26,8 @@ export async function envioPorToken(token: string): Promise<Envio | null> {
 }
 
 export async function registrarAbertura(token: string) {
-  const e = await envioPorToken(token);
-  if (!e) return;
-  await db()
-    .from("email_envios")
-    .update({ aberturas: e.aberturas + 1, aberto_em: e.aberto_em ?? new Date().toISOString() })
-    .eq("id", e.id);
+  if (!TOKEN.test(token)) return;
+  await db().rpc("email_contar_abertura", { _token: token });
 }
 
 export async function registrarClique(token: string) {

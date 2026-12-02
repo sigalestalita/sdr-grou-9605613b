@@ -177,7 +177,7 @@ describe("Publicar só rascunhos", () => {
     });
     expect(r.segmentos[0]?.regras).toEqual(RegrasSchema.parse({ cliente: "sim" }));
   });
-  it("não publica WhatsApp nem tarefas na etapa 1", () => {
+  it("montador de e-mails continua separando WhatsApp e tarefas", () => {
     const p = exemplo();
     const e = p.regua[0];
     if (!e) throw new Error("Exemplo ausente");

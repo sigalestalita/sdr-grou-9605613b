@@ -238,6 +238,7 @@ export type Database = {
           limite_diario: number
           nome: string
           passos: NonNullable<Json>
+          plano_id: string | null
           ultimo_check: string | null
           updated_at: string
         }
@@ -256,6 +257,7 @@ export type Database = {
           limite_diario?: number
           nome: string
           passos: NonNullable<Json>
+          plano_id?: string | null
           ultimo_check?: string | null
           updated_at?: string
         }
@@ -273,10 +275,19 @@ export type Database = {
           limite_diario?: number
           nome?: string
           passos?: NonNullable<Json>
+          plano_id?: string | null
           ultimo_check?: string | null
           updated_at?: string
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "automacoes_plano_id_fkey"
+            columns: ["plano_id"]
+            isOneToOne: false
+            referencedRelation: "mkt_planos"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       backup_leads_empresa_sicredi: {
         Row: {
@@ -3975,6 +3986,7 @@ export type Database = {
           resend_id: string | null
           status: string
           token: string
+          ultima_abertura_em: string | null
         }
         ComputedFields: never
         Insert: {
@@ -4001,6 +4013,7 @@ export type Database = {
           resend_id?: string | null
           status?: string
           token?: string
+          ultima_abertura_em?: string | null
         }
         Update: {
           aberto_em?: string | null
@@ -4026,6 +4039,7 @@ export type Database = {
           resend_id?: string | null
           status?: string
           token?: string
+          ultima_abertura_em?: string | null
         }
         Relationships: [
           {
@@ -5779,6 +5793,51 @@ export type Database = {
           ip?: string
         }
         Relationships: []
+      }
+      mkt_plano_comentarios: {
+        Row: {
+          autor: string
+          bloqueante: boolean
+          created_at: string
+          id: string
+          peca_chave: string | null
+          plano_id: string
+          resolvido: boolean
+          texto: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          autor?: string
+          bloqueante?: boolean
+          created_at?: string
+          id?: string
+          peca_chave?: string | null
+          plano_id: string
+          resolvido?: boolean
+          texto: string
+          updated_at?: string
+        }
+        Update: {
+          autor?: string
+          bloqueante?: boolean
+          created_at?: string
+          id?: string
+          peca_chave?: string | null
+          plano_id?: string
+          resolvido?: boolean
+          texto?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "mkt_plano_comentarios_plano_id_fkey"
+            columns: ["plano_id"]
+            isOneToOne: false
+            referencedRelation: "mkt_planos"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       mkt_planos: {
         Row: {
@@ -8643,6 +8702,7 @@ export type Database = {
         Args: { alvo: string; op: string; v: string }
         Returns: boolean
       }
+      email_contar_abertura: { Args: { _token: string }; Returns: undefined }
       email_reengajamento: {
         Args: { ate?: string; criterio: string; origem: string }
         Returns: {
@@ -8789,6 +8849,14 @@ export type Database = {
         Returns: Json
       }
       mesclar_empresas: { Args: { _fica: string; _sai: string }; Returns: Json }
+      mkt_devolver_plano: {
+        Args: { _id: string; _texto: string; _versao: string }
+        Returns: Json
+      }
+      mkt_publicar_etapa2: {
+        Args: { _id: string; _registros: Json; _versao: string }
+        Returns: Json
+      }
       mkt_publicar_plano: {
         Args: { _id: string; _registros: Json; _versao: string }
         Returns: Json

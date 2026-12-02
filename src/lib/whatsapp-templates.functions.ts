@@ -140,137 +140,147 @@ export function renderTemplate(
  * Envia o template à Meta para aprovação (cria via Graph API).
  * Usa a conta `meta_cloud` padrão (is_default) ou a primeira disponível.
  */
+export const SubmitTemplateSchema = z.object({ id: z.string().uuid() });
 export const submitTemplateToMeta = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d) => z.object({ id: z.string().uuid() }).parse(d))
-  .handler(async ({ data, context }) => {
-    const { supabase } = context;
-    const { data: tpl, error: tplErr } = await supabase
-      .from("whatsapp_templates")
-      .select("*")
-      .eq("id", data.id)
-      .single();
-    if (tplErr || !tpl) throw new Error(tplErr?.message ?? "Template não encontrado");
+  .inputValidator((d) => SubmitTemplateSchema.parse(d))
+  .handler(({ data, context }) => submitTemplateToMetaNucleo(context, data));
+export async function submitTemplateToMetaNucleo(
+  context: import("@/lib/nucleo").CtxNucleo,
+  data: z.infer<typeof SubmitTemplateSchema>,
+) {
+  const { supabase } = context;
+  const gestor = await supabase.rpc("is_manager", { _user_id: context.userId });
+  if (gestor.error || !gestor.data)
+    throw new Error("Só gestão envia modelos para aprovação da Meta.");
+  const { data: tpl, error: tplErr } = await supabase
+    .from("whatsapp_templates")
+    .select("*")
+    .eq("id", data.id)
+    .single();
+  if (tplErr || !tpl) throw new Error(tplErr?.message ?? "Template não encontrado");
+  if (tpl.status !== "draft" && tpl.status !== "rejected")
+    throw new Error("O modelo já foi enviado para aprovação.");
 
-    const { data: accounts, error: accErr } = await supabase
-      .from("whatsapp_accounts")
-      .select("id,label,access_token,provider_base_url,metadata,is_default")
-      .eq("provider", "meta_cloud")
-      .eq("status", "active")
-      .order("is_default", { ascending: false })
-      .limit(1);
-    if (accErr) throw new Error(accErr.message);
-    const account = accounts?.[0];
-    if (!account) throw new Error("Nenhuma conta Meta Cloud ativa configurada");
+  const { data: accounts, error: accErr } = await supabase
+    .from("whatsapp_accounts")
+    .select("id,label,access_token,provider_base_url,metadata,is_default")
+    .eq("provider", "meta_cloud")
+    .eq("status", "active")
+    .order("is_default", { ascending: false })
+    .limit(1);
+  if (accErr) throw new Error(accErr.message);
+  const account = accounts?.[0];
+  if (!account) throw new Error("Nenhuma conta Meta Cloud ativa configurada");
 
-    const { submitMetaTemplate } = await import("@/lib/whatsapp/meta-templates.server");
-    const variables = Array.isArray(tpl.variables) ? (tpl.variables as string[]) : [];
-    // Meta exige BODY com {{1}},{{2}},… numéricos sequenciais. Converte {{nome}} → {{1}} etc.
-    let bodyForMeta = tpl.body as string;
-    variables.forEach((v, i) => {
-      const re = new RegExp(
-        `\\{\\{\\s*${v.replace(/[.*+?^${}()|[\\]\\\\]/g, "\\$&")}\\s*\\}\\}`,
-        "g",
-      );
-      bodyForMeta = bodyForMeta.replace(re, `{{${i + 1}}}`);
-    });
-    const bodyExamples = variables.map((v) => {
-      switch (v) {
-        case "primeiro_nome":
-          return "Maria";
-        case "nome":
-          return "Maria Silva";
-        case "empresa":
-          return "Acme";
-        case "sdr":
-        case "responsavel":
-          return "Camila";
-        default:
-          return v;
-      }
-    });
-
-    const providerName =
-      (tpl.provider_template_name as string | null) ||
-      (tpl.name as string)
-        .toLowerCase()
-        .normalize("NFD")
-        .replace(/[\u0300-\u036f]/g, "")
-        .replace(/[^a-z0-9_]+/g, "_")
-        .replace(/^_+|_+$/g, "")
-        .slice(0, 60);
-
-    // Cabeçalho de imagem: a Meta exige uma imagem de exemplo já na criação.
-    const midia = (tpl as { header_media_url?: string | null }).header_media_url ?? null;
-    let headerImageHandle: string | null = null;
-    if (midia && !(tpl.header_text as string | null)) {
-      const { data: cfg } = await supabase
-        .from("app_settings")
-        .select("value")
-        .eq("key", "whatsapp_embedded_signup")
-        .maybeSingle();
-      const appId = (
-        ((cfg?.value ?? {}) as { app_id?: string }).app_id ||
-        process.env.META_APP_ID ||
-        ""
-      ).trim();
-      if (!appId) throw new Error("App da Meta não configurado (Contas → app_id)");
-      const { subirImagemDeExemplo } = await import("@/lib/whatsapp/meta-templates.server");
-      headerImageHandle = await subirImagemDeExemplo(
-        {
-          access_token: account.access_token as string,
-          provider_base_url: account.provider_base_url as string | null,
-          metadata: (account.metadata as Record<string, unknown>) ?? null,
-        },
-        appId,
-        midia,
-      );
+  const { submitMetaTemplate } = await import("@/lib/whatsapp/meta-templates.server");
+  const variables = Array.isArray(tpl.variables) ? (tpl.variables as string[]) : [];
+  // Meta exige BODY com {{1}},{{2}},… numéricos sequenciais. Converte {{nome}} → {{1}} etc.
+  let bodyForMeta = tpl.body as string;
+  variables.forEach((v, i) => {
+    const re = new RegExp(
+      `\\{\\{\\s*${v.replace(/[.*+?^${}()|[\\]\\\\]/g, "\\$&")}\\s*\\}\\}`,
+      "g",
+    );
+    bodyForMeta = bodyForMeta.replace(re, `{{${i + 1}}}`);
+  });
+  const bodyExamples = variables.map((v) => {
+    switch (v) {
+      case "primeiro_nome":
+        return "Maria";
+      case "nome":
+        return "Maria Silva";
+      case "empresa":
+        return "Acme";
+      case "sdr":
+      case "responsavel":
+        return "Camila";
+      default:
+        return v;
     }
+  });
 
-    const result = await submitMetaTemplate(
+  const providerName =
+    (tpl.provider_template_name as string | null) ||
+    (tpl.name as string)
+      .toLowerCase()
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .replace(/[^a-z0-9_]+/g, "_")
+      .replace(/^_+|_+$/g, "")
+      .slice(0, 60);
+
+  // Cabeçalho de imagem: a Meta exige uma imagem de exemplo já na criação.
+  const midia = (tpl as { header_media_url?: string | null }).header_media_url ?? null;
+  let headerImageHandle: string | null = null;
+  if (midia && !(tpl.header_text as string | null)) {
+    const { data: cfg } = await supabase
+      .from("app_settings")
+      .select("value")
+      .eq("key", "whatsapp_embedded_signup")
+      .maybeSingle();
+    const appId = (
+      ((cfg?.value ?? {}) as { app_id?: string }).app_id ||
+      process.env.META_APP_ID ||
+      ""
+    ).trim();
+    if (!appId) throw new Error("App da Meta não configurado (Contas → app_id)");
+    const { subirImagemDeExemplo } = await import("@/lib/whatsapp/meta-templates.server");
+    headerImageHandle = await subirImagemDeExemplo(
       {
         access_token: account.access_token as string,
         provider_base_url: account.provider_base_url as string | null,
         metadata: (account.metadata as Record<string, unknown>) ?? null,
       },
-      {
-        name: providerName,
-        language: (tpl.language as string) || "pt_BR",
-        category: ((tpl.category as string) || "utility").toUpperCase() as
-          | "MARKETING"
-          | "UTILITY"
-          | "AUTHENTICATION",
-        body: bodyForMeta,
-        bodyExamples,
-        headerText: (tpl.header_text as string | null) ?? null,
-        headerImageHandle,
-        footerText: (tpl.footer_text as string | null) ?? null,
-        buttons: Array.isArray(tpl.buttons) ? (tpl.buttons as never) : [],
-      },
+      appId,
+      midia,
     );
+  }
 
-    const statusMap: Record<string, string> = {
-      APPROVED: "approved",
-      PENDING: "pending",
-      REJECTED: "rejected",
-      PAUSED: "paused",
-      DISABLED: "disabled",
-    };
+  const result = await submitMetaTemplate(
+    {
+      access_token: account.access_token as string,
+      provider_base_url: account.provider_base_url as string | null,
+      metadata: (account.metadata as Record<string, unknown>) ?? null,
+    },
+    {
+      name: providerName,
+      language: (tpl.language as string) || "pt_BR",
+      category: ((tpl.category as string) || "utility").toUpperCase() as
+        | "MARKETING"
+        | "UTILITY"
+        | "AUTHENTICATION",
+      body: bodyForMeta,
+      bodyExamples,
+      headerText: (tpl.header_text as string | null) ?? null,
+      headerImageHandle,
+      footerText: (tpl.footer_text as string | null) ?? null,
+      buttons: Array.isArray(tpl.buttons) ? (tpl.buttons as never) : [],
+    },
+  );
 
-    const { error: upErr } = await supabase
-      .from("whatsapp_templates")
-      .update({
-        provider_template_name: providerName,
-        meta_template_id: result.id || null,
-        status: statusMap[result.status] ?? "pending",
-        meta_last_synced_at: new Date().toISOString(),
-        rejection_reason: null,
-      })
-      .eq("id", data.id);
-    if (upErr) throw new Error(upErr.message);
+  const statusMap: Record<string, string> = {
+    APPROVED: "approved",
+    PENDING: "pending",
+    REJECTED: "rejected",
+    PAUSED: "paused",
+    DISABLED: "disabled",
+  };
 
-    return { ok: true, providerName, status: result.status, id: result.id };
-  });
+  const { error: upErr } = await supabase
+    .from("whatsapp_templates")
+    .update({
+      provider_template_name: providerName,
+      meta_template_id: result.id || null,
+      status: statusMap[result.status] ?? "pending",
+      meta_last_synced_at: new Date().toISOString(),
+      rejection_reason: null,
+    })
+    .eq("id", data.id);
+  if (upErr) throw new Error(upErr.message);
+
+  return { ok: true, providerName, status: result.status, id: result.id };
+}
 
 /**
  * Sincroniza status (APPROVED/PENDING/REJECTED) dos templates locais
