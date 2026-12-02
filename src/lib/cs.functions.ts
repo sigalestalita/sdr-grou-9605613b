@@ -985,6 +985,37 @@ export const saveCsSettings = createServerFn({ method: "POST" })
                 janela_dias: z.number().int().min(1).max(365),
                 pular_ausentes: z.boolean(),
                 avisar_gestao: z.boolean(),
+                regras: z
+                  .array(
+                    z.object({
+                      nome: z.string().trim().max(120),
+                      ativa: z.boolean(),
+                      condicoes: z
+                        .array(
+                          z.object({
+                            campo: z.string().max(80),
+                            op: z.string().max(40),
+                            valor: z
+                              .union([
+                                z.string(),
+                                z.number(),
+                                z.boolean(),
+                                z.array(z.string()),
+                                z.null(),
+                              ])
+                              .optional(),
+                            de: z.string().max(20).optional(),
+                            ate: z.string().max(20).optional(),
+                            dias: z.number().int().min(0).max(3650).optional(),
+                            ref: z.string().max(80).optional(),
+                          }),
+                        )
+                        .max(15),
+                      cs: z.string().uuid().nullable(),
+                    }),
+                  )
+                  .max(30)
+                  .default([]),
               })
               .optional(),
           })

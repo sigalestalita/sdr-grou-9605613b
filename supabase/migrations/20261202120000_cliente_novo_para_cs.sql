@@ -7,7 +7,7 @@ RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path TO 'public' AS $
 DECLARE
   cfg jsonb; nc jsonb; d record; c record; f record;
   tv text; consultoria boolean; regra text; pool uuid[]; escolhido uuid; motivo text;
-  cursor_ int; etapa text; uid text; acao text; manter text[]; tipos text[];
+  cursor_ int; rg jsonb; etapa text; uid text; acao text; manter text[]; tipos text[];
 BEGIN
   SELECT value INTO cfg FROM cs_settings WHERE key = 'routing' FOR UPDATE;
   nc := coalesce(cfg->'novo_cliente', '{}'::jsonb);
@@ -50,7 +50,16 @@ BEGIN
     acao := CASE WHEN f.ativo THEN 'mantido' ELSE 'reativado' END;
   ELSE
     regra := coalesce(nullif(nc->>'regra', ''), 'rodizio');
-    IF consultoria AND nullif(cfg->>'consultoria_cs', '') IS NOT NULL THEN
+    -- Regras por campo (Configurações CS → Roteamento), na ordem: a primeira que bate escolhe o CS.
+    FOR rg IN SELECT * FROM jsonb_array_elements(coalesce(nc->'regras', '[]'::jsonb)) LOOP
+      CONTINUE WHEN nullif(rg->>'cs', '') IS NULL OR coalesce(jsonb_array_length(rg->'condicoes'), 0) = 0 OR coalesce((rg->>'ativa')::boolean, true) = false;
+      IF EXISTS (SELECT 1 FROM public.automacao_filtrar('negocio', rg->'condicoes', ARRAY[d.id::text])) THEN
+        escolhido := (rg->>'cs')::uuid; motivo := 'regra: ' || coalesce(nullif(rg->>'nome', ''), 'sem nome'); EXIT;
+      END IF;
+    END LOOP;
+    IF escolhido IS NOT NULL THEN
+      NULL;
+    ELSIF consultoria AND nullif(cfg->>'consultoria_cs', '') IS NOT NULL THEN
       escolhido := (cfg->>'consultoria_cs')::uuid; motivo := 'consultoria';
     ELSIF regra = 'fixo' AND nullif(nc->>'cs_fixo', '') IS NOT NULL THEN
       escolhido := (nc->>'cs_fixo')::uuid; motivo := 'CS fixo';

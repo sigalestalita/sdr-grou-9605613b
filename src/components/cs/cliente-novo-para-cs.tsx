@@ -2,11 +2,14 @@ import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
-import { Send } from "lucide-react";
+import { ArrowDown, ArrowUp, Plus, Send, Trash2 } from "lucide-react";
+import { LinhaCondicao } from "@/components/automacoes/linha-condicao";
+import { lerCatalogoDeCondicoes } from "@/lib/automacoes.functions";
+import type { Condicao } from "@/lib/automacoes/modelo";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { TIPOS_DE_VENDA, type NovoClienteCs } from "@/lib/cs-types";
+import { TIPOS_DE_VENDA, type NovoClienteCs, type RegraDeCs } from "@/lib/cs-types";
 import { enviarGanhosPendentesAoCs, enviosDeClienteNovo } from "@/lib/cs.functions";
 
 type Profile = { id: string; full_name: string | null; email: string | null };
@@ -80,9 +83,9 @@ export function ClienteNovoParaCs({
       </div>
       <p className="max-w-[80ch] text-[12.5px] text-muted-foreground">
         Quando um negócio vira <b>ganho</b> (no Compass ou vindo do RD), o Compass cria ou reativa a
-        ficha do cliente no CS e escolhe o CS por esta regra. Consultoria vai para o{" "}
-        <b>CS de consultorias</b> ({nome(consultoria)}). Se depois alguém criar o card no funil [CS]
-        do RD com outro dono, vale o do RD.
+        ficha do cliente no CS e escolhe o CS: primeiro pelas regras próprias, na ordem; se nenhuma
+        bater, consultoria vai para o <b>CS de consultorias</b> ({nome(consultoria)}). Se depois
+        alguém criar o card no funil [CS] do RD com outro dono, vale o do RD.
       </p>
 
       <div className="grid gap-3 sm:grid-cols-2">
@@ -139,6 +142,12 @@ export function ClienteNovoParaCs({
           </label>
         )}
       </div>
+
+      <RegrasProprias
+        regras={valor.regras ?? []}
+        mudar={(regras) => mudar({ ...valor, regras })}
+        profiles={profiles}
+      />
 
       <div className="space-y-1">
         <p className="text-xs text-muted-foreground">Tipos de venda que viram cliente novo no CS</p>
@@ -279,6 +288,162 @@ export function ClienteNovoParaCs({
           </div>
         </div>
       )}
+    </div>
+  );
+}
+
+/*
+ * Regras próprias da Grou para escolher o CS (porte, faixa de funcionários,
+ * segmento, UF, valor, produto, tipo de venda, executivo… qualquer campo do
+ * negócio ou da empresa). Avaliadas na ordem; a primeira que bate escolhe.
+ */
+function RegrasProprias({
+  regras,
+  mudar,
+  profiles,
+}: {
+  regras: RegraDeCs[];
+  mudar: (r: RegraDeCs[]) => void;
+  profiles: Profile[];
+}) {
+  const catFn = useServerFn(lerCatalogoDeCondicoes);
+  const cat = useQuery({
+    queryKey: ["catalogo-condicoes"],
+    queryFn: () => catFn(),
+    staleTime: 300_000,
+  });
+  const trocar = (i: number, r: RegraDeCs) => mudar(regras.map((x, j) => (j === i ? r : x)));
+  const mover = (i: number, d: -1 | 1) => {
+    const j = i + d;
+    if (j < 0 || j >= regras.length) return;
+    const n = [...regras];
+    [n[i], n[j]] = [n[j], n[i]];
+    mudar(n);
+  };
+  return (
+    <div className="space-y-2 rounded-md border bg-muted/20 p-2.5">
+      <div className="flex items-center gap-2">
+        <p className="text-xs font-medium">Regras próprias (antes da regra padrão)</p>
+        <Button
+          size="sm"
+          variant="outline"
+          className="ml-auto h-7"
+          onClick={() =>
+            mudar([
+              ...regras,
+              {
+                nome: `Regra ${regras.length + 1}`,
+                ativa: true,
+                condicoes: [{ campo: "empresa.num_funcionarios", op: "maior", valor: "500" }],
+                cs: null,
+              },
+            ])
+          }
+        >
+          <Plus className="mr-1 h-3.5 w-3.5" /> Regra
+        </Button>
+      </div>
+      {regras.length === 0 && (
+        <p className="text-[12px] text-muted-foreground">
+          Nenhuma. Ex.: "Mais de 500 funcionários → Marcela", "UF = SP → Isac", "Produto contém
+          Certificação → Tais". A primeira regra que bater escolhe o CS; se nenhuma bater, vale a
+          consultoria e depois a regra padrão abaixo.
+        </p>
+      )}
+      {regras.map((r, i) => (
+        <div
+          key={i}
+          className={`space-y-2 rounded-md border bg-background p-2 ${r.ativa ? "" : "opacity-60"}`}
+        >
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-[11px] font-semibold text-muted-foreground">{i + 1}.</span>
+            <Input
+              className="h-8 w-48"
+              value={r.nome}
+              onChange={(e) => trocar(i, { ...r, nome: e.target.value })}
+            />
+            <span className="text-[12px] text-muted-foreground">→ CS</span>
+            <select
+              value={r.cs ?? ""}
+              onChange={(e) => trocar(i, { ...r, cs: e.target.value || null })}
+              className="h-8 rounded-md border bg-background px-2 text-[13px]"
+            >
+              <option value="">escolha…</option>
+              {profiles.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.full_name || p.email}
+                </option>
+              ))}
+            </select>
+            <label className="flex items-center gap-1 text-[12px]">
+              <input
+                type="checkbox"
+                checked={r.ativa}
+                onChange={(e) => trocar(i, { ...r, ativa: e.target.checked })}
+              />
+              ativa
+            </label>
+            <div className="ml-auto flex gap-1">
+              <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => mover(i, -1)}>
+                <ArrowUp className="h-3.5 w-3.5" />
+              </Button>
+              <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => mover(i, 1)}>
+                <ArrowDown className="h-3.5 w-3.5" />
+              </Button>
+              <Button
+                size="icon"
+                variant="ghost"
+                className="h-7 w-7"
+                onClick={() => mudar(regras.filter((_, j) => j !== i))}
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+              </Button>
+            </div>
+          </div>
+          {cat.data ? (
+            <div className="space-y-1.5">
+              {r.condicoes.map((c, k) => (
+                <LinhaCondicao
+                  key={k}
+                  c={c as Condicao}
+                  entidade="negocio"
+                  catalogo={cat.data}
+                  onChange={(nc) =>
+                    trocar(i, {
+                      ...r,
+                      condicoes: r.condicoes.map((x, z) =>
+                        z === k ? (nc as RegraDeCs["condicoes"][number]) : x,
+                      ),
+                    })
+                  }
+                  onRemove={() =>
+                    trocar(i, { ...r, condicoes: r.condicoes.filter((_, z) => z !== k) })
+                  }
+                />
+              ))}
+              <button
+                type="button"
+                className="text-[11px] text-primary hover:underline"
+                onClick={() =>
+                  trocar(i, {
+                    ...r,
+                    condicoes: [...r.condicoes, { campo: "empresa.porte", op: "igual", valor: "" }],
+                  })
+                }
+              >
+                + condição (todas precisam bater)
+              </button>
+              {(!r.cs || r.condicoes.length === 0) && (
+                <p className="text-[11px] text-warning">
+                  Regra sem CS ou sem condição não é usada.
+                </p>
+              )}
+            </div>
+          ) : (
+            <p className="text-[12px] text-muted-foreground">Carregando campos…</p>
+          )}
+        </div>
+      ))}
     </div>
   );
 }
