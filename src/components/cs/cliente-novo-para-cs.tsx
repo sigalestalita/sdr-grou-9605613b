@@ -152,6 +152,7 @@ export function ClienteNovoParaCs({
         regras={valor.regras ?? []}
         mudar={(regras) => mudar({ ...valor, regras })}
         profiles={profiles}
+        nenhum="Não vai para o CS"
       />
 
       <div className="space-y-1">
@@ -310,6 +311,7 @@ export function RegrasProprias({
   profiles,
   quem = "CS",
   ajuda,
+  nenhum,
 }: {
   regras: RegraDeCs[];
   mudar: (r: RegraDeCs[]) => void;
@@ -317,6 +319,8 @@ export function RegrasProprias({
   /** O que a regra escolhe: "CS" ou "Dono". */
   quem?: string;
   ajuda?: string;
+  /** Rótulo da opção "não escolhe ninguém" (ex.: "Não vai para o CS"). Sem ele, a opção não aparece. */
+  nenhum?: string;
 }) {
   const catFn = useServerFn(lerCatalogoDeCondicoes);
   const cat = useQuery({
@@ -375,22 +379,31 @@ export function RegrasProprias({
             />
             <span className="text-[12px] text-muted-foreground">→ {quem}</span>
             <select
-              value={emRodizio(r) ? "__rodizio" : (r.cs ?? "")}
+              value={
+                r.modo === "nenhum" && nenhum
+                  ? "__nenhum"
+                  : emRodizio(r)
+                    ? "__rodizio"
+                    : (r.cs ?? "")
+              }
               onChange={(e) =>
-                e.target.value === "__rodizio"
-                  ? trocar(i, {
-                      ...r,
-                      modo: "rodizio",
-                      cs: null,
-                      rodizio: r.rodizio ?? [],
-                      cursor: 0,
-                    })
-                  : trocar(i, { ...r, modo: "cs", cs: e.target.value || null, rodizio: [] })
+                e.target.value === "__nenhum"
+                  ? trocar(i, { ...r, modo: "nenhum", cs: null, rodizio: [] })
+                  : e.target.value === "__rodizio"
+                    ? trocar(i, {
+                        ...r,
+                        modo: "rodizio",
+                        cs: null,
+                        rodizio: r.rodizio ?? [],
+                        cursor: 0,
+                      })
+                    : trocar(i, { ...r, modo: "cs", cs: e.target.value || null, rodizio: [] })
               }
               className="h-8 rounded-md border bg-background px-2 text-[13px]"
             >
               <option value="">escolha…</option>
               <option value="__rodizio">Rodízio entre…</option>
+              {nenhum && <option value="__nenhum">{nenhum}</option>}
               {profiles.map((p) => (
                 <option key={p.id} value={p.id}>
                   {p.full_name || p.email}
@@ -422,7 +435,7 @@ export function RegrasProprias({
               </Button>
             </div>
           </div>
-          {emRodizio(r) && (
+          {r.modo !== "nenhum" && emRodizio(r) && (
             <div className="flex flex-wrap items-center gap-1">
               <span className="text-[11px] text-muted-foreground">Rodízio entre:</span>
               {profiles.map((p) => {
@@ -482,7 +495,8 @@ export function RegrasProprias({
               >
                 + condição (todas precisam bater)
               </button>
-              {((!r.cs && !(r.rodizio ?? []).length) || r.condicoes.length === 0) && (
+              {((r.modo !== "nenhum" && !r.cs && !(r.rodizio ?? []).length) ||
+                r.condicoes.length === 0) && (
                 <p className="text-[11px] text-warning">
                   Regra sem {quem} ou sem condição não é usada.
                 </p>
@@ -535,6 +549,7 @@ export function DonoDaCarteira({
         mudar={(regras) => mudar({ ...valor, regras })}
         profiles={profiles}
         quem="Dono"
+        nenhum="Fica sem dono (gestão define)"
         ajuda='Nenhuma. Ex.: "Mais de 200 funcionários → rodízio Tais e Maicon", "Consultoria → Mariana". Se nenhuma bater, vale o padrão abaixo.'
       />
       <div className="grid gap-3 sm:grid-cols-2">

@@ -54,8 +54,17 @@ BEGIN
     -- Regras por campo (Configurações CS → Roteamento), na ordem: a primeira que bate escolhe o CS.
     FOR rg, ri IN SELECT x.r, x.i - 1 FROM jsonb_array_elements(coalesce(nc->'regras', '[]'::jsonb)) WITH ORDINALITY AS x(r, i) LOOP
       CONTINUE WHEN coalesce(jsonb_array_length(rg->'condicoes'), 0) = 0 OR coalesce((rg->>'ativa')::boolean, true) = false;
-      CONTINUE WHEN nullif(rg->>'cs', '') IS NULL AND coalesce(jsonb_array_length(rg->'rodizio'), 0) = 0;
+      CONTINUE WHEN coalesce(rg->>'modo', '') <> 'nenhum' AND nullif(rg->>'cs', '') IS NULL AND coalesce(jsonb_array_length(rg->'rodizio'), 0) = 0;
       IF EXISTS (SELECT 1 FROM public.automacao_filtrar('negocio', rg->'condicoes', ARRAY[d.id::text])) THEN
+        -- Regra "Não vai para o CS": a venda que bate não cria ficha (ex.: venda sem Licença PDA).
+        IF rg->>'modo' = 'nenhum' THEN
+          motivo := 'regra: ' || coalesce(nullif(rg->>'nome', ''), 'sem nome') || ' (não vai para o CS)';
+          INSERT INTO integration_logs (provider, action, status, detail)
+          VALUES ('compass', 'cliente_novo_cs', 'ok',
+                  jsonb_build_object('deal_id', d.id, 'empresa', c.nome, 'tipo_venda', tv, 'valor', d.amount,
+                                     'regra', motivo, 'acao', 'ignorado', 'origem', _origem));
+          RETURN jsonb_build_object('acao', 'ignorado', 'motivo', motivo);
+        END IF;
         IF coalesce(jsonb_array_length(rg->'rodizio'), 0) > 0 THEN
           -- Rodízio entre os CS da regra, com a vez guardada na própria regra.
           rpool := ARRAY(SELECT u::uuid FROM jsonb_array_elements_text(rg->'rodizio') WITH ORDINALITY AS y(u, k)

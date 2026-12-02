@@ -31,8 +31,13 @@ BEGIN
 
   FOR rg, ri IN SELECT x.r, x.i - 1 FROM jsonb_array_elements(coalesce(ct->'regras', '[]'::jsonb)) WITH ORDINALITY AS x(r, i) LOOP
     CONTINUE WHEN coalesce(jsonb_array_length(rg->'condicoes'), 0) = 0 OR coalesce((rg->>'ativa')::boolean, true) = false;
-    CONTINUE WHEN nullif(rg->>'cs', '') IS NULL AND coalesce(jsonb_array_length(rg->'rodizio'), 0) = 0;
+    CONTINUE WHEN coalesce(rg->>'modo', '') <> 'nenhum' AND nullif(rg->>'cs', '') IS NULL AND coalesce(jsonb_array_length(rg->'rodizio'), 0) = 0;
     IF EXISTS (SELECT 1 FROM public.automacao_filtrar('negocio', rg->'condicoes', ARRAY[d.id::text])) THEN
+      -- Regra "Fica sem dono": a gestão define (não cai no padrão "quem vendeu").
+      IF rg->>'modo' = 'nenhum' THEN
+        motivo := 'regra: ' || coalesce(nullif(rg->>'nome', ''), 'sem nome') || ' (sem dono: gestão define)';
+        EXIT;
+      END IF;
       IF coalesce(jsonb_array_length(rg->'rodizio'), 0) > 0 THEN
         rpool := ARRAY(SELECT u::uuid FROM jsonb_array_elements_text(rg->'rodizio') WITH ORDINALITY AS y(u, k) ORDER BY k);
         rcur := coalesce((rg->>'cursor')::int, 0);
@@ -46,7 +51,7 @@ BEGIN
     END IF;
   END LOOP;
 
-  IF escolhido IS NULL AND coalesce(ct->>'padrao', 'vendedor') = 'vendedor' THEN
+  IF escolhido IS NULL AND motivo IS NULL AND coalesce(ct->>'padrao', 'vendedor') = 'vendedor' THEN
     vendedor := coalesce(d.executivo_user_id, d.owner_user_id);
     -- SDR não é vendedor (o lead dela vira agenda, não venda): aí a gestão define.
     IF vendedor IS NOT NULL AND NOT (

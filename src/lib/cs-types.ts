@@ -323,8 +323,11 @@ export type RegraDeCs = {
     dias?: number;
     ref?: string;
   }>;
-  /** "cs" = um CS fixo; "rodizio" = alterna entre os da lista. */
-  modo?: "cs" | "rodizio";
+  /**
+   * "cs" = um CS fixo; "rodizio" = alterna entre os da lista; "nenhum" = a venda
+   * que bate não vai para o CS (ou, na carteira, fica sem dono para a gestão definir).
+   */
+  modo?: "cs" | "rodizio" | "nenhum";
   /** Um CS fixo para a regra… */
   cs: string | null;
   /** …ou rodízio entre estes CS (dois ou mais), com a vez guardada na própria regra. */
