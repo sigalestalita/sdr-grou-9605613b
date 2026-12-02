@@ -1,5 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { ContasComAlerta } from "@/components/inicio/contas-com-alerta";
+import { OkrsNoInicio } from "@/components/okrs/okrs-no-inicio";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -203,7 +204,8 @@ function WelcomePage() {
         !d.show.executivo &&
         !d.show.cs &&
         !d.show.gestaoSdr &&
-        !d.show.gestaoComercial && (
+        !d.show.gestaoComercial &&
+        !d.show.okrs && (
           <Section icon={LifeBuoy} title={d.blocosEscolhidos ? "Nada escolhido" : "Sem time ainda"}>
             <Empty>
               {d.blocosEscolhidos
@@ -217,6 +219,14 @@ function WelcomePage() {
 
       {/* Gestão: contas com algo pedindo ação em algum time. */}
       {d?.show.alertas && viewingSelf && <ContasComAlerta />}
+
+      {d?.show.okrs && (
+        <OkrsNoInicio
+          equipes={d.viewing.equipes}
+          gestaoGeral={viewingSelf && d.me.isManager}
+          pessoaId={d.viewing.id}
+        />
+      )}
 
       {/* ---------------- SDR: o que fazer agora ---------------- */}
       {d?.sdr && (
@@ -516,6 +526,7 @@ const NOME_DO_BLOCO: Record<BlocoInicio, string> = {
   executivo: "Executivo comercial",
   gestaoComercial: "Comercial do mês (gestão)",
   cs: "Customer Success",
+  okrs: "OKRs do time",
 };
 
 /**
