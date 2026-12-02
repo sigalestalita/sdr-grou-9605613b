@@ -70,6 +70,7 @@ import { Route as AppUsuariosRouteImport } from './routes/_app.usuarios'
 import { Route as AppWhatsappRouteImport } from './routes/_app.whatsapp'
 import { Route as PropostaTokenRouteImport } from './routes/proposta.$token'
 import { Route as ReuniaoTokenRouteImport } from './routes/reuniao.$token'
+import { Route as RevisaoTokenRouteImport } from './routes/revisao.$token'
 import { Route as AppAnalyticsChatThreadIdRouteImport } from './routes/_app.analytics-chat.$threadId'
 import { Route as AppEmailMarketingIndexRouteImport } from './routes/_app.email-marketing.index'
 import { Route as AppEmailMarketingDescadastrosRouteImport } from './routes/_app.email-marketing.descadastros'
@@ -438,6 +439,11 @@ const PropostaTokenRoute = PropostaTokenRouteImport.update({
 const ReuniaoTokenRoute = ReuniaoTokenRouteImport.update({
   id: '/reuniao/$token',
   path: '/reuniao/$token',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const RevisaoTokenRoute = RevisaoTokenRouteImport.update({
+  id: '/revisao/$token',
+  path: '/revisao/$token',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AppAnalyticsChatThreadIdRoute =
@@ -858,6 +864,7 @@ export interface FileRoutesByFullPath {
   '/whatsapp': typeof AppWhatsappRouteWithChildren
   '/proposta/$token': typeof PropostaTokenRoute
   '/reuniao/$token': typeof ReuniaoTokenRoute
+  '/revisao/$token': typeof RevisaoTokenRoute
   '/analytics-chat/$threadId': typeof AppAnalyticsChatThreadIdRoute
   '/email-marketing/descadastros': typeof AppEmailMarketingDescadastrosRoute
   '/email-marketing/segmentos': typeof AppEmailMarketingSegmentosRoute
@@ -983,6 +990,7 @@ export interface FileRoutesByTo {
   '/usuarios': typeof AppUsuariosRoute
   '/proposta/$token': typeof PropostaTokenRoute
   '/reuniao/$token': typeof ReuniaoTokenRoute
+  '/revisao/$token': typeof RevisaoTokenRoute
   '/analytics-chat/$threadId': typeof AppAnalyticsChatThreadIdRoute
   '/email-marketing/descadastros': typeof AppEmailMarketingDescadastrosRoute
   '/email-marketing/segmentos': typeof AppEmailMarketingSegmentosRoute
@@ -1112,6 +1120,7 @@ export interface FileRoutesById {
   '/_app/whatsapp': typeof AppWhatsappRouteWithChildren
   '/proposta/$token': typeof PropostaTokenRoute
   '/reuniao/$token': typeof ReuniaoTokenRoute
+  '/revisao/$token': typeof RevisaoTokenRoute
   '/_app/analytics-chat/$threadId': typeof AppAnalyticsChatThreadIdRoute
   '/_app/email-marketing/descadastros': typeof AppEmailMarketingDescadastrosRoute
   '/_app/email-marketing/segmentos': typeof AppEmailMarketingSegmentosRoute
@@ -1241,6 +1250,7 @@ export interface FileRouteTypes {
     | '/whatsapp'
     | '/proposta/$token'
     | '/reuniao/$token'
+    | '/revisao/$token'
     | '/analytics-chat/$threadId'
     | '/email-marketing/descadastros'
     | '/email-marketing/segmentos'
@@ -1366,6 +1376,7 @@ export interface FileRouteTypes {
     | '/usuarios'
     | '/proposta/$token'
     | '/reuniao/$token'
+    | '/revisao/$token'
     | '/analytics-chat/$threadId'
     | '/email-marketing/descadastros'
     | '/email-marketing/segmentos'
@@ -1494,6 +1505,7 @@ export interface FileRouteTypes {
     | '/_app/whatsapp'
     | '/proposta/$token'
     | '/reuniao/$token'
+    | '/revisao/$token'
     | '/_app/analytics-chat/$threadId'
     | '/_app/email-marketing/descadastros'
     | '/_app/email-marketing/segmentos'
@@ -1571,6 +1583,7 @@ export interface RootRouteChildren {
   ResetPasswordRoute: typeof ResetPasswordRoute
   PropostaTokenRoute: typeof PropostaTokenRoute
   ReuniaoTokenRoute: typeof ReuniaoTokenRoute
+  RevisaoTokenRoute: typeof RevisaoTokenRoute
   ApiPublicIntegracaoRoute: typeof ApiPublicIntegracaoRoute
   ApiPublicContaAzulCallbackRoute: typeof ApiPublicContaAzulCallbackRoute
   ApiPublicCsEmailInboundRoute: typeof ApiPublicCsEmailInboundRoute
@@ -2041,6 +2054,13 @@ declare module '@tanstack/react-router' {
       path: '/reuniao/$token'
       fullPath: '/reuniao/$token'
       preLoaderRoute: typeof ReuniaoTokenRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/revisao/$token': {
+      id: '/revisao/$token'
+      path: '/revisao/$token'
+      fullPath: '/revisao/$token'
+      preLoaderRoute: typeof RevisaoTokenRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/_app/analytics-chat/$threadId': {
@@ -2708,6 +2728,7 @@ const rootRouteChildren: RootRouteChildren = {
   ResetPasswordRoute: ResetPasswordRoute,
   PropostaTokenRoute: PropostaTokenRoute,
   ReuniaoTokenRoute: ReuniaoTokenRoute,
+  RevisaoTokenRoute: RevisaoTokenRoute,
   ApiPublicIntegracaoRoute: ApiPublicIntegracaoRoute,
   ApiPublicContaAzulCallbackRoute: ApiPublicContaAzulCallbackRoute,
   ApiPublicCsEmailInboundRoute: ApiPublicCsEmailInboundRoute,

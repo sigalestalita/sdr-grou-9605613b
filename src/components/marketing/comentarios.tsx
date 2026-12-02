@@ -4,6 +4,7 @@ import { useMutation } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Check, MessageCircle, Undo2 } from "lucide-react";
 import { comentarPlano, resolverComentario } from "@/lib/marketing-comentarios.functions";
+import { responderComentario } from "@/lib/marketing-revisao.functions";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -17,14 +18,20 @@ type Comentario = {
   peca_chave: string | null;
   updated_at: string;
   created_at: string;
+  revisor_id?: string | null;
+  trecho?: string | null;
+  origem?: string;
+  resposta_de?: string | null;
 };
 export function Comentarios({
   id,
   comentarios,
   pessoas,
+  revisores = [],
   pecas,
   atualizar,
 }: {
+  revisores?: Array<{ id: string; nome: string }>;
   id: string;
   comentarios: Comentario[];
   pessoas: Array<{ id: string; nome: string }>;
@@ -33,6 +40,20 @@ export function Comentarios({
 }) {
   const comentar = useServerFn(comentarPlano);
   const resolver = useServerFn(resolverComentario);
+  const responderFn = useServerFn(responderComentario);
+  const [respostas, setRespostas] = useState<Record<string, string>>({});
+  const responder = useMutation({
+    mutationFn: (v: { comentario_id: string; texto: string }) => responderFn({ data: v }),
+    onSuccess: async (_r, v) => {
+      setRespostas((x) => ({ ...x, [v.comentario_id]: "" }));
+      await atualizar();
+    },
+    onError: (e) => toast.error(e.message),
+  });
+  const nomeDe = (c: Comentario) =>
+    c.revisor_id
+      ? `${revisores.find((r) => r.id === c.revisor_id)?.nome ?? "Revisor"} (pelo link)`
+      : (pessoas.find((p) => p.id === c.autor)?.nome ?? "Colaborador");
   const [texto, setTexto] = useState("");
   const [peca, setPeca] = useState("");
   const [bloqueante, setBloqueante] = useState(false);
@@ -50,12 +71,13 @@ export function Comentarios({
     },
     onError: (e) => toast.error(e.message),
   });
-  const visiveis = comentarios.filter((c) => !peca || c.peca_chave === peca);
+  const visiveis = comentarios.filter((c) => !c.resposta_de && (!peca || c.peca_chave === peca));
+  const respostasDe = (id: string) => comentarios.filter((c) => c.resposta_de === id);
   return (
     <section className="space-y-4 border-t pt-5">
       <h2 className="flex items-center gap-2 font-semibold">
         <MessageCircle className="h-4 w-4" />
-        Comentários · {comentarios.filter((c) => !c.resolvido).length} abertos
+        Comentários · {comentarios.filter((c) => !c.resolvido && !c.resposta_de).length} abertos
       </h2>
       <Campo nome="Comentários">
         <select className={SELECT} value={peca} onChange={(e) => setPeca(e.target.value)}>
@@ -72,12 +94,43 @@ export function Comentarios({
           <li key={c.id} className="flex items-start justify-between gap-4 py-3">
             <div className="min-w-0">
               <p className="text-xs text-muted-foreground">
-                {pessoas.find((p) => p.id === c.autor)?.nome ?? "Colaborador"} ·{" "}
-                {c.peca_chave ?? "Geral"} · {new Date(c.created_at).toLocaleString("pt-BR")}
+                {nomeDe(c)} · {c.peca_chave ?? "Geral"} ·{" "}
+                {new Date(c.created_at).toLocaleString("pt-BR")}
                 {c.bloqueante ? " · Bloqueante" : ""}
                 {c.resolvido ? " · Resolvido" : ""}
               </p>
+              {c.trecho && (
+                <blockquote className="mt-1 border-l-2 border-amber-400 bg-amber-50 px-2 text-xs italic">
+                  “{c.trecho}”
+                </blockquote>
+              )}
               <p className="mt-1 whitespace-pre-wrap break-words text-sm">{c.texto}</p>
+              {respostasDe(c.id).map((r) => (
+                <p key={r.id} className="mt-1 border-l-2 pl-2 text-xs">
+                  <span className="text-muted-foreground">{nomeDe(r)}: </span>
+                  {r.texto}
+                </p>
+              ))}
+              {c.origem === "link" && (
+                <div className="mt-2 flex gap-2">
+                  <input
+                    className="h-8 min-w-0 flex-1 rounded border px-2 text-xs"
+                    placeholder="Responder ao revisor (ele vê no link)"
+                    value={respostas[c.id] ?? ""}
+                    onChange={(e) => setRespostas((x) => ({ ...x, [c.id]: e.target.value }))}
+                  />
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={responder.isPending || !(respostas[c.id] ?? "").trim()}
+                    onClick={() =>
+                      responder.mutate({ comentario_id: c.id, texto: respostas[c.id]! })
+                    }
+                  >
+                    Responder
+                  </Button>
+                </div>
+              )}
             </div>
             <Button
               variant="ghost"

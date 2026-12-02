@@ -39,6 +39,8 @@ import { RegrasSchema } from "@/lib/email-marketing/regras";
 import { Campo, SELECT, statusNome } from "@/components/marketing/campos";
 import { Briefing } from "@/components/marketing/briefing";
 import { Comentarios } from "@/components/marketing/comentarios";
+import { PainelRevisores } from "@/components/marketing/revisores";
+import { revisoesDoPlano } from "@/lib/marketing-revisao.functions";
 import {
   WhatsAppDaPeca,
   TarefaDaPeca,
@@ -95,6 +97,11 @@ function PlanoPage() {
     queryFn: () => ver({ data: { id } }),
   });
   const { data: opcoes } = useQuery({ queryKey: ["marketing-gerador"], queryFn: () => catalogo() });
+  const verRevisoes = useServerFn(revisoesDoPlano);
+  const revisoes = useQuery({
+    queryKey: ["marketing-revisoes", id],
+    queryFn: () => verRevisoes({ data: { plano_id: id } }),
+  });
   const [ed, setEd] = useState<Edicao | null>(null);
   const [dirty, setDirty] = useState(false);
   const [selecionada, setSelecionada] = useState(0);
@@ -160,6 +167,7 @@ function PlanoPage() {
   const atualizar = async () => {
     await Promise.all([
       qc.invalidateQueries({ queryKey: ["marketing-plano", id] }),
+      qc.invalidateQueries({ queryKey: ["marketing-revisoes", id] }),
       qc.invalidateQueries({ queryKey: ["marketing-gerador"] }),
       qc.invalidateQueries({ queryKey: ["marketing-checks", id] }),
       qc.invalidateQueries({ queryKey: ["email-mkt"] }),
@@ -242,7 +250,8 @@ function PlanoPage() {
     .safeParse(data?.criados);
   if (error) return <main className="p-6 text-destructive">{error.message}</main>;
   if (!ed || !data) return <main className="p-6 text-muted-foreground">Carregando plano…</main>;
-  const editavel = data.gestor || ["rascunho", "em_revisao"].includes(data.status);
+  const editavel =
+    data.gestor || ["rascunho", "em_revisao", "aprovado_solicitantes"].includes(data.status);
   const peca = ed.plano.regua[selecionada];
   const patchPeca = (patch: Partial<z.infer<typeof PecaSchema>>) =>
     plano({ regua: ed.plano.regua.map((p, i) => (i === selecionada ? { ...p, ...patch } : p)) });
@@ -293,7 +302,7 @@ function PlanoPage() {
                 variant="outline"
                 disabled={
                   acao.isPending ||
-                  data.status !== "em_revisao" ||
+                  !["em_revisao", "aprovado_solicitantes"].includes(data.status) ||
                   comentariosBloqueiam(data.comentarios) ||
                   avisos.some((a) => a.nivel === "erro") ||
                   !!checkError ||
@@ -333,6 +342,13 @@ function PlanoPage() {
           )}
         </div>
       </header>
+      <PainelRevisores
+        id={id}
+        podePedir={data.gestor || data.criado_por === data.eu}
+        pecas={ed.plano.regua.map((p) => p.chave)}
+        dados={revisoes.data}
+        atualizar={atualizar}
+      />
       {acao.isPending && (
         <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
           <Loader2 className="h-4 w-4 animate-spin" />
@@ -876,6 +892,7 @@ function PlanoPage() {
         id={id}
         comentarios={data.comentarios}
         pessoas={data.pessoas}
+        revisores={revisoes.data?.revisores ?? []}
         pecas={ed.plano.regua.map((p) => p.chave)}
         atualizar={atualizar}
       />

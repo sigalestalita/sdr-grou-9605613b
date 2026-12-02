@@ -114,6 +114,7 @@ export async function verPlanoNucleo(ctx: CtxNucleo, data: z.infer<typeof IdSche
   }
   return {
     ...r,
+    eu: ctx.userId,
     plano,
     gestor,
     comentarios: ok(comentarios),
@@ -145,6 +146,13 @@ export async function salvarPlanoNucleo(ctx: CtxNucleo, data: z.infer<typeof Sal
         .maybeSingle(),
     );
     if (!r) throw new Error("O plano mudou ou não pode ser editado. Atualize a página.");
+    // Peça aprovada pelo link que mudou volta a pendente e o revisor recebe o link de novo.
+    try {
+      const { sincronizarRevisoes } = await import("./marketing/revisao.server");
+      await sincronizarRevisoes(id);
+    } catch (e) {
+      console.error("[revisao] sincronizar", e instanceof Error ? e.message : e);
+    }
     return r;
   }
   return ok(
@@ -337,7 +345,7 @@ export async function mudarStatusPlanoNucleo(ctx: CtxNucleo, data: z.infer<typeo
   const p = await verPlanoNucleo(ctx, data);
   if (data.status === "em_revisao" && p.status !== "rascunho")
     throw new Error("Só rascunhos podem ser enviados para revisão.");
-  if (data.status === "aprovado" && p.status !== "em_revisao")
+  if (data.status === "aprovado" && !["em_revisao", "aprovado_solicitantes"].includes(p.status))
     throw new Error("Envie para revisão antes de aprovar.");
   if (data.status === "rascunho") {
     if (p.status !== "em_revisao" || !data.comentario.trim())

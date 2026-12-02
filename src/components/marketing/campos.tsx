@@ -12,6 +12,7 @@ export function Campo({ nome, children }: { nome: string; children: ReactNode })
 export const statusNome: Record<string, string> = {
   rascunho: "Rascunho",
   em_revisao: "Em revisão",
+  aprovado_solicitantes: "Aprovado pelos solicitantes",
   aprovado: "Aprovado",
   publicado: "Publicado",
   arquivado: "Arquivado",

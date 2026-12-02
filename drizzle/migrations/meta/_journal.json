@@ -246,6 +246,27 @@
       "when": 1796211691936,
       "tag": "0034_mkt_resultados",
       "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "7",
+      "when": 1796214363686,
+      "tag": "0035_mkt_revisao_por_link",
+      "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1796214457145,
+      "tag": "0036_mkt_revisor_pecas_conteudo",
+      "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1796214938361,
+      "tag": "0037_mkt_estimativa_plano_fix",
+      "breakpoints": true
     }
   ]
 }

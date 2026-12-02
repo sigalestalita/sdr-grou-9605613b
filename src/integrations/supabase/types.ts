@@ -5830,41 +5830,142 @@ export type Database = {
       mkt_plano_comentarios: {
         Row: {
           autor: string
+          avisado_em: string | null
           bloqueante: boolean
           created_at: string
           id: string
+          origem: string
           peca_chave: string | null
           plano_id: string
           resolvido: boolean
+          resposta_de: string | null
+          revisor_id: string | null
           texto: string
+          trecho: string | null
+          trecho_fim: number | null
+          trecho_inicio: number | null
           updated_at: string
         }
         ComputedFields: never
         Insert: {
           autor?: string
+          avisado_em?: string | null
           bloqueante?: boolean
           created_at?: string
           id?: string
+          origem?: string
           peca_chave?: string | null
           plano_id: string
           resolvido?: boolean
+          resposta_de?: string | null
+          revisor_id?: string | null
           texto: string
+          trecho?: string | null
+          trecho_fim?: number | null
+          trecho_inicio?: number | null
           updated_at?: string
         }
         Update: {
           autor?: string
+          avisado_em?: string | null
           bloqueante?: boolean
           created_at?: string
           id?: string
+          origem?: string
           peca_chave?: string | null
           plano_id?: string
           resolvido?: boolean
+          resposta_de?: string | null
+          revisor_id?: string | null
           texto?: string
+          trecho?: string | null
+          trecho_fim?: number | null
+          trecho_inicio?: number | null
           updated_at?: string
         }
         Relationships: [
           {
             foreignKeyName: "mkt_plano_comentarios_plano_id_fkey"
+            columns: ["plano_id"]
+            isOneToOne: false
+            referencedRelation: "mkt_planos"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "mkt_plano_comentarios_resposta_de_fkey"
+            columns: ["resposta_de"]
+            isOneToOne: false
+            referencedRelation: "mkt_plano_comentarios"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "mkt_plano_comentarios_revisor_id_fkey"
+            columns: ["revisor_id"]
+            isOneToOne: false
+            referencedRelation: "mkt_plano_revisores"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      mkt_plano_revisores: {
+        Row: {
+          base_aprovada: Json | null
+          created_at: string
+          criado_por: string
+          decidido_em: string | null
+          email: string
+          enviado_em: string | null
+          expira_em: string
+          id: string
+          nome: string
+          plano_id: string
+          revogado_em: string | null
+          status: string
+          token_hash: string
+          ultimo_acesso_em: string | null
+          ultimo_aviso_em: string | null
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          base_aprovada?: Json | null
+          created_at?: string
+          criado_por: string
+          decidido_em?: string | null
+          email: string
+          enviado_em?: string | null
+          expira_em: string
+          id?: string
+          nome: string
+          plano_id: string
+          revogado_em?: string | null
+          status?: string
+          token_hash: string
+          ultimo_acesso_em?: string | null
+          ultimo_aviso_em?: string | null
+          updated_at?: string
+        }
+        Update: {
+          base_aprovada?: Json | null
+          created_at?: string
+          criado_por?: string
+          decidido_em?: string | null
+          email?: string
+          enviado_em?: string | null
+          expira_em?: string
+          id?: string
+          nome?: string
+          plano_id?: string
+          revogado_em?: string | null
+          status?: string
+          token_hash?: string
+          ultimo_acesso_em?: string | null
+          ultimo_aviso_em?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "mkt_plano_revisores_plano_id_fkey"
             columns: ["plano_id"]
             isOneToOne: false
             referencedRelation: "mkt_planos"
@@ -5938,6 +6039,94 @@ export type Database = {
           updated_at?: string
         }
         Relationships: []
+      }
+      mkt_revisor_eventos: {
+        Row: {
+          created_at: string
+          detalhe: NonNullable<Json>
+          id: string
+          peca_chave: string | null
+          plano_id: string
+          revisor_id: string | null
+          tipo: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          detalhe?: NonNullable<Json>
+          id?: string
+          peca_chave?: string | null
+          plano_id: string
+          revisor_id?: string | null
+          tipo: string
+        }
+        Update: {
+          created_at?: string
+          detalhe?: NonNullable<Json>
+          id?: string
+          peca_chave?: string | null
+          plano_id?: string
+          revisor_id?: string | null
+          tipo?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "mkt_revisor_eventos_plano_id_fkey"
+            columns: ["plano_id"]
+            isOneToOne: false
+            referencedRelation: "mkt_planos"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "mkt_revisor_eventos_revisor_id_fkey"
+            columns: ["revisor_id"]
+            isOneToOne: false
+            referencedRelation: "mkt_plano_revisores"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      mkt_revisor_pecas: {
+        Row: {
+          anterior: Json | null
+          conteudo: Json | null
+          decidido_em: string | null
+          hash: string
+          mudou_em: string | null
+          peca_chave: string
+          revisor_id: string
+          status: string
+        }
+        ComputedFields: never
+        Insert: {
+          anterior?: Json | null
+          conteudo?: Json | null
+          decidido_em?: string | null
+          hash: string
+          mudou_em?: string | null
+          peca_chave: string
+          revisor_id: string
+          status?: string
+        }
+        Update: {
+          anterior?: Json | null
+          conteudo?: Json | null
+          decidido_em?: string | null
+          hash?: string
+          mudou_em?: string | null
+          peca_chave?: string
+          revisor_id?: string
+          status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "mkt_revisor_pecas_revisor_id_fkey"
+            columns: ["revisor_id"]
+            isOneToOne: false
+            referencedRelation: "mkt_plano_revisores"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       notificacoes: {
         Row: {
@@ -8896,6 +9085,10 @@ export type Database = {
       }
       mkt_devolver_plano: {
         Args: { _id: string; _texto: string; _versao: string }
+        Returns: Json
+      }
+      mkt_estimativa_plano: {
+        Args: { _pecas: Json; _publicos: Json }
         Returns: Json
       }
       mkt_funil_plano: {
