@@ -106,6 +106,7 @@ import { Route as ApiPublicHooksMetaLeadsRouteImport } from './routes/api/public
 import { Route as ApiPublicHooksMirrorRdRouteImport } from './routes/api/public/hooks/mirror-rd'
 import { Route as ApiPublicHooksNotifyEscalationsRouteImport } from './routes/api/public/hooks/notify-escalations'
 import { Route as ApiPublicHooksNotifyRedListRouteImport } from './routes/api/public/hooks/notify-red-list'
+import { Route as ApiPublicHooksRdCsNovosRouteImport } from './routes/api/public/hooks/rd-cs-novos'
 import { Route as ApiPublicHooksRdMigracaoRouteImport } from './routes/api/public/hooks/rd-migracao'
 import { Route as ApiPublicHooksRdNegociosNovosRouteImport } from './routes/api/public/hooks/rd-negocios-novos'
 import { Route as ApiPublicHooksRdReleituraRouteImport } from './routes/api/public/hooks/rd-releitura'
@@ -628,6 +629,11 @@ const ApiPublicHooksNotifyRedListRoute =
     path: '/api/public/hooks/notify-red-list',
     getParentRoute: () => rootRouteImport,
   } as any)
+const ApiPublicHooksRdCsNovosRoute = ApiPublicHooksRdCsNovosRouteImport.update({
+  id: '/api/public/hooks/rd-cs-novos',
+  path: '/api/public/hooks/rd-cs-novos',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiPublicHooksRdMigracaoRoute =
   ApiPublicHooksRdMigracaoRouteImport.update({
     id: '/api/public/hooks/rd-migracao',
@@ -870,6 +876,7 @@ export interface FileRoutesByFullPath {
   '/api/public/hooks/mirror-rd': typeof ApiPublicHooksMirrorRdRoute
   '/api/public/hooks/notify-escalations': typeof ApiPublicHooksNotifyEscalationsRoute
   '/api/public/hooks/notify-red-list': typeof ApiPublicHooksNotifyRedListRoute
+  '/api/public/hooks/rd-cs-novos': typeof ApiPublicHooksRdCsNovosRoute
   '/api/public/hooks/rd-migracao': typeof ApiPublicHooksRdMigracaoRoute
   '/api/public/hooks/rd-negocios-novos': typeof ApiPublicHooksRdNegociosNovosRoute
   '/api/public/hooks/rd-releitura': typeof ApiPublicHooksRdReleituraRoute
@@ -991,6 +998,7 @@ export interface FileRoutesByTo {
   '/api/public/hooks/mirror-rd': typeof ApiPublicHooksMirrorRdRoute
   '/api/public/hooks/notify-escalations': typeof ApiPublicHooksNotifyEscalationsRoute
   '/api/public/hooks/notify-red-list': typeof ApiPublicHooksNotifyRedListRoute
+  '/api/public/hooks/rd-cs-novos': typeof ApiPublicHooksRdCsNovosRoute
   '/api/public/hooks/rd-migracao': typeof ApiPublicHooksRdMigracaoRoute
   '/api/public/hooks/rd-negocios-novos': typeof ApiPublicHooksRdNegociosNovosRoute
   '/api/public/hooks/rd-releitura': typeof ApiPublicHooksRdReleituraRoute
@@ -1116,6 +1124,7 @@ export interface FileRoutesById {
   '/api/public/hooks/mirror-rd': typeof ApiPublicHooksMirrorRdRoute
   '/api/public/hooks/notify-escalations': typeof ApiPublicHooksNotifyEscalationsRoute
   '/api/public/hooks/notify-red-list': typeof ApiPublicHooksNotifyRedListRoute
+  '/api/public/hooks/rd-cs-novos': typeof ApiPublicHooksRdCsNovosRoute
   '/api/public/hooks/rd-migracao': typeof ApiPublicHooksRdMigracaoRoute
   '/api/public/hooks/rd-negocios-novos': typeof ApiPublicHooksRdNegociosNovosRoute
   '/api/public/hooks/rd-releitura': typeof ApiPublicHooksRdReleituraRoute
@@ -1241,6 +1250,7 @@ export interface FileRouteTypes {
     | '/api/public/hooks/mirror-rd'
     | '/api/public/hooks/notify-escalations'
     | '/api/public/hooks/notify-red-list'
+    | '/api/public/hooks/rd-cs-novos'
     | '/api/public/hooks/rd-migracao'
     | '/api/public/hooks/rd-negocios-novos'
     | '/api/public/hooks/rd-releitura'
@@ -1362,6 +1372,7 @@ export interface FileRouteTypes {
     | '/api/public/hooks/mirror-rd'
     | '/api/public/hooks/notify-escalations'
     | '/api/public/hooks/notify-red-list'
+    | '/api/public/hooks/rd-cs-novos'
     | '/api/public/hooks/rd-migracao'
     | '/api/public/hooks/rd-negocios-novos'
     | '/api/public/hooks/rd-releitura'
@@ -1486,6 +1497,7 @@ export interface FileRouteTypes {
     | '/api/public/hooks/mirror-rd'
     | '/api/public/hooks/notify-escalations'
     | '/api/public/hooks/notify-red-list'
+    | '/api/public/hooks/rd-cs-novos'
     | '/api/public/hooks/rd-migracao'
     | '/api/public/hooks/rd-negocios-novos'
     | '/api/public/hooks/rd-releitura'
@@ -1538,6 +1550,7 @@ export interface RootRouteChildren {
   ApiPublicHooksMirrorRdRoute: typeof ApiPublicHooksMirrorRdRoute
   ApiPublicHooksNotifyEscalationsRoute: typeof ApiPublicHooksNotifyEscalationsRoute
   ApiPublicHooksNotifyRedListRoute: typeof ApiPublicHooksNotifyRedListRoute
+  ApiPublicHooksRdCsNovosRoute: typeof ApiPublicHooksRdCsNovosRoute
   ApiPublicHooksRdMigracaoRoute: typeof ApiPublicHooksRdMigracaoRoute
   ApiPublicHooksRdNegociosNovosRoute: typeof ApiPublicHooksRdNegociosNovosRoute
   ApiPublicHooksRdReleituraRoute: typeof ApiPublicHooksRdReleituraRoute
@@ -2246,6 +2259,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPublicHooksNotifyRedListRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/public/hooks/rd-cs-novos': {
+      id: '/api/public/hooks/rd-cs-novos'
+      path: '/api/public/hooks/rd-cs-novos'
+      fullPath: '/api/public/hooks/rd-cs-novos'
+      preLoaderRoute: typeof ApiPublicHooksRdCsNovosRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/hooks/rd-migracao': {
       id: '/api/public/hooks/rd-migracao'
       path: '/api/public/hooks/rd-migracao'
@@ -2640,6 +2660,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiPublicHooksMirrorRdRoute: ApiPublicHooksMirrorRdRoute,
   ApiPublicHooksNotifyEscalationsRoute: ApiPublicHooksNotifyEscalationsRoute,
   ApiPublicHooksNotifyRedListRoute: ApiPublicHooksNotifyRedListRoute,
+  ApiPublicHooksRdCsNovosRoute: ApiPublicHooksRdCsNovosRoute,
   ApiPublicHooksRdMigracaoRoute: ApiPublicHooksRdMigracaoRoute,
   ApiPublicHooksRdNegociosNovosRoute: ApiPublicHooksRdNegociosNovosRoute,
   ApiPublicHooksRdReleituraRoute: ApiPublicHooksRdReleituraRoute,
