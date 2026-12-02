@@ -239,6 +239,13 @@
       "when": 1796189113261,
       "tag": "0033_comentarios_acesso_autenticado",
       "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1796211691936,
+      "tag": "0034_mkt_resultados",
+      "breakpoints": true
     }
   ]
 }

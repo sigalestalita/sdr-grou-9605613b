@@ -3936,6 +3936,39 @@ export type Database = {
           },
         ]
       }
+      email_cliques: {
+        Row: {
+          campanha_id: string | null
+          created_at: string
+          envio_id: string
+          id: string
+          url: string
+        }
+        ComputedFields: never
+        Insert: {
+          campanha_id?: string | null
+          created_at?: string
+          envio_id: string
+          id?: string
+          url: string
+        }
+        Update: {
+          campanha_id?: string | null
+          created_at?: string
+          envio_id?: string
+          id?: string
+          url?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "email_cliques_envio_id_fkey"
+            columns: ["envio_id"]
+            isOneToOne: false
+            referencedRelation: "email_envios"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       email_descadastros: {
         Row: {
           campanha_id: string | null
@@ -5856,6 +5889,7 @@ export type Database = {
           perguntas: NonNullable<Json>
           plano: NonNullable<Json>
           publicado_em: string | null
+          resultados: NonNullable<Json>
           solicitante: string
           status: string
           updated_at: string
@@ -5877,6 +5911,7 @@ export type Database = {
           perguntas?: NonNullable<Json>
           plano?: NonNullable<Json>
           publicado_em?: string | null
+          resultados?: NonNullable<Json>
           solicitante?: string
           status?: string
           updated_at?: string
@@ -5897,6 +5932,7 @@ export type Database = {
           perguntas?: NonNullable<Json>
           plano?: NonNullable<Json>
           publicado_em?: string | null
+          resultados?: NonNullable<Json>
           solicitante?: string
           status?: string
           updated_at?: string
@@ -8849,9 +8885,40 @@ export type Database = {
         Returns: Json
       }
       mesclar_empresas: { Args: { _fica: string; _sai: string }; Returns: Json }
+      mkt_cliques_por_link: {
+        Args: { _ids: string[] }
+        Returns: {
+          campanha_id: string
+          cliques: number
+          unicos: number
+          url: string
+        }[]
+      }
       mkt_devolver_plano: {
         Args: { _id: string; _texto: string; _versao: string }
         Returns: Json
+      }
+      mkt_funil_plano: {
+        Args: { _limite?: number; _offset?: number; _plano: string }
+        Returns: Json
+      }
+      mkt_janela_plano: {
+        Args: { _plano: string }
+        Returns: Record<string, unknown>
+      }
+      mkt_linha_do_tempo: {
+        Args: { _emails: string[]; _whats: string[] }
+        Returns: {
+          aberturas: number
+          cliques: number
+          dia: string
+          envios: number
+          respostas: number
+        }[]
+      }
+      mkt_pode_ver_resultados: {
+        Args: Record<PropertyKey, never>
+        Returns: boolean
       }
       mkt_publicar_etapa2: {
         Args: { _id: string; _registros: Json; _versao: string }
@@ -8864,6 +8931,47 @@ export type Database = {
       mkt_registrar_tentativa: {
         Args: { _ip: string; _janela_min: number; _max: number }
         Returns: boolean
+      }
+      mkt_resultados_email: {
+        Args: { _ids: string[] }
+        Returns: {
+          aberturas: number
+          assunto: string
+          campanha_id: string
+          cliques: number
+          descadastros: number
+          enviados: number
+          falhas: number
+          iniciada_em: string
+          nome: string
+          respostas: number
+          status: string
+        }[]
+      }
+      mkt_resultados_whatsapp: {
+        Args: { _ids: string[] }
+        Returns: {
+          botoes: Json
+          campanha_id: string
+          entregues: number
+          enviados: number
+          falhas: number
+          lidos: number
+          nome: string
+          respostas: number
+          status: string
+        }[]
+      }
+      mkt_resumo_planos: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          aberturas: number
+          cliques: number
+          enviados: number
+          negocios: number
+          plano_id: string
+          respostas: number
+        }[]
       }
       nome_empresa_normalizado: { Args: { _nome: string }; Returns: string }
       notas_da_empresa: {

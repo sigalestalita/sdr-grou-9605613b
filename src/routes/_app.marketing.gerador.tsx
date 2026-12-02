@@ -6,6 +6,9 @@ import { toast } from "sonner";
 import { Wand2, Plus, ArrowRight, Loader2, Search, X } from "lucide-react";
 import { listarGerador, salvarPlano, gerarPlano } from "@/lib/marketing-gerador.functions";
 import { planoVazio, briefingVazio } from "@/lib/marketing/modelo";
+import { CompararCampanhas } from "@/components/marketing/resultados";
+import { resumoDosPlanos } from "@/lib/marketing-resultados.functions";
+import { taxa } from "@/lib/marketing/resultados";
 import { Biblioteca } from "@/components/marketing/biblioteca";
 import { Briefing, novaDemanda } from "@/components/marketing/briefing";
 import { statusNome } from "@/components/marketing/campos";
@@ -41,6 +44,8 @@ function GeradorPage() {
     queryKey: ["marketing-gerador"],
     queryFn: () => listar(),
   });
+  const resumir = useServerFn(resumoDosPlanos);
+  const { data: resumo } = useQuery({ queryKey: ["marketing-gerador-resumo"], queryFn: () => resumir() });
   const [busca, setBusca] = useState("");
   const [status, setStatus] = useState("");
   const [nova, setNova] = useState(false);
@@ -158,6 +163,7 @@ function GeradorPage() {
         <TabsList>
           <TabsTrigger value="planos">Planos</TabsTrigger>
           <TabsTrigger value="argumentos">Argumentos</TabsTrigger>
+          <TabsTrigger value="comparar">Comparar</TabsTrigger>
         </TabsList>
         <TabsContent value="planos" className="mt-5 space-y-5">
           <div className="flex flex-wrap gap-3">
@@ -210,6 +216,17 @@ function GeradorPage() {
                       {p.inicio ?? "Período a definir"}
                       {p.fim ? ` a ${p.fim}` : ""}
                     </p>
+                    {(() => {
+                      const r = resumo?.find((x) => x.plano_id === p.id);
+                      if (!r) return null;
+                      const pc = (v: number) => `${(taxa(v, r.enviados) * 100).toFixed(1).replace(".", ",")}%`;
+                      return (
+                        <p className="text-xs">
+                          {r.enviados.toLocaleString("pt-BR")} enviados · abertura {pc(r.aberturas)} · clique{" "}
+                          {pc(r.cliques)} · {r.respostas} respostas · {r.negocios} negócios influenciados
+                        </p>
+                      );
+                    })()}
                   </div>
                   <span
                     className={`text-xs font-semibold ${p.status === "publicado" ? "text-primary" : "text-muted-foreground"}`}
@@ -223,6 +240,9 @@ function GeradorPage() {
           {data && !data.planos.length && (
             <p className="py-10 text-center text-muted-foreground">Nenhum plano ainda.</p>
           )}
+        </TabsContent>
+        <TabsContent value="comparar" className="mt-5">
+          <CompararCampanhas />
         </TabsContent>
         <TabsContent value="argumentos" className="mt-5">
           {data && <Biblioteca dados={data} />}

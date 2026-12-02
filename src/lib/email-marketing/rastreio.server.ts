@@ -30,9 +30,15 @@ export async function registrarAbertura(token: string) {
   await db().rpc("email_contar_abertura", { _token: token });
 }
 
-export async function registrarClique(token: string) {
+export async function registrarClique(token: string, destino?: string) {
   const e = await envioPorToken(token);
   if (!e) return;
+  if (destino) {
+    const { normalizarLink } = await import("@/lib/marketing/resultados");
+    await db()
+      .from("email_cliques")
+      .insert({ envio_id: e.id, campanha_id: e.campanha_id, url: normalizarLink(destino).slice(0, 2000) });
+  }
   const agora = new Date().toISOString();
   await db()
     .from("email_envios")

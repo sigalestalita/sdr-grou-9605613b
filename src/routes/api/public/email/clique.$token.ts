@@ -10,7 +10,7 @@ export const Route = createFileRoute("/api/public/email/clique/$token")({
         if (!/^https?:\/\//i.test(destino)) return new Response("Link inválido", { status: 400 });
         try {
           const { registrarClique } = await import("@/lib/email-marketing/rastreio.server");
-          await registrarClique(params.token);
+          await registrarClique(params.token, destino);
         } catch {
           // o redirecionamento acontece mesmo se o registro falhar
         }

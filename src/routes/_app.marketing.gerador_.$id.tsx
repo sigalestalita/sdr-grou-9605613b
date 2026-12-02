@@ -50,6 +50,7 @@ import { ConteudoDoEmail, PreviaDoEmail } from "@/components/email-marketing/edi
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { ResultadosDoPlano } from "@/components/marketing/resultados";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import {
   Dialog,
@@ -437,6 +438,7 @@ function PlanoPage() {
           <TabsTrigger value="regua">Régua</TabsTrigger>
           <TabsTrigger value="nutricao">Nutrição</TabsTrigger>
           <TabsTrigger value="briefing">Briefing</TabsTrigger>
+          <TabsTrigger value="resultados">Resultados</TabsTrigger>
         </TabsList>
         <TabsContent value="plano" className="mt-5">
           <fieldset disabled={!editavel || acao.isPending} className="space-y-5">
@@ -812,6 +814,9 @@ function PlanoPage() {
         </TabsContent>
         <TabsContent value="nutricao" className="mt-5">
           <NutricaoDoPlano plano={ed.plano} mudar={plano} editavel={editavel && !acao.isPending} />
+        </TabsContent>
+        <TabsContent value="resultados" className="mt-5">
+          <ResultadosDoPlano id={id} publicado={data.status === "publicado"} />
         </TabsContent>
         <TabsContent value="briefing" className="mt-5">
           <fieldset disabled={!editavel || acao.isPending} className="space-y-5">

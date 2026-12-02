@@ -11,6 +11,7 @@ export const TIPOS_ARGUMENTO = [
   "regra_lgpd",
   "cta",
   "sazonal",
+  "aprendizado",
 ] as const;
 const chave = z.string().regex(/^[a-zA-Z0-9_-]{1,60}$/);
 export const DiaSchema = z
