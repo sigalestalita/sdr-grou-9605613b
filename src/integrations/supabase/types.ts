@@ -6905,6 +6905,81 @@ export type Database = {
         }
         Relationships: []
       }
+      relatorios_compartilhados: {
+        Row: {
+          acessos: number
+          created_at: string
+          criado_por: string
+          email_ids: string[]
+          expira_em: string | null
+          foto: Json | null
+          foto_em: string | null
+          id: string
+          marca: string
+          modo: string
+          plano_id: string | null
+          revogado_em: string | null
+          senha_hash: string | null
+          tipo: string
+          titulo: string
+          token_hash: string
+          ultimo_acesso_em: string | null
+          updated_at: string
+          whatsapp_ids: string[]
+        }
+        ComputedFields: never
+        Insert: {
+          acessos?: number
+          created_at?: string
+          criado_por: string
+          email_ids?: string[]
+          expira_em?: string | null
+          foto?: Json | null
+          foto_em?: string | null
+          id?: string
+          marca?: string
+          modo?: string
+          plano_id?: string | null
+          revogado_em?: string | null
+          senha_hash?: string | null
+          tipo: string
+          titulo: string
+          token_hash: string
+          ultimo_acesso_em?: string | null
+          updated_at?: string
+          whatsapp_ids?: string[]
+        }
+        Update: {
+          acessos?: number
+          created_at?: string
+          criado_por?: string
+          email_ids?: string[]
+          expira_em?: string | null
+          foto?: Json | null
+          foto_em?: string | null
+          id?: string
+          marca?: string
+          modo?: string
+          plano_id?: string | null
+          revogado_em?: string | null
+          senha_hash?: string | null
+          tipo?: string
+          titulo?: string
+          token_hash?: string
+          ultimo_acesso_em?: string | null
+          updated_at?: string
+          whatsapp_ids?: string[]
+        }
+        Relationships: [
+          {
+            foreignKeyName: "relatorios_compartilhados_plano_id_fkey"
+            columns: ["plano_id"]
+            isOneToOne: false
+            referencedRelation: "mkt_planos"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       relatorios_salvos: {
         Row: {
           compartilhado: boolean
@@ -7195,72 +7270,6 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
-      }
-      relatorios_compartilhados: {
-        Row: {
-          acessos: number
-          created_at: string
-          criado_por: string
-          email_ids: string[]
-          expira_em: string | null
-          foto: Json | null
-          foto_em: string | null
-          id: string
-          marca: string
-          modo: string
-          plano_id: string | null
-          revogado_em: string | null
-          senha_hash: string | null
-          tipo: string
-          titulo: string
-          token_hash: string
-          ultimo_acesso_em: string | null
-          updated_at: string
-          whatsapp_ids: string[]
-        }
-        Insert: {
-          acessos?: number
-          created_at?: string
-          criado_por: string
-          email_ids?: string[]
-          expira_em?: string | null
-          foto?: Json | null
-          foto_em?: string | null
-          id?: string
-          marca?: string
-          modo?: string
-          plano_id?: string | null
-          revogado_em?: string | null
-          senha_hash?: string | null
-          tipo: string
-          titulo: string
-          token_hash: string
-          ultimo_acesso_em?: string | null
-          updated_at?: string
-          whatsapp_ids?: string[]
-        }
-        Update: {
-          acessos?: number
-          created_at?: string
-          criado_por?: string
-          email_ids?: string[]
-          expira_em?: string | null
-          foto?: Json | null
-          foto_em?: string | null
-          id?: string
-          marca?: string
-          modo?: string
-          plano_id?: string | null
-          revogado_em?: string | null
-          senha_hash?: string | null
-          tipo?: string
-          titulo?: string
-          token_hash?: string
-          ultimo_acesso_em?: string | null
-          updated_at?: string
-          whatsapp_ids?: string[]
-        }
-        Relationships: []
       }
       reunioes_analisadas: {
         Row: {
@@ -9188,6 +9197,20 @@ export type Database = {
       mkt_pode_ver_resultados: {
         Args: Record<PropertyKey, never>
         Returns: boolean
+      }
+      mkt_primeira_abertura_humana: {
+        Args: {
+          _aberto: string
+          _clicado: string
+          _enviado: string
+          _envio: string
+          _ultima: string
+        }
+        Returns: string
+      }
+      mkt_primeiro_clique_humano: {
+        Args: { _clicado: string; _enviado: string; _envio: string }
+        Returns: string
       }
       mkt_publicar_etapa2: {
         Args: { _id: string; _registros: Json; _versao: string }
