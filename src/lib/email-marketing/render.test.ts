@@ -135,3 +135,11 @@ describe("topo do e-mail", () => {
     expect(textos).toContain("Nenhum link");
   });
 });
+
+import { topoDoEmail as topo, SEM_TOPO } from "./render";
+describe("cabeçalho do e-mail", () => {
+  it("sem-topo tira o logo; sem imagem volta o logo da Grou", () => {
+    expect(topo(SEM_TOPO)).toBe("");
+    expect(topo(null)).toContain('alt="grou"');
+  });
+});

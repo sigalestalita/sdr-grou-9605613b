@@ -301,9 +301,10 @@ const CampanhaSchema = z.object({
     .regex(/^[^@\s]+@grougp\.com\.br$/i, "O remetente precisa ser um e-mail @grougp.com.br"),
   responder_para: z.string().email().nullable(),
   imagem_topo: z
-    .string()
-    .url()
-    .regex(/^https:\/\//i, "A imagem precisa de um endereço https")
+    .union([
+      z.literal("sem-topo"),
+      z.string().url().regex(/^https:\/\//i, "A imagem precisa de um endereço https"),
+    ])
     .nullable()
     .optional(),
   // Reengajamento: em vez da segmentação, quem não abriu/clicou outra campanha.

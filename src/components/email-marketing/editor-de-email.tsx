@@ -98,6 +98,16 @@ export function ImagemDoTopo({
               }}
             />
           </label>
+          {valor !== "sem-topo" && (
+            <Button
+              size="sm"
+              variant="outline"
+              className="h-8 text-[12px]"
+              onClick={() => onChange("sem-topo")}
+            >
+              Sem cabeçalho
+            </Button>
+          )}
           {valor && (
             <Button
               size="sm"
@@ -109,8 +119,14 @@ export function ImagemDoTopo({
             </Button>
           )}
         </div>
+        {valor === "sem-topo" && (
+          <p className="text-[12px] text-muted-foreground">
+            O e-mail sai sem logo nem imagem no topo, com cara de e-mail pessoal. O rodapé de
+            descadastro continua (obrigatório).
+          </p>
+        )}
         <Input
-          value={valor ?? ""}
+          value={valor === "sem-topo" ? "" : (valor ?? "")}
           onChange={(e) => onChange(e.target.value.trim() || null)}
           placeholder="ou cole o endereço https da imagem"
           className="text-[13px]"

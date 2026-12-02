@@ -43,8 +43,12 @@ export type OpcoesRender = {
 export const LOGO_EMAIL_URL = "https://compass.grougp.com/grou-logo-email.png";
 
 /** Topo do e-mail: a imagem da campanha em largura cheia, ou o logo da Grou. */
+/** Valor de imagem_topo para o e-mail sair sem cabeçalho (cara de e-mail pessoal). */
+export const SEM_TOPO = "sem-topo";
+
 export function topoDoEmail(imagemTopo?: string | null): string {
   const img = imagemTopo?.trim();
+  if (img === SEM_TOPO) return "";
   if (img && /^https:\/\//i.test(img))
     return `<tr><td style="padding:0;line-height:0;font-size:0;"><img src="${esc(img)}" width="600" alt="Grou" style="display:block;width:100%;max-width:600px;height:auto;border:0;"></td></tr>`;
   return `<tr><td style="background:#ffffff;padding:22px 28px 18px;border-bottom:3px solid ${COR};"><img src="${LOGO_EMAIL_URL}" width="96" height="42" alt="grou" style="display:block;width:96px;height:auto;border:0;"></td></tr>`;
@@ -233,7 +237,20 @@ export function renderEmail(o: OpcoesRender): { html: string; texto: string; ass
   const miolo = o.formato === "html" ? rastrearLinksHtml(corpo, link) : textoParaHtml(corpo, link);
   const assunto = trocar(o.assunto, vars);
   const pre = trocar(o.preheader ?? "", vars);
-  const html = `<!doctype html>
+  const pessoal = o.imagemTopo?.trim() === SEM_TOPO;
+  // Sem cabeçalho: cara de e-mail escrito à mão (fundo branco, sem moldura), só com o rodapé de descadastro.
+  const html = pessoal
+    ? `<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(assunto)}</title></head>
+<body style="margin:0;padding:16px;background:#ffffff;font-family:Arial,Helvetica,sans-serif;">
+${pre ? `<div style="display:none;max-height:0;overflow:hidden;opacity:0;">${esc(pre)}</div>` : ""}
+<div style="max-width:600px;">
+${miolo}
+<p style="margin:28px 0 0;font-size:11px;line-height:1.5;color:#9ca3af;">Não quer mais receber? <a href="${esc(o.urlDescadastro)}" style="color:#9ca3af;text-decoration:underline;">Descadastre-se</a>.</p>
+</div>
+${o.urlAbertura ? `<img src="${esc(o.urlAbertura)}" width="1" height="1" alt="" style="display:block;border:0;width:1px;height:1px;">` : ""}
+</body></html>`
+    : `<!doctype html>
 <html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(assunto)}</title></head>
 <body style="margin:0;padding:0;background:#f3f5f9;">
 ${pre ? `<div style="display:none;max-height:0;overflow:hidden;opacity:0;">${esc(pre)}</div>` : ""}
