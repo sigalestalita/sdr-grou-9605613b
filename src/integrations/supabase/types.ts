@@ -3839,6 +3839,7 @@ export type Database = {
           iniciada_em: string | null
           nome: string
           origem_campanha_id: string | null
+          plano_id: string | null
           preheader: string | null
           reengajar: string | null
           reengajar_ate: string | null
@@ -3864,6 +3865,7 @@ export type Database = {
           iniciada_em?: string | null
           nome: string
           origem_campanha_id?: string | null
+          plano_id?: string | null
           preheader?: string | null
           reengajar?: string | null
           reengajar_ate?: string | null
@@ -3888,6 +3890,7 @@ export type Database = {
           iniciada_em?: string | null
           nome?: string
           origem_campanha_id?: string | null
+          plano_id?: string | null
           preheader?: string | null
           reengajar?: string | null
           reengajar_ate?: string | null
@@ -3904,6 +3907,13 @@ export type Database = {
             columns: ["origem_campanha_id"]
             isOneToOne: false
             referencedRelation: "email_campanhas"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "email_campanhas_plano_id_fkey"
+            columns: ["plano_id"]
+            isOneToOne: false
+            referencedRelation: "mkt_planos"
             referencedColumns: ["id"]
           },
           {
@@ -4119,6 +4129,7 @@ export type Database = {
           descricao: string | null
           id: string
           nome: string
+          plano_id: string | null
           regras: NonNullable<Json>
           ultima_contagem: number | null
           updated_at: string
@@ -4131,6 +4142,7 @@ export type Database = {
           descricao?: string | null
           id?: string
           nome: string
+          plano_id?: string | null
           regras?: NonNullable<Json>
           ultima_contagem?: number | null
           updated_at?: string
@@ -4142,11 +4154,20 @@ export type Database = {
           descricao?: string | null
           id?: string
           nome?: string
+          plano_id?: string | null
           regras?: NonNullable<Json>
           ultima_contagem?: number | null
           updated_at?: string
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "email_segmentos_plano_id_fkey"
+            columns: ["plano_id"]
+            isOneToOne: false
+            referencedRelation: "mkt_planos"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       empresas_grupos_ignorados: {
         Row: {
@@ -5541,6 +5562,70 @@ export type Database = {
         }
         Relationships: []
       }
+      mkt_argumentos: {
+        Row: {
+          aprovado: boolean
+          arquivado: boolean
+          created_at: string
+          criado_por: string | null
+          fonte: string
+          id: string
+          produto_id: string | null
+          texto: string
+          tipo: string
+          titulo: string
+          turma_id: string | null
+          updated_at: string
+          valido_ate: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          aprovado?: boolean
+          arquivado?: boolean
+          created_at?: string
+          criado_por?: string | null
+          fonte?: string
+          id?: string
+          produto_id?: string | null
+          texto: string
+          tipo: string
+          titulo: string
+          turma_id?: string | null
+          updated_at?: string
+          valido_ate?: string | null
+        }
+        Update: {
+          aprovado?: boolean
+          arquivado?: boolean
+          created_at?: string
+          criado_por?: string | null
+          fonte?: string
+          id?: string
+          produto_id?: string | null
+          texto?: string
+          tipo?: string
+          titulo?: string
+          turma_id?: string | null
+          updated_at?: string
+          valido_ate?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "mkt_argumentos_produto_id_fkey"
+            columns: ["produto_id"]
+            isOneToOne: false
+            referencedRelation: "products"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "mkt_argumentos_turma_id_fkey"
+            columns: ["turma_id"]
+            isOneToOne: false
+            referencedRelation: "turmas"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       mkt_ativos: {
         Row: {
           ativo: boolean
@@ -5692,6 +5777,70 @@ export type Database = {
           created_at?: string
           id?: number
           ip?: string
+        }
+        Relationships: []
+      }
+      mkt_planos: {
+        Row: {
+          aprovado_em: string | null
+          aprovado_por: string | null
+          briefing: NonNullable<Json>
+          briefing_texto: string
+          created_at: string
+          criado_por: string | null
+          criados: NonNullable<Json>
+          fim: string | null
+          id: string
+          inicio: string | null
+          nome: string
+          origem: string
+          perguntas: NonNullable<Json>
+          plano: NonNullable<Json>
+          publicado_em: string | null
+          solicitante: string
+          status: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          aprovado_em?: string | null
+          aprovado_por?: string | null
+          briefing?: NonNullable<Json>
+          briefing_texto?: string
+          created_at?: string
+          criado_por?: string | null
+          criados?: NonNullable<Json>
+          fim?: string | null
+          id?: string
+          inicio?: string | null
+          nome: string
+          origem?: string
+          perguntas?: NonNullable<Json>
+          plano?: NonNullable<Json>
+          publicado_em?: string | null
+          solicitante?: string
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          aprovado_em?: string | null
+          aprovado_por?: string | null
+          briefing?: NonNullable<Json>
+          briefing_texto?: string
+          created_at?: string
+          criado_por?: string | null
+          criados?: NonNullable<Json>
+          fim?: string | null
+          id?: string
+          inicio?: string | null
+          nome?: string
+          origem?: string
+          perguntas?: NonNullable<Json>
+          plano?: NonNullable<Json>
+          publicado_em?: string | null
+          solicitante?: string
+          status?: string
+          updated_at?: string
         }
         Relationships: []
       }
@@ -7762,6 +7911,7 @@ export type Database = {
           created_by: string | null
           id: string
           name: string
+          plano_id: string | null
           scheduled_at: string | null
           started_at: string | null
           status: string
@@ -7777,6 +7927,7 @@ export type Database = {
           created_by?: string | null
           id?: string
           name: string
+          plano_id?: string | null
           scheduled_at?: string | null
           started_at?: string | null
           status?: string
@@ -7791,6 +7942,7 @@ export type Database = {
           created_by?: string | null
           id?: string
           name?: string
+          plano_id?: string | null
           scheduled_at?: string | null
           started_at?: string | null
           status?: string
@@ -7803,6 +7955,13 @@ export type Database = {
             columns: ["account_id"]
             isOneToOne: false
             referencedRelation: "whatsapp_accounts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "whatsapp_campaigns_plano_id_fkey"
+            columns: ["plano_id"]
+            isOneToOne: false
+            referencedRelation: "mkt_planos"
             referencedColumns: ["id"]
           },
           {
@@ -8211,6 +8370,7 @@ export type Database = {
           meta_last_synced_at: string | null
           meta_template_id: string | null
           name: string
+          plano_id: string | null
           provider_template_name: string | null
           rejection_reason: string | null
           status: string
@@ -8234,6 +8394,7 @@ export type Database = {
           meta_last_synced_at?: string | null
           meta_template_id?: string | null
           name: string
+          plano_id?: string | null
           provider_template_name?: string | null
           rejection_reason?: string | null
           status?: string
@@ -8256,6 +8417,7 @@ export type Database = {
           meta_last_synced_at?: string | null
           meta_template_id?: string | null
           name?: string
+          plano_id?: string | null
           provider_template_name?: string | null
           rejection_reason?: string | null
           status?: string
@@ -8263,7 +8425,15 @@ export type Database = {
           valido_ate?: string | null
           variables?: NonNullable<Json>
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "whatsapp_templates_plano_id_fkey"
+            columns: ["plano_id"]
+            isOneToOne: false
+            referencedRelation: "mkt_planos"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       whatsapp_webhook_events: {
         Row: {
@@ -8619,6 +8789,10 @@ export type Database = {
         Returns: Json
       }
       mesclar_empresas: { Args: { _fica: string; _sai: string }; Returns: Json }
+      mkt_publicar_plano: {
+        Args: { _id: string; _registros: Json; _versao: string }
+        Returns: Json
+      }
       mkt_registrar_tentativa: {
         Args: { _ip: string; _janela_min: number; _max: number }
         Returns: boolean

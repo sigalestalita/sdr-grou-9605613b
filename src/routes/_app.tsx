@@ -283,6 +283,7 @@ const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
     // Marketing: campanhas de e-mail (segmentações, disparos, descadastros) e Meta
     label: "Marketing",
     items: [
+      { to: "/marketing/gerador", label: "Gerador de campanhas", icon: Wand2 },
       {
         to: "/email-marketing",
         label: "E-mail marketing",

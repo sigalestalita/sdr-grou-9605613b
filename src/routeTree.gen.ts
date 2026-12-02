@@ -75,6 +75,7 @@ import { Route as AppEmailMarketingDescadastrosRouteImport } from './routes/_app
 import { Route as AppEmailMarketingSegmentosRouteImport } from './routes/_app.email-marketing.segmentos'
 import { Route as AppEmpresasUidRouteImport } from './routes/_app.empresas.$uid'
 import { Route as AppLeadIdRouteImport } from './routes/_app.lead.$id'
+import { Route as AppMarketingGeradorRouteImport } from './routes/_app.marketing.gerador'
 import { Route as AppNegocioIdRouteImport } from './routes/_app.negocio.$id'
 import { Route as AppRequerimentoIdRouteImport } from './routes/_app.requerimento.$id'
 import { Route as AppTurmaIdRouteImport } from './routes/_app.turma.$id'
@@ -91,6 +92,7 @@ import { Route as AppWhatsappPlaygroundRouteImport } from './routes/_app.whatsap
 import { Route as AppWhatsappTemplatesRouteImport } from './routes/_app.whatsapp.templates'
 import { Route as ApiPublicIntegracaoRouteImport } from './routes/api/public/integracao'
 import { Route as AppEmailMarketingCampanhaIdRouteImport } from './routes/_app.email-marketing.campanha.$id'
+import { Route as AppMarketingGeradorIdRouteImport } from './routes/_app.marketing.gerador_.$id'
 import { Route as AppWhatsappCampanhasIdRouteImport } from './routes/_app.whatsapp.campanhas.$id'
 import { Route as ApiPublicContaAzulCallbackRouteImport } from './routes/api/public/conta-azul/callback'
 import { Route as ApiPublicCsEmailInboundRouteImport } from './routes/api/public/cs/email-inbound'
@@ -465,6 +467,11 @@ const AppLeadIdRoute = AppLeadIdRouteImport.update({
   path: '/lead/$id',
   getParentRoute: () => AppRoute,
 } as any)
+const AppMarketingGeradorRoute = AppMarketingGeradorRouteImport.update({
+  id: '/marketing/gerador',
+  path: '/marketing/gerador',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppNegocioIdRoute = AppNegocioIdRouteImport.update({
   id: '/negocio/$id',
   path: '/negocio/$id',
@@ -546,6 +553,11 @@ const AppEmailMarketingCampanhaIdRoute =
     path: '/campanha/$id',
     getParentRoute: () => AppEmailMarketingRoute,
   } as any)
+const AppMarketingGeradorIdRoute = AppMarketingGeradorIdRouteImport.update({
+  id: '/marketing/gerador_/$id',
+  path: '/marketing/gerador/$id',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppWhatsappCampanhasIdRoute = AppWhatsappCampanhasIdRouteImport.update({
   id: '/$id',
   path: '/$id',
@@ -844,6 +856,7 @@ export interface FileRoutesByFullPath {
   '/email-marketing/segmentos': typeof AppEmailMarketingSegmentosRoute
   '/empresas/$uid': typeof AppEmpresasUidRoute
   '/lead/$id': typeof AppLeadIdRoute
+  '/marketing/gerador': typeof AppMarketingGeradorRoute
   '/negocio/$id': typeof AppNegocioIdRoute
   '/requerimento/$id': typeof AppRequerimentoIdRoute
   '/turma/$id': typeof AppTurmaIdRoute
@@ -861,6 +874,7 @@ export interface FileRoutesByFullPath {
   '/email-marketing/': typeof AppEmailMarketingIndexRoute
   '/whatsapp/': typeof AppWhatsappIndexRoute
   '/email-marketing/campanha/$id': typeof AppEmailMarketingCampanhaIdRoute
+  '/marketing/gerador/$id': typeof AppMarketingGeradorIdRoute
   '/whatsapp/campanhas/$id': typeof AppWhatsappCampanhasIdRoute
   '/api/public/conta-azul/callback': typeof ApiPublicContaAzulCallbackRoute
   '/api/public/cs/email-inbound': typeof ApiPublicCsEmailInboundRoute
@@ -966,6 +980,7 @@ export interface FileRoutesByTo {
   '/email-marketing/segmentos': typeof AppEmailMarketingSegmentosRoute
   '/empresas/$uid': typeof AppEmpresasUidRoute
   '/lead/$id': typeof AppLeadIdRoute
+  '/marketing/gerador': typeof AppMarketingGeradorRoute
   '/negocio/$id': typeof AppNegocioIdRoute
   '/requerimento/$id': typeof AppRequerimentoIdRoute
   '/turma/$id': typeof AppTurmaIdRoute
@@ -983,6 +998,7 @@ export interface FileRoutesByTo {
   '/email-marketing': typeof AppEmailMarketingIndexRoute
   '/whatsapp': typeof AppWhatsappIndexRoute
   '/email-marketing/campanha/$id': typeof AppEmailMarketingCampanhaIdRoute
+  '/marketing/gerador/$id': typeof AppMarketingGeradorIdRoute
   '/whatsapp/campanhas/$id': typeof AppWhatsappCampanhasIdRoute
   '/api/public/conta-azul/callback': typeof ApiPublicContaAzulCallbackRoute
   '/api/public/cs/email-inbound': typeof ApiPublicCsEmailInboundRoute
@@ -1092,6 +1108,7 @@ export interface FileRoutesById {
   '/_app/email-marketing/segmentos': typeof AppEmailMarketingSegmentosRoute
   '/_app/empresas/$uid': typeof AppEmpresasUidRoute
   '/_app/lead/$id': typeof AppLeadIdRoute
+  '/_app/marketing/gerador': typeof AppMarketingGeradorRoute
   '/_app/negocio/$id': typeof AppNegocioIdRoute
   '/_app/requerimento/$id': typeof AppRequerimentoIdRoute
   '/_app/turma/$id': typeof AppTurmaIdRoute
@@ -1109,6 +1126,7 @@ export interface FileRoutesById {
   '/_app/email-marketing/': typeof AppEmailMarketingIndexRoute
   '/_app/whatsapp/': typeof AppWhatsappIndexRoute
   '/_app/email-marketing/campanha/$id': typeof AppEmailMarketingCampanhaIdRoute
+  '/_app/marketing/gerador_/$id': typeof AppMarketingGeradorIdRoute
   '/_app/whatsapp/campanhas/$id': typeof AppWhatsappCampanhasIdRoute
   '/api/public/conta-azul/callback': typeof ApiPublicContaAzulCallbackRoute
   '/api/public/cs/email-inbound': typeof ApiPublicCsEmailInboundRoute
@@ -1218,6 +1236,7 @@ export interface FileRouteTypes {
     | '/email-marketing/segmentos'
     | '/empresas/$uid'
     | '/lead/$id'
+    | '/marketing/gerador'
     | '/negocio/$id'
     | '/requerimento/$id'
     | '/turma/$id'
@@ -1235,6 +1254,7 @@ export interface FileRouteTypes {
     | '/email-marketing/'
     | '/whatsapp/'
     | '/email-marketing/campanha/$id'
+    | '/marketing/gerador/$id'
     | '/whatsapp/campanhas/$id'
     | '/api/public/conta-azul/callback'
     | '/api/public/cs/email-inbound'
@@ -1340,6 +1360,7 @@ export interface FileRouteTypes {
     | '/email-marketing/segmentos'
     | '/empresas/$uid'
     | '/lead/$id'
+    | '/marketing/gerador'
     | '/negocio/$id'
     | '/requerimento/$id'
     | '/turma/$id'
@@ -1357,6 +1378,7 @@ export interface FileRouteTypes {
     | '/email-marketing'
     | '/whatsapp'
     | '/email-marketing/campanha/$id'
+    | '/marketing/gerador/$id'
     | '/whatsapp/campanhas/$id'
     | '/api/public/conta-azul/callback'
     | '/api/public/cs/email-inbound'
@@ -1465,6 +1487,7 @@ export interface FileRouteTypes {
     | '/_app/email-marketing/segmentos'
     | '/_app/empresas/$uid'
     | '/_app/lead/$id'
+    | '/_app/marketing/gerador'
     | '/_app/negocio/$id'
     | '/_app/requerimento/$id'
     | '/_app/turma/$id'
@@ -1482,6 +1505,7 @@ export interface FileRouteTypes {
     | '/_app/email-marketing/'
     | '/_app/whatsapp/'
     | '/_app/email-marketing/campanha/$id'
+    | '/_app/marketing/gerador_/$id'
     | '/_app/whatsapp/campanhas/$id'
     | '/api/public/conta-azul/callback'
     | '/api/public/cs/email-inbound'
@@ -2042,6 +2066,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppLeadIdRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/marketing/gerador': {
+      id: '/_app/marketing/gerador'
+      path: '/marketing/gerador'
+      fullPath: '/marketing/gerador'
+      preLoaderRoute: typeof AppMarketingGeradorRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/negocio/$id': {
       id: '/_app/negocio/$id'
       path: '/negocio/$id'
@@ -2153,6 +2184,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/email-marketing/campanha/$id'
       preLoaderRoute: typeof AppEmailMarketingCampanhaIdRouteImport
       parentRoute: typeof AppEmailMarketingRoute
+    }
+    '/_app/marketing/gerador_/$id': {
+      id: '/_app/marketing/gerador_/$id'
+      path: '/marketing/gerador/$id'
+      fullPath: '/marketing/gerador/$id'
+      preLoaderRoute: typeof AppMarketingGeradorIdRouteImport
+      parentRoute: typeof AppRoute
     }
     '/_app/whatsapp/campanhas/$id': {
       id: '/_app/whatsapp/campanhas/$id'
@@ -2569,9 +2607,11 @@ interface AppRouteChildren {
   AppWhatsappRoute: typeof AppWhatsappRouteWithChildren
   AppEmpresasUidRoute: typeof AppEmpresasUidRoute
   AppLeadIdRoute: typeof AppLeadIdRoute
+  AppMarketingGeradorRoute: typeof AppMarketingGeradorRoute
   AppNegocioIdRoute: typeof AppNegocioIdRoute
   AppRequerimentoIdRoute: typeof AppRequerimentoIdRoute
   AppTurmaIdRoute: typeof AppTurmaIdRoute
+  AppMarketingGeradorIdRoute: typeof AppMarketingGeradorIdRoute
 }
 
 const AppRouteChildren: AppRouteChildren = {
@@ -2628,9 +2668,11 @@ const AppRouteChildren: AppRouteChildren = {
   AppWhatsappRoute: AppWhatsappRouteWithChildren,
   AppEmpresasUidRoute: AppEmpresasUidRoute,
   AppLeadIdRoute: AppLeadIdRoute,
+  AppMarketingGeradorRoute: AppMarketingGeradorRoute,
   AppNegocioIdRoute: AppNegocioIdRoute,
   AppRequerimentoIdRoute: AppRequerimentoIdRoute,
   AppTurmaIdRoute: AppTurmaIdRoute,
+  AppMarketingGeradorIdRoute: AppMarketingGeradorIdRoute,
 }
 
 const AppRouteWithChildren = AppRoute._addFileChildren(AppRouteChildren)

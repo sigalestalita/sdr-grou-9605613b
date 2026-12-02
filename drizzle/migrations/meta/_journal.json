@@ -190,6 +190,27 @@
       "when": 1795095300687,
       "tag": "0026_20261119141000_mkt_conversoes_libera_set_null",
       "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1796183015445,
+      "tag": "0027_20261202040000_gerador_campanhas",
+      "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "7",
+      "when": 1796183053407,
+      "tag": "0028_20261202041000_publicacao_planos",
+      "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1796183101650,
+      "tag": "0029_20261202042000_natal_modelo_plano",
+      "breakpoints": true
     }
   ]
 }
