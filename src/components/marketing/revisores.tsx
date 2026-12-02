@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { useMutation } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { AlertTriangle, Copy, Link2, Plus, Trash2, UserCheck } from "lucide-react";
+import { AlertTriangle, Copy, Link2, Mail, Plus, Trash2, UserCheck } from "lucide-react";
 import { pedirAprovacao, revisorAcao } from "@/lib/marketing-revisao.functions";
 import type { revisoesDoPlano } from "@/lib/marketing-revisao.functions";
 import { Button } from "@/components/ui/button";
@@ -87,8 +87,11 @@ export function PainelRevisores({
     onSuccess: async (r, v) => {
       if (r.link) {
         const nome = dados?.revisores.find((x) => x.id === v.revisor_id)?.nome ?? "";
-        setLinks([{ nome, link: r.link, enviado: !!v.enviar_email }]);
+        setLinks([{ nome, link: r.link, enviado: r.enviado }]);
         setAberto(true);
+        if (v.enviar_email && r.enviado) toast.success(`Link novo enviado por e-mail para ${nome}`);
+        else if (v.enviar_email)
+          toast.error("O e-mail não saiu. Copie o link e mande por WhatsApp.");
       }
       await atualizar();
     },
@@ -158,9 +161,27 @@ export function PainelRevisores({
                       <Button
                         size="sm"
                         variant="ghost"
-                        title="Gerar link novo para copiar"
+                        title="Reenviar link por e-mail (gera um link novo; o anterior deixa de valer)"
                         disabled={acao.isPending}
-                        onClick={() => acao.mutate({ revisor_id: r.id, acao: "novo_link" })}
+                        onClick={() =>
+                          window.confirm(
+                            `Reenviar o link para ${r.nome} (${r.email})? Um link novo é gerado e o anterior deixa de valer. Comentários e aprovações continuam.`,
+                          ) &&
+                          acao.mutate({ revisor_id: r.id, acao: "novo_link", enviar_email: true })
+                        }
+                      >
+                        <Mail className="h-4 w-4" />
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        title="Gerar link novo para copiar (o anterior deixa de valer)"
+                        disabled={acao.isPending}
+                        onClick={() =>
+                          window.confirm(
+                            `Gerar um link novo para ${r.nome}? O link anterior deixa de valer.`,
+                          ) && acao.mutate({ revisor_id: r.id, acao: "novo_link" })
+                        }
                       >
                         <Copy className="h-4 w-4" />
                       </Button>
@@ -234,7 +255,8 @@ export function PainelRevisores({
           {links.length ? (
             <div className="space-y-3 text-sm">
               <p className="text-muted-foreground">
-                Cada link é pessoal. Ele só aparece agora; depois, gere um novo se precisar.
+                Cada link é pessoal. Ele só aparece agora; depois, use "Reenviar por e-mail" ou gere
+                outro (o anterior deixa de valer).
               </p>
               {links.map((l) => (
                 <div key={l.link} className="space-y-1">

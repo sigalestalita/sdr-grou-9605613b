@@ -118,7 +118,7 @@ export async function revisorAcaoNucleo(ctx: CtxNucleo, data: z.infer<typeof Rev
       tipo: "revogado",
       detalhe: { por: ctx.userId },
     });
-    return { link: null };
+    return { link: null, enviado: false };
   }
   if (data.acao === "validade") {
     if (!data.expira_em) throw new Error("Informe a nova validade.");
@@ -126,7 +126,7 @@ export async function revisorAcaoNucleo(ctx: CtxNucleo, data: z.infer<typeof Rev
       .from("mkt_plano_revisores")
       .update({ expira_em: fimDoDia(data.expira_em) })
       .eq("id", rev.id);
-    return { link: null };
+    return { link: null, enviado: false };
   }
   if (rev.revogado_em) throw new Error("Este revisor foi desativado.");
   const token = s.novoToken();
@@ -140,9 +140,10 @@ export async function revisorAcaoNucleo(ctx: CtxNucleo, data: z.infer<typeof Rev
     tipo: "novo_link",
     detalhe: { por: ctx.userId },
   });
-  if (data.enviar_email)
-    await s.enviarLink(db, await s.carregarPlano(db, rev.plano_id), rev, token, "novo");
-  return { link: s.linkDoRevisor(token) };
+  const enviado = data.enviar_email
+    ? await s.enviarLink(db, await s.carregarPlano(db, rev.plano_id), rev, token, "reenvio")
+    : false;
+  return { link: s.linkDoRevisor(token), enviado };
 }
 export const revisorAcao = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])

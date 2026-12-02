@@ -147,6 +147,21 @@ export function podeAvisarAgora(ultimoAviso: string | null, agora = new Date(), 
   return agora.getTime() - new Date(ultimoAviso).getTime() >= janelaMin * 60000;
 }
 
+/**
+ * Revisores com comentário do link ainda sem aviso e fora da janela de 10 min:
+ * a rotina de 5 em 5 minutos avisa esses (o último lote não fica esquecido).
+ */
+export function revisoresParaAvisar(
+  pendentes: Array<{ revisor_id: string | null }>,
+  revisores: Array<{ id: string; ultimo_aviso_em: string | null; revogado_em: string | null }>,
+  agora = new Date(),
+): string[] {
+  const com = new Set(pendentes.map((c) => c.revisor_id).filter(Boolean) as string[]);
+  return revisores
+    .filter((r) => com.has(r.id) && !r.revogado_em && podeAvisarAgora(r.ultimo_aviso_em, agora))
+    .map((r) => r.id);
+}
+
 export function resumoDosRevisores(
   revisores: Array<{ status: SituacaoRevisor; revogado_em: string | null }>,
 ): string {

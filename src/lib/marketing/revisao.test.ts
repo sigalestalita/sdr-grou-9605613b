@@ -8,6 +8,7 @@ import {
   precisaReenviar,
   reconciliar,
   resumoDosRevisores,
+  revisoresParaAvisar,
   tokenBemFormado,
   validadeDoLink,
 } from "./revisao";
@@ -80,6 +81,21 @@ describe("avisos agrupados", () => {
     expect(podeAvisarAgora(null, agora)).toBe(true);
     expect(podeAvisarAgora("2026-12-02T11:55:00Z", agora)).toBe(false);
     expect(podeAvisarAgora("2026-12-02T11:50:00Z", agora)).toBe(true);
+  });
+  it("a rotina solta o lote que ficou esperando, fora da janela e sem link desativado", () => {
+    const pend = [
+      { revisor_id: "a" },
+      { revisor_id: "a" },
+      { revisor_id: "b" },
+      { revisor_id: "c" },
+    ];
+    const revs = [
+      { id: "a", ultimo_aviso_em: "2026-12-02T11:45:00Z", revogado_em: null },
+      { id: "b", ultimo_aviso_em: "2026-12-02T11:58:00Z", revogado_em: null },
+      { id: "c", ultimo_aviso_em: null, revogado_em: "2026-12-02T10:00:00Z" },
+      { id: "d", ultimo_aviso_em: null, revogado_em: null },
+    ];
+    expect(revisoresParaAvisar(pend, revs, agora)).toEqual(["a"]);
   });
   it("resumo do painel", () => {
     expect(
