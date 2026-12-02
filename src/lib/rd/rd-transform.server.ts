@@ -1358,7 +1358,9 @@ async function levarParaCarteiraCs(
   for (const part of chunk(ids, 150)) {
     const { data, error } = await supabaseAdmin
       .from("cs_clients")
-      .select("id, company_id, cs_responsavel_id, comercial_responsavel_id, journey_stage, ativo")
+      .select(
+        "id, company_id, cs_responsavel_id, comercial_responsavel_id, journey_stage, ativo, provenance",
+      )
       .in("company_id", part);
     if (error) errors.push(`carteira CS: ${error.message}`);
     else existentes.push(...((data ?? []) as Row[]));
@@ -1420,7 +1422,12 @@ async function levarParaCarteiraCs(
         if (!cs) return;
         const patch: Row = {};
         if (!c.ativo) patch.ativo = true;
-        if (!c.cs_responsavel_id && cs.owner) patch.cs_responsavel_id = cs.owner;
+        // CS escolhido pelo roteamento automático do Compass cede ao dono do card [CS] no RD.
+        const roteado =
+          (c.provenance as { cs_responsavel_id?: string } | null)?.cs_responsavel_id ===
+          "roteamento";
+        if (cs.owner && (!c.cs_responsavel_id || (roteado && c.cs_responsavel_id !== cs.owner)))
+          patch.cs_responsavel_id = cs.owner;
         const dono = donoDaEmpresa.get(String(c.company_id));
         if (!c.comercial_responsavel_id && dono) patch.comercial_responsavel_id = dono;
         if (cs.stage && c.journey_stage !== cs.stage) patch.journey_stage = cs.stage;

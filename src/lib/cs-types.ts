@@ -278,6 +278,50 @@ export type RoutingConfig = {
   comercial_high: string[];
   renovacao_cs: string | null;
   rr_cursor: number;
+  /** Venda ganha → ficha do CS (gatilho deals_envia_para_cs → cs_enviar_cliente_ganho). */
+  novo_cliente?: NovoClienteCs;
+};
+
+export type NovoClienteCs = {
+  ativo: boolean;
+  /** rodizio = um de cada vez na ordem da roleta; menor_carteira = quem tem menos clientes ativos; fixo = sempre a mesma pessoa. */
+  regra: "rodizio" | "menor_carteira" | "fixo";
+  cs_fixo: string | null;
+  /** Tipos de venda que criam cliente novo no CS. */
+  tipos_venda: string[];
+  /** Tipos de venda que mantêm o CS atual do cliente (se já tem ficha com CS). */
+  manter_cs_em: string[];
+  etapa_inicial: "onboarding" | "ativacao" | "renovacao";
+  /** Só vendas acima deste valor. */
+  valor_minimo: number;
+  /** Ignora vendas fechadas há mais que isto (evita importação antiga virar cliente novo). */
+  janela_dias: number;
+  /** Quem está ausente hoje (férias/folga na agenda de tarefas) sai da roleta. */
+  pular_ausentes: boolean;
+  avisar_gestao: boolean;
+};
+
+export const TIPOS_DE_VENDA: Array<{ valor: string; rotulo: string }> = [
+  { valor: "novos", rotulo: "Novos" },
+  { valor: "indicacao", rotulo: "Indicação" },
+  { valor: "novos_consultoria", rotulo: "Novos (consultoria)" },
+  { valor: "self_guru", rotulo: "Self Guru" },
+  { valor: "upsell", rotulo: "Upsell" },
+  { valor: "cross_sell", rotulo: "Cross-sell" },
+  { valor: "recompra", rotulo: "Recompra" },
+];
+
+export const DEFAULT_NOVO_CLIENTE: NovoClienteCs = {
+  ativo: false,
+  regra: "rodizio",
+  cs_fixo: null,
+  tipos_venda: ["novos", "indicacao", "novos_consultoria", "self_guru"],
+  manter_cs_em: ["upsell", "cross_sell", "recompra"],
+  etapa_inicial: "onboarding",
+  valor_minimo: 0,
+  janela_dias: 30,
+  pular_ausentes: true,
+  avisar_gestao: true,
 };
 
 export const DEFAULT_ROUTING: RoutingConfig = {
@@ -287,6 +331,7 @@ export const DEFAULT_ROUTING: RoutingConfig = {
   comercial_high: [],
   renovacao_cs: null,
   rr_cursor: 0,
+  novo_cliente: DEFAULT_NOVO_CLIENTE,
 };
 
 export type HealthInput = {
