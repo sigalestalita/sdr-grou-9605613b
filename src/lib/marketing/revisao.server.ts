@@ -1,4 +1,4 @@
-import { createHash, randomBytes } from "node:crypto";
+import * as nodeCrypto from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { PlanoSchema, type Peca, type Plano } from "./modelo";
 import {
@@ -22,8 +22,8 @@ export async function admin(): Promise<SupabaseClient> {
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
   return supabaseAdmin as unknown as SupabaseClient;
 }
-export const hashToken = (t: string) => createHash("sha256").update(t).digest("hex");
-export const novoToken = () => randomBytes(32).toString("base64url");
+export const hashToken = (t: string) => nodeCrypto.createHash("sha256").update(t).digest("hex");
+export const novoToken = () => nodeCrypto.randomBytes(32).toString("base64url");
 export const hashDaPeca = (p: Peca) => hashToken(canonico(conteudoDaPeca(p)));
 export const linkDoRevisor = (token: string) => `${COMPASS_URL}/revisao/${token}`;
 const REMETENTE = "Grou <noreply@grougp.com.br>";
