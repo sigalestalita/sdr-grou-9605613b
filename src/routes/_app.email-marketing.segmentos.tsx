@@ -43,7 +43,19 @@ export const Route = createFileRoute("/_app/email-marketing/segmentos")({
   validateSearch: (s: Record<string, unknown>): { s?: string } =>
     typeof s.s === "string" && /^[0-9a-f-]{36}$/i.test(s.s) ? { s: s.s } : {},
   component: SegmentosPage,
-  head: () => ({ meta: [{ title: "Segmentações | Grou Compass" }] }),
+  head: () => ({
+    meta: [
+      { title: "Segmentações | Grou Compass" },
+      {
+        name: "description",
+        content: "Públicos e regras de segmentação do e-mail marketing da Grou.",
+      },
+      { property: "og:title", content: "Segmentações | Grou Compass" },
+      { property: "og:description", content: "Listas e públicos de campanhas do Compass." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary_large_image" },
+    ],
+  }),
 });
 
 const REGRAS_VAZIAS: Regras = {

@@ -49,4 +49,3 @@ export const RegrasSchema = z.object({
     .default([]),
 });
 export type Regras = z.infer<typeof RegrasSchema>;
-

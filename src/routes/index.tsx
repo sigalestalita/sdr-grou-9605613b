@@ -11,4 +11,12 @@ function Landing() {
 
 export const Route = createFileRoute("/")({
   component: Landing,
+  head: () => ({ meta: [
+    { title: "Grou Compass | CRM da Grou" },
+    { name: "description", content: "CRM da Grou com leads, negócios, Customer Success e planejamento de campanhas." },
+    { property: "og:title", content: "Grou Compass | CRM da Grou" },
+    { property: "og:description", content: "Leads, negócios, Customer Success e marketing reunidos no Compass." },
+    { property: "og:type", content: "website" },
+    { name: "twitter:card", content: "summary_large_image" },
+  ] }),
 });
