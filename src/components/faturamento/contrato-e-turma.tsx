@@ -10,9 +10,10 @@ import {
   solicitarContrato,
   STATUS_CONTRATO,
 } from "@/lib/contratos-turmas.functions";
-import { moeda } from "@/lib/comercial/metas";
+import { centavosDeNumero, moedaComCentavos } from "@/lib/moeda-br";
 import { dataBr } from "@/components/faturamento/faturamento-do-negocio";
 import { Button } from "@/components/ui/button";
+import { CurrencyInput } from "@/components/ui/currency-input";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -104,12 +105,12 @@ function SolicitarContratoDialog({
 }) {
   const qc = useQueryClient();
   const fn = useServerFn(solicitarContrato);
+  const [valorBruto, setValorBruto] = useState<number | null>(valor > 0 ? valor : null);
   const [f, setF] = useState({
     tipo: "minuta" as "minuta" | "aditivo" | "minuta_geral",
     compra: "",
     vencimento: "",
     parcelamento: "",
-    valor: valor ? String(valor) : "",
     contato: "",
     modelo: "",
     obs: "",
@@ -127,7 +128,7 @@ function SolicitarContratoDialog({
           compra: f.compra.trim() || null,
           vencimento: f.vencimento || null,
           regras_parcelamento: f.parcelamento.trim() || null,
-          valor_bruto: f.valor ? Number(f.valor.replace(",", ".")) : null,
+          valor_bruto: valorBruto,
           contato_envio: f.contato.trim() || null,
           modelo_compra: f.modelo.trim() || null,
           observacoes: f.obs.trim() || null,
@@ -194,7 +195,16 @@ function SolicitarContratoDialog({
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
             {campo("Data de vencimento", "vencimento", "", "date")}
-            {campo("Valor bruto", "valor", "18500")}
+            <div className="space-y-1">
+              <Label className="text-[11px]">Valor bruto</Label>
+              <CurrencyInput
+                value={valorBruto}
+                vazio="nulo"
+                onValueChange={setValorBruto}
+                placeholder="0,00"
+                aria-label="Valor bruto"
+              />
+            </div>
           </div>
           {campo("Regras de parcelamento", "parcelamento", "3x boleto, 30/60/90")}
           {campo(
@@ -209,9 +219,12 @@ function SolicitarContratoDialog({
             <Label className="text-[11px]">Observações adicionais</Label>
             <Textarea rows={2} value={f.obs} onChange={(e) => set("obs", e.target.value)} />
           </div>
-          {valor > 0 && Number(f.valor) !== valor && (
-            <p className="text-[11px] text-muted-foreground">Valor do negócio: {moeda(valor)}</p>
-          )}
+          {valor > 0 &&
+            (valorBruto == null || centavosDeNumero(valorBruto) !== centavosDeNumero(valor)) && (
+              <p className="text-[11px] text-muted-foreground">
+                Valor do negócio: {moedaComCentavos(valor)}
+              </p>
+            )}
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>

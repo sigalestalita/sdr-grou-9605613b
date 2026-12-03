@@ -15,10 +15,11 @@ import {
   type Recorrencia,
   type TipoItem,
 } from "@/lib/catalogo/itens";
-import { moeda } from "@/lib/comercial/metas";
+import { centavosDeNumero, moedaComCentavos, numeroDeCentavos } from "@/lib/moeda-br";
 import { CalculadoraImpostos } from "@/components/impostos/calculadora-impostos";
 import { SelectProdutoDoItem } from "@/components/catalogo/select-produto-do-item";
 import { Button } from "@/components/ui/button";
+import { CurrencyInput } from "@/components/ui/currency-input";
 import { Input } from "@/components/ui/input";
 
 type Linha = {
@@ -68,24 +69,24 @@ export function ItensNegocio({ dealId, editavel }: { dealId: string; editavel: b
   });
 
   const [linhas, setLinhas] = useState<Linha[] | null>(null);
-  const [impostos, setImpostos] = useState<string>("");
+  const [impostos, setImpostos] = useState<number | null>(null);
   const [calculando, setCalculando] = useState(false);
   // Recomeça do servidor a cada dado novo (inclusive depois de salvar), e não
   // do cache antigo — senão um segundo "salvar" regravaria a lista anterior.
   useEffect(() => {
     if (!data) return;
     setLinhas(data.itens.map(({ marca: _m, ...l }) => l));
-    setImpostos(data.valorImpostos == null ? "" : String(data.valorImpostos));
+    setImpostos(data.valorImpostos == null ? null : Number(data.valorImpostos));
   }, [data, dataUpdatedAt]);
 
   const atual: Linha[] = linhas ?? [];
   const total = atual.reduce((s, i) => s + totalItem(i), 0);
-  const conta = proposta(total, impostos === "" ? null : Number(impostos.replace(",", ".")));
+  const conta = proposta(total, impostos);
   const divisao = dividirNegocio(data?.valor ?? 0, atual);
   const sujo =
     !!data &&
     (JSON.stringify(atual.map(chave)) !== JSON.stringify(data.itens.map(chave)) ||
-      (impostos === "" ? null : Number(impostos.replace(",", "."))) !== data.valorImpostos);
+      (impostos ?? null) !== (data.valorImpostos ?? null));
 
   const ativos = useMemo(() => (catalogo?.produtos ?? []).filter((p) => p.ativo), [catalogo]);
   const grupos = useMemo(() => {
@@ -121,7 +122,7 @@ export function ItensNegocio({ dealId, editavel }: { dealId: string; editavel: b
               recorrencia,
             }),
           ),
-          valorImpostos: impostos === "" ? null : conta.impostos,
+          valorImpostos: impostos == null ? null : conta.impostos,
         },
       }),
     onSuccess: () => {
@@ -185,16 +186,17 @@ export function ItensNegocio({ dealId, editavel }: { dealId: string; editavel: b
                 onChange={(e) => muda(idx, { quantidade: Number(e.target.value) || 0 })}
                 title="Quantidade"
               />
-              <Input
-                type="number"
-                min={0}
+              <CurrencyInput
                 className="h-8"
                 value={l.valor_unitario}
+                vazio="zero"
                 disabled={!editavel}
-                onChange={(e) => muda(idx, { valor_unitario: Number(e.target.value) || 0 })}
+                onValueChange={(v) => muda(idx, { valor_unitario: v ?? 0 })}
                 title="Valor unitário"
               />
-              <span className="w-24 text-right tabular-nums">{moeda(totalItem(l))}</span>
+              <span className="min-w-[7rem] shrink-0 text-right tabular-nums">
+                {moedaComCentavos(totalItem(l))}
+              </span>
               {editavel ? (
                 <button
                   type="button"
@@ -210,15 +212,26 @@ export function ItensNegocio({ dealId, editavel }: { dealId: string; editavel: b
             </div>
             <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
               <span>Desconto</span>
-              <Input
-                type="number"
-                min={0}
-                className="h-7 w-20"
-                value={l.desconto}
-                disabled={!editavel}
-                onChange={(e) => muda(idx, { desconto: Number(e.target.value) || 0 })}
-                title="Desconto"
-              />
+              {l.desconto_tipo === "valor" ? (
+                <CurrencyInput
+                  className="h-7 w-32"
+                  value={l.desconto}
+                  vazio="zero"
+                  disabled={!editavel}
+                  onValueChange={(v) => muda(idx, { desconto: v ?? 0 })}
+                  title="Desconto em R$"
+                />
+              ) : (
+                <Input
+                  type="number"
+                  min={0}
+                  className="h-7 w-20"
+                  value={l.desconto}
+                  disabled={!editavel}
+                  onChange={(e) => muda(idx, { desconto: Number(e.target.value) || 0 })}
+                  title="Desconto em %"
+                />
+              )}
               <select
                 className="h-7 rounded-md border bg-background px-1"
                 value={l.desconto_tipo}
@@ -242,7 +255,7 @@ export function ItensNegocio({ dealId, editavel }: { dealId: string; editavel: b
                   </option>
                 ))}
               </select>
-              {descontoItem(l) > 0 && <span>−{moeda(descontoItem(l))}</span>}
+              {descontoItem(l) > 0 && <span>−{moedaComCentavos(descontoItem(l))}</span>}
               <span className="ml-auto">
                 {l.tipo ? TIPO_LABEL[l.tipo] : "Sem tipo — o ADM classifica no catálogo"}
               </span>
@@ -279,7 +292,7 @@ export function ItensNegocio({ dealId, editavel }: { dealId: string; editavel: b
         <dl className="space-y-1 border-t pt-2 text-[12px]">
           <div className="flex justify-between">
             <dt className="text-muted-foreground">Valor total</dt>
-            <dd className="tabular-nums">{moeda(conta.total)}</dd>
+            <dd className="tabular-nums">{moedaComCentavos(conta.total)}</dd>
           </div>
           <div className="flex items-center justify-between gap-2">
             <dt className="text-muted-foreground">Impostos retidos</dt>
@@ -301,29 +314,35 @@ export function ItensNegocio({ dealId, editavel }: { dealId: string; editavel: b
                 <button
                   type="button"
                   className="text-[11px] text-primary hover:underline"
-                  onClick={() => setImpostos(((conta.total * data.retencaoPct) / 100).toFixed(2))}
+                  onClick={() =>
+                    setImpostos(
+                      numeroDeCentavos(centavosDeNumero((conta.total * data.retencaoPct) / 100)),
+                    )
+                  }
                 >
                   {data.retencaoPct.toLocaleString("pt-BR")}% da política
                 </button>
               )}
-              <Input
-                className="h-7 w-28 text-right"
-                inputMode="decimal"
+              <CurrencyInput
+                className="h-7 w-36"
+                align="right"
                 value={impostos}
+                vazio="nulo"
                 disabled={!editavel}
-                onChange={(e) => setImpostos(e.target.value)}
+                onValueChange={setImpostos}
+                title="Impostos retidos"
                 placeholder="0,00"
               />
             </dd>
           </div>
           <div className="flex justify-between font-medium">
             <dt>Valor final</dt>
-            <dd className="tabular-nums">{moeda(conta.final)}</dd>
+            <dd className="tabular-nums">{moedaComCentavos(conta.final)}</dd>
           </div>
           <div className="flex justify-between pt-1 text-[11px] text-muted-foreground">
-            <span>Produto {moeda(divisao.produto)}</span>
-            <span>Serviço {moeda(divisao.servico)}</span>
-            {divisao.semTipo > 0 && <span>Sem tipo {moeda(divisao.semTipo)}</span>}
+            <span>Produto {moedaComCentavos(divisao.produto)}</span>
+            <span>Serviço {moedaComCentavos(divisao.servico)}</span>
+            {divisao.semTipo > 0 && <span>Sem tipo {moedaComCentavos(divisao.semTipo)}</span>}
           </div>
         </dl>
       )}

@@ -11,6 +11,7 @@ import {
 } from "@/lib/comercial-negocio.functions";
 import { buscarEmpresaParaFicha } from "@/lib/fichas.functions";
 import { Button } from "@/components/ui/button";
+import { CurrencyInput } from "@/components/ui/currency-input";
 import { Input } from "@/components/ui/input";
 import {
   Dialog,
@@ -96,7 +97,7 @@ export function NovoNegocioDialog({
   const [contato, setContato] = useState({ nome: "", email: "", telefone: "", cargo: "" });
   const [nome, setNome] = useState("");
   const [pipelineId, setPipelineId] = useState("");
-  const [valor, setValor] = useState("");
+  const [valor, setValor] = useState<number | null>(null);
   const [produtos, setProdutos] = useState("");
   const [fonte, setFonte] = useState<string>(FONTES_NEGOCIO_DO_EXECUTIVO[0]);
   const [executivoId, setExecutivoId] = useState("");
@@ -118,7 +119,7 @@ export function NovoNegocioDialog({
       const empresaNome = empresa ? "" : termo.trim();
       if (!empresa && empresaNome.length < 2) throw new Error("Escolha ou digite a empresa");
       const temContato = contato.nome.trim() || contato.email.trim();
-      const v = Number(valor.replace(/\./g, "").replace(",", ".") || 0);
+      const v = valor ?? 0;
       if (!Number.isFinite(v) || v < 0) throw new Error("Valor inválido");
       return criarFn({
         data: {
@@ -312,11 +313,12 @@ export function NovoNegocioDialog({
                   </option>
                 ))}
               </select>
-              <Input
-                inputMode="decimal"
+              <CurrencyInput
                 value={valor}
-                onChange={(e) => setValor(e.target.value)}
-                placeholder="Valor estimado (R$)"
+                vazio="nulo"
+                onValueChange={setValor}
+                placeholder="0,00"
+                aria-label="Valor estimado"
                 className="text-[13px]"
               />
               {opcoes?.isManager ? (

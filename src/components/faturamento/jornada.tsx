@@ -6,7 +6,9 @@ import { Building2, Plus, Trash2 } from "lucide-react";
 import { getJornadaDoNegocio, salvarRateio } from "@/lib/jornada-faturamento.functions";
 import { formatarCnpj } from "@/lib/faturamento/politica";
 import { moeda } from "@/lib/comercial/metas";
+import { moedaComCentavos } from "@/lib/moeda-br";
 import { Button } from "@/components/ui/button";
+import { CurrencyInput } from "@/components/ui/currency-input";
 import { Input } from "@/components/ui/input";
 
 const dataBr = (d: string | null | undefined) =>
@@ -148,7 +150,9 @@ export function RateioCnpjs({ dealId, valorVendido }: { dealId: string; valorVen
   const { data: j } = useJornada(dealId);
   const salvarFn = useServerFn(salvarRateio);
   const [editando, setEditando] = useState(false);
-  const [linhas, setLinhas] = useState<Array<{ cnpj: string; valor: string; nome: string }>>([]);
+  const [linhas, setLinhas] = useState<Array<{ cnpj: string; valor: number | null; nome: string }>>(
+    [],
+  );
   const salvar = useMutation({
     mutationFn: () =>
       salvarFn({
@@ -158,7 +162,7 @@ export function RateioCnpjs({ dealId, valorVendido }: { dealId: string; valorVen
             .filter((l) => l.cnpj.trim())
             .map((l) => ({
               cnpj: l.cnpj,
-              valor: Number(l.valor.replace(",", ".")) || 0,
+              valor: l.valor ?? 0,
               nome: l.nome || undefined,
             })),
         },
@@ -178,12 +182,12 @@ export function RateioCnpjs({ dealId, valorVendido }: { dealId: string; valorVen
   const abrir = () => {
     setLinhas(
       rateio.length
-        ? rateio.map((l) => ({ cnpj: formatarCnpj(l.cnpj), valor: String(l.valor), nome: "" }))
-        : [{ cnpj: "", valor: String(valorVendido || ""), nome: "" }],
+        ? rateio.map((l) => ({ cnpj: formatarCnpj(l.cnpj), valor: l.valor, nome: "" }))
+        : [{ cnpj: "", valor: valorVendido > 0 ? valorVendido : null, nome: "" }],
     );
     setEditando(true);
   };
-  const soma = linhas.reduce((s, l) => s + (Number(l.valor.replace(",", ".")) || 0), 0);
+  const soma = linhas.reduce((s, l) => s + (l.valor ?? 0), 0);
   const nomePorCnpj = new Map(j.familia.filter((e) => e.cnpj).map((e) => [e.cnpj!, e.nome]));
 
   return (
@@ -216,7 +220,7 @@ export function RateioCnpjs({ dealId, valorVendido }: { dealId: string; valorVen
             <li key={l.id} className="rounded border px-2 py-1.5 text-[12px]">
               <p className="flex justify-between gap-2">
                 <span className="font-medium">{l.empresa ?? formatarCnpj(l.cnpj)}</span>
-                <span>{moeda(l.valor)}</span>
+                <span>{moedaComCentavos(l.valor)}</span>
               </p>
               <p className="flex flex-wrap justify-between gap-2 text-muted-foreground">
                 <span>{formatarCnpj(l.cnpj)}</span>
@@ -231,8 +235,8 @@ export function RateioCnpjs({ dealId, valorVendido }: { dealId: string; valorVen
           <li className="flex justify-between text-[12px] text-muted-foreground">
             <span>Faturado</span>
             <span>
-              {moeda(rateio.reduce((s, l) => s + (l.caValorFaturado ?? 0), 0))} de{" "}
-              {moeda(rateio.reduce((s, l) => s + l.valor, 0))}
+              {moedaComCentavos(rateio.reduce((s, l) => s + (l.caValorFaturado ?? 0), 0))} de{" "}
+              {moedaComCentavos(rateio.reduce((s, l) => s + l.valor, 0))}
             </span>
           </li>
         </ul>
@@ -263,16 +267,14 @@ export function RateioCnpjs({ dealId, valorVendido }: { dealId: string; valorVen
                   <label className="sr-only" htmlFor={`rateio-valor-${i}`}>
                     Valor
                   </label>
-                  <Input
+                  <CurrencyInput
                     id={`rateio-valor-${i}`}
-                    className="h-8 w-[130px]"
-                    inputMode="decimal"
-                    placeholder="Valor"
+                    className="h-8 w-36"
+                    aria-label="Valor"
                     value={l.valor}
-                    onChange={(e) =>
-                      setLinhas(
-                        linhas.map((x, k) => (k === i ? { ...x, valor: e.target.value } : x)),
-                      )
+                    vazio="nulo"
+                    onValueChange={(v) =>
+                      setLinhas(linhas.map((x, k) => (k === i ? { ...x, valor: v } : x)))
                     }
                   />
                   <Button
@@ -314,14 +316,14 @@ export function RateioCnpjs({ dealId, valorVendido }: { dealId: string; valorVen
           <Button
             size="sm"
             variant="outline"
-            onClick={() => setLinhas([...linhas, { cnpj: "", valor: "", nome: "" }])}
+            onClick={() => setLinhas([...linhas, { cnpj: "", valor: null, nome: "" }])}
           >
             <Plus className="mr-1 h-3.5 w-3.5" /> Adicionar CNPJ
           </Button>
           <p
             className={`text-[12px] ${Math.abs(soma - valorVendido) > 0.01 ? "text-amber-700 dark:text-amber-400" : "text-muted-foreground"}`}
           >
-            Soma {moeda(soma)} · vendido {moeda(valorVendido)}
+            Soma {moedaComCentavos(soma)} · vendido {moedaComCentavos(valorVendido)}
             {Math.abs(soma - valorVendido) > 0.01 ? " — a soma não bate com o valor vendido" : ""}
           </p>
           <div className="flex gap-2">
