@@ -50,6 +50,7 @@ import { PropostasDoNegocio } from "@/components/propostas/propostas-do-negocio"
 import { FichaCadastralCard } from "@/components/fichas/ficha-cadastral";
 import { CongelarDialog, FaixaCongelado } from "@/components/comercial/congelar-negocio";
 import { MencionarPessoas } from "@/components/app-shell/mencionar-pessoas";
+import { ContatosDoNegocio } from "@/components/comercial/contatos-do-negocio";
 import { Button } from "@/components/ui/button";
 import { CurrencyInput } from "@/components/ui/currency-input";
 import { Input } from "@/components/ui/input";
@@ -268,6 +269,8 @@ function NegocioPage() {
           onDone={recarrega}
         />
       ) : null}
+
+      <ContatosDoNegocio dealId={id} />
 
       {/* etapas do funil, clicáveis */}
       {aberto && (
