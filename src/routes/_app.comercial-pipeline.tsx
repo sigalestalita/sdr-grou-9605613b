@@ -15,6 +15,13 @@ import {
   User as UserIcon,
 } from "lucide-react";
 import { listComercialDeals } from "@/lib/comercial.functions";
+import {
+  CARDS_POR_LEVA,
+  gruposPorTipo,
+  recortarCards,
+  textoDaListagem,
+  type FunilLista,
+} from "@/lib/comercial/pipeline-lista";
 import { moeda } from "@/lib/comercial/metas";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -38,6 +45,7 @@ type Deal = {
   id: string;
   nome: string | null;
   amount: number | null;
+  pipeline_id?: string | null;
   stage_id: string | null;
   executivo_user_id: string | null;
   temperatura: string | null;
@@ -60,6 +68,8 @@ type Stage = {
   kind: string;
 };
 
+type Funil = FunilLista;
+
 const STAGE_TONE: Record<string, string> = {
   won: "text-emerald-600 dark:text-emerald-400",
   lost: "text-muted-foreground",
@@ -71,10 +81,19 @@ const TEMP_TONE: Record<string, string> = {
   frio: "text-sky-500",
 };
 
+/** Cor do tipo de venda quando os funis estão juntos na mesma coluna. */
+const COR_TIPO: Record<string, string> = {
+  "novos-negocios": "bg-sky-500",
+  "up-sell-recompra": "bg-violet-500",
+  "cross-sell-cliente": "bg-amber-500",
+  indicacao: "bg-emerald-500",
+};
+
 /**
  * Kanban do funil comercial. A gestora pediu kanban em todas as áreas, e no
  * comercial ele é por pipeline, porque cada funil (novos negócios, cross sell,
- * up sell, indicação) tem jornada própria.
+ * up sell, indicação) tem jornada própria. "Todos" junta os funis de Vendas
+ * e quebra cada coluna pelo tipo de venda.
  */
 function PipelinePage() {
   const fn = useServerFn(listComercialDeals);
@@ -85,6 +104,13 @@ function PipelinePage() {
   const [mostrarFechados, setMostrarFechados] = useState(false);
   // Congelado = o cliente decide mais adiante: fora do funil até a data.
   const [mostrarCongelados, setMostrarCongelados] = useState(false);
+  // Dentro de "todos os funis", um tipo de venda por vez — ou todos, com quebra.
+  const [tipoVenda, setTipoVenda] = useState<string>("todos");
+  const chaveVista = `${pipelineId ?? ""}|${executivo}|${mostrarFechados}|${mostrarCongelados}|${tipoVenda}`;
+  const [janela, setJanela] = useState<{ chave: string; levas: Record<string, number> }>({
+    chave: "",
+    levas: {},
+  });
 
   const { data, isLoading } = useQuery({
     queryKey: ["comercial-pipeline", pipelineId, executivo, mostrarFechados],
@@ -99,6 +125,12 @@ function PipelinePage() {
     staleTime: 30_000,
   });
 
+  const funis = (data?.pipelines ?? []) as Funil[];
+  const funilSelecionado = pipelineId ?? data?.pipelineId;
+  const vendoTodos = funilSelecionado === "todos";
+  const tipoAtivo = vendoTodos && tipoVenda !== "todos" ? tipoVenda : null;
+  const mostrarTipos = vendoTodos && !tipoAtivo;
+
   const todasAsEtapas = ((data?.stages ?? []) as Stage[])
     .filter((s) => mostrarFechados || s.kind === "open")
     .sort((a, b) => a.ordem - b.ordem);
@@ -106,8 +138,10 @@ function PipelinePage() {
   const { ocultas: etapasOcultas } = useEtapasOcultas(quadro);
   const stages = todasAsEtapas.filter((s) => !etapasOcultas.has(s.id));
   const todosDeals = (data?.deals ?? []) as Deal[];
-  const congelados = todosDeals.filter((d) => !!d.congelado_ate);
-  const deals = mostrarCongelados ? todosDeals : todosDeals.filter((d) => !d.congelado_ate);
+  const noTipo = tipoAtivo ? todosDeals.filter((d) => d.pipeline_id === tipoAtivo) : todosDeals;
+  const congelados = noTipo.filter((d) => !!d.congelado_ate);
+  const deals = mostrarCongelados ? noTipo : noTipo.filter((d) => !d.congelado_ate);
+  const paraContar = mostrarCongelados ? todosDeals : todosDeals.filter((d) => !d.congelado_ate);
   const nomeDe = new Map(
     (data?.profiles ?? []).map(
       (p: { id: string; full_name: string | null; email: string | null }) => [
@@ -131,76 +165,144 @@ function PipelinePage() {
     .filter((id) => id !== user?.id)
     .sort((a, b) => String(nomeDe.get(a) ?? a).localeCompare(String(nomeDe.get(b) ?? b)));
 
+  const nomeEscolhido = funis.find((p) => p.id === (tipoAtivo ?? funilSelecionado))?.nome;
+  const onde =
+    vendoTodos && !tipoAtivo
+      ? "nos funis de Vendas"
+      : nomeEscolhido
+        ? `em ${nomeEscolhido}`
+        : "neste funil";
+  const levas = janela.chave === chaveVista ? janela.levas : {};
+  const carregarMais = (chave: string) =>
+    setJanela((j) => {
+      const atuais = j.chave === chaveVista ? j.levas : {};
+      return {
+        chave: chaveVista,
+        levas: { ...atuais, [chave]: (atuais[chave] ?? CARDS_POR_LEVA) + CARDS_POR_LEVA },
+      };
+    });
+  const stagesVisiveis = tipoAtivo
+    ? stages.filter((s) => deals.some((d) => d.stage_id === s.id))
+    : stages;
+
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <header className="flex flex-wrap items-end justify-between gap-3 border-b border-border px-4 py-3 lg:px-6">
-        <div>
-          <h1 className="text-lg font-semibold">Pipeline comercial</h1>
-          <p className="text-[12px] text-muted-foreground">
-            {deals.length} {mostrarFechados ? "negócios" : "negócios abertos"}
-            {pipelineId === "todos" ? " nos funis comerciais" : " neste funil"}
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <NovoNegocioButton />
-          <Select
-            value={pipelineId ?? data?.pipelineId ?? ""}
-            onValueChange={(v) => setPipelineId(v)}
-          >
-            <SelectTrigger className="h-8 w-52 text-xs">
-              <SelectValue placeholder="Funil" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="todos">Todos os funis comerciais</SelectItem>
-              {(data?.pipelines ?? []).map((p: { id: string; nome: string }) => (
-                <SelectItem key={p.id} value={p.id}>
-                  {p.nome}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          <Select value={executivo} onValueChange={setExecutivo}>
-            <SelectTrigger className="h-8 w-44 text-xs">
-              <UserIcon className="mr-1 h-3.5 w-3.5 text-muted-foreground" />
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="todos">Todos os executivos</SelectItem>
-              {user?.id && <SelectItem value={user.id}>Só os meus</SelectItem>}
-              <SelectItem value="sem">Sem responsável</SelectItem>
-              {executivos.map((id) => (
-                <SelectItem key={id} value={id}>
-                  {nomeDe.get(id) ?? id}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          <Button
-            size="sm"
-            variant={mostrarFechados ? "default" : "outline"}
-            className="h-8 text-xs"
-            onClick={() => setMostrarFechados((v) => !v)}
-          >
-            <CheckCircle2 className="mr-1 h-3.5 w-3.5" />
-            {mostrarFechados ? "Ocultar fechados" : "Mostrar fechados"}
-          </Button>
-          {congelados.length > 0 && (
+      <header className="flex flex-col gap-2 border-b border-border px-4 py-3 lg:px-6">
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <h1 className="text-lg font-semibold">Pipeline comercial</h1>
+            <p className="text-[12px] text-muted-foreground">
+              {textoDaListagem({
+                quantidade: deals.length,
+                fechados: mostrarFechados,
+                onde,
+              })}
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <NovoNegocioButton />
+            <Select
+              value={pipelineId ?? data?.pipelineId ?? ""}
+              onValueChange={(v) => {
+                setPipelineId(v);
+                setTipoVenda("todos");
+              }}
+            >
+              <SelectTrigger className="h-8 w-52 text-xs">
+                <SelectValue placeholder="Funil" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="todos">Todos os funis de Vendas</SelectItem>
+                {funis.map((p) => (
+                  <SelectItem key={p.id} value={p.id}>
+                    {p.nome}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <Select value={executivo} onValueChange={setExecutivo}>
+              <SelectTrigger className="h-8 w-44 text-xs">
+                <UserIcon className="mr-1 h-3.5 w-3.5 text-muted-foreground" />
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="todos">Todos os executivos</SelectItem>
+                {user?.id && <SelectItem value={user.id}>Só os meus</SelectItem>}
+                <SelectItem value="sem">Sem responsável</SelectItem>
+                {executivos.map((id) => (
+                  <SelectItem key={id} value={id}>
+                    {nomeDe.get(id) ?? id}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
             <Button
               size="sm"
-              variant={mostrarCongelados ? "default" : "outline"}
+              variant={mostrarFechados ? "default" : "outline"}
               className="h-8 text-xs"
-              onClick={() => setMostrarCongelados((v) => !v)}
+              onClick={() => setMostrarFechados((v) => !v)}
             >
-              <Snowflake className="mr-1 h-3.5 w-3.5" />
-              {mostrarCongelados ? "Ocultar congelados" : `Congelados (${congelados.length})`}
+              <CheckCircle2 className="mr-1 h-3.5 w-3.5" />
+              {mostrarFechados ? "Ocultar fechados" : "Mostrar fechados"}
             </Button>
-          )}
-          <EtapasVisiveis
-            quadro={quadro}
-            etapas={todasAsEtapas.map((s) => ({ id: s.id, nome: s.nome }))}
-            contagem={(id) => deals.filter((d) => d.stage_id === id).length}
-          />
+            {congelados.length > 0 && (
+              <Button
+                size="sm"
+                variant={mostrarCongelados ? "default" : "outline"}
+                className="h-8 text-xs"
+                onClick={() => setMostrarCongelados((v) => !v)}
+              >
+                <Snowflake className="mr-1 h-3.5 w-3.5" />
+                {mostrarCongelados ? "Ocultar congelados" : `Congelados (${congelados.length})`}
+              </Button>
+            )}
+            <EtapasVisiveis
+              quadro={quadro}
+              etapas={todasAsEtapas.map((s) => ({ id: s.id, nome: s.nome }))}
+              contagem={(id) => deals.filter((d) => d.stage_id === id).length}
+            />
+          </div>
         </div>
+        {vendoTodos && funis.length > 0 && (
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="text-[11px] text-muted-foreground">Tipo de venda</span>
+            <Button
+              type="button"
+              size="sm"
+              variant={tipoVenda === "todos" ? "default" : "outline"}
+              className="h-7 text-[11px]"
+              onClick={() => setTipoVenda("todos")}
+            >
+              Todos os tipos
+              <span className="ml-1 tabular-nums opacity-70">{paraContar.length}</span>
+            </Button>
+            {funis.map((p) => {
+              const n = paraContar.filter((d) => d.pipeline_id === p.id).length;
+              return (
+                <Button
+                  key={p.id}
+                  type="button"
+                  size="sm"
+                  variant={tipoVenda === p.id ? "default" : "outline"}
+                  className="h-7 text-[11px]"
+                  onClick={() => setTipoVenda(p.id)}
+                >
+                  <span
+                    className={`mr-1 inline-block h-1.5 w-1.5 rounded-full ${COR_TIPO[p.slug] ?? "bg-muted-foreground"}`}
+                  />
+                  {p.nome}
+                  <span className="ml-1 tabular-nums opacity-70">{n}</span>
+                </Button>
+              );
+            })}
+          </div>
+        )}
+        {data?.fechadosLimitados && (
+          <p className="text-[11px] text-amber-700 dark:text-amber-400">
+            Fechados: os {data.fechadosCarregados.toLocaleString("pt-BR")} mais recentes. Os
+            negócios abertos estão todos.
+          </p>
+        )}
       </header>
 
       {isLoading ? (
@@ -209,118 +311,199 @@ function PipelinePage() {
         <p className="p-6 text-[13px] text-muted-foreground">
           Esse funil ainda não tem etapas configuradas.
         </p>
+      ) : stagesVisiveis.length === 0 ? (
+        <p className="p-6 text-[13px] text-muted-foreground">
+          Nenhum negócio {mostrarFechados ? "" : "aberto "}neste tipo de venda.
+        </p>
       ) : (
         <div className="flex min-h-0 flex-1 gap-3 overflow-x-auto p-4 lg:p-6">
-          {stages.map((s) => {
-            const daEtapa = deals.filter((d) => d.stage_id === s.id);
-            const total = daEtapa.reduce((a, d) => a + Number(d.amount ?? 0), 0);
-            return (
-              <div key={s.id} className="flex w-[260px] shrink-0 flex-col">
-                <div className="mb-2 flex items-baseline justify-between gap-2">
-                  <p
-                    className={`truncate text-[12px] font-semibold ${STAGE_TONE[s.kind] ?? ""}`}
-                    title={s.nome}
-                  >
-                    {s.nome}
-                  </p>
-                  {/* Em ganho e perda a probabilidade não diz nada: já aconteceu. */}
-                  {s.kind === "open" && (
-                    <Badge variant="outline" className="text-[9px]">
-                      {s.probabilidade}%
-                    </Badge>
-                  )}
-                </div>
-                <p className="mb-2 text-[11px] text-muted-foreground">
-                  {daEtapa.length} · {moeda(total)}
-                </p>
-                <div className="min-h-0 flex-1 space-y-2 overflow-y-auto pr-1">
-                  {daEtapa.length === 0 && (
-                    <p className="rounded-md border border-dashed border-border p-3 text-center text-[11px] text-muted-foreground">
-                      vazio
-                    </p>
-                  )}
-                  {daEtapa.map((d) => (
-                    <Link
-                      key={d.id}
-                      to="/negocio/$id"
-                      params={{ id: d.id }}
-                      className="surface-panel block space-y-1 p-2.5 transition-colors hover:border-primary/50"
-                    >
-                      <p className="truncate text-[12px] font-medium" title={d.nome ?? ""}>
-                        {d.nome || "Sem nome"}
-                      </p>
-                      {d.companies?.nome && (
-                        <p className="flex items-center gap-1 truncate text-[11px] text-muted-foreground">
-                          <Building2 className="h-3 w-3 shrink-0" />
-                          {d.companies.nome}
-                        </p>
-                      )}
-                      <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[10px] text-muted-foreground">
-                        {Number(d.amount ?? 0) > 0 && (
-                          <span className="font-semibold text-foreground">
-                            {moeda(Number(d.amount))}
-                          </span>
-                        )}
-                        {d.temperatura && (
-                          <span
-                            className={`inline-flex items-center gap-0.5 ${TEMP_TONE[d.temperatura] ?? ""}`}
-                          >
-                            <Flame className="h-3 w-3" />
-                            {d.temperatura}
-                          </span>
-                        )}
-                        {d.reuniao_em && (
-                          <span className="inline-flex items-center gap-0.5">
-                            <CalendarDays className="h-3 w-3" />
-                            {format(new Date(d.reuniao_em), "dd/MM", { locale: ptBR })}
-                          </span>
-                        )}
-                        {/* O card que veio da carteira precisa se identificar:
-                            o executivo não pediu por ele, ele chegou. */}
-                        {d.fonte === "Sinalização do CS" && (
-                          <span className="inline-flex items-center gap-0.5 text-violet-600 dark:text-violet-400">
-                            <Sparkles className="h-3 w-3" />
-                            do CS
-                          </span>
-                        )}
-                        {d.congelado_ate && (
-                          <span
-                            className="inline-flex items-center gap-0.5 text-sky-600 dark:text-sky-400"
-                            title={d.congelado_motivo ?? undefined}
-                          >
-                            <Snowflake className="h-3 w-3" />
-                            congelado até{" "}
-                            {format(new Date(`${d.congelado_ate}T12:00:00`), "dd/MM/yy")}
-                          </span>
-                        )}
-                        {d.ordem_compra_em && (
-                          <span className="inline-flex items-center gap-0.5 text-emerald-600 dark:text-emerald-400">
-                            <FileCheck2 className="h-3 w-3" />
-                            OC
-                          </span>
-                        )}
-                      </div>
-                      {d.executivo_user_id && (
-                        <p className="truncate text-[10px] text-muted-foreground">
-                          {nomeDe.get(d.executivo_user_id)}
-                        </p>
-                      )}
-                    </Link>
-                  ))}
-                </div>
-              </div>
-            );
-          })}
+          {stagesVisiveis.map((s) => (
+            <Coluna
+              key={s.id}
+              stage={s}
+              deals={deals.filter((d) => d.stage_id === s.id)}
+              mostrarTipos={mostrarTipos}
+              funis={funis}
+              levas={levas}
+              onMais={carregarMais}
+              nomeDe={nomeDe}
+            />
+          ))}
         </div>
       )}
 
       <footer className="border-t border-border px-4 py-2 text-[11px] text-muted-foreground lg:px-6">
         Clique no card para trabalhar o negócio. Venda só entra como ganha com a ordem de compra
-        registrada.{" "}
+        registrada. A conta e o valor de cada etapa usam todos os negócios, mesmo quando a coluna
+        ainda não desenhou todos os cards.{" "}
         <Link to="/comercial" className="text-primary hover:underline">
           Ver funil e metas
         </Link>
       </footer>
     </div>
+  );
+}
+
+function Coluna({
+  stage,
+  deals,
+  mostrarTipos,
+  funis,
+  levas,
+  onMais,
+  nomeDe,
+}: {
+  stage: Stage;
+  deals: Deal[];
+  mostrarTipos: boolean;
+  funis: Funil[];
+  levas: Record<string, number>;
+  onMais: (chave: string) => void;
+  nomeDe: Map<string, string>;
+}) {
+  const total = deals.reduce((a, d) => a + Number(d.amount ?? 0), 0);
+  const blocos = mostrarTipos
+    ? gruposPorTipo(deals, funis)
+    : [{ funil: null as Funil | null, deals }];
+
+  return (
+    <div className="flex w-[260px] shrink-0 flex-col">
+      <div className="mb-2 flex items-baseline justify-between gap-2">
+        <p
+          className={`truncate text-[12px] font-semibold ${STAGE_TONE[stage.kind] ?? ""}`}
+          title={stage.nome}
+        >
+          {stage.nome}
+        </p>
+        {/* Em ganho e perda a probabilidade não diz nada: já aconteceu. */}
+        {stage.kind === "open" && (
+          <Badge variant="outline" className="text-[9px]">
+            {stage.probabilidade}%
+          </Badge>
+        )}
+      </div>
+      <p className="mb-2 text-[11px] text-muted-foreground">
+        {deals.length} · {moeda(total)}
+      </p>
+      <div className="min-h-0 flex-1 space-y-2 overflow-y-auto pr-1">
+        {deals.length === 0 && (
+          <p className="rounded-md border border-dashed border-border p-3 text-center text-[11px] text-muted-foreground">
+            vazio
+          </p>
+        )}
+        {blocos.map((bloco) => {
+          const chave = `${stage.id}:${bloco.funil?.id ?? "_"}`;
+          const { visiveis, restantes } = recortarCards(
+            bloco.deals,
+            levas[chave] ?? CARDS_POR_LEVA,
+          );
+          const soma = bloco.deals.reduce((a, d) => a + Number(d.amount ?? 0), 0);
+          return (
+            <div
+              key={chave}
+              className={`space-y-2 ${bloco.funil ? "border-t border-border pt-2 first:border-0 first:pt-0" : ""}`}
+            >
+              {bloco.funil && (
+                <div className="flex items-baseline justify-between gap-1">
+                  <p
+                    className="flex min-w-0 items-center gap-1 truncate text-[10px] font-semibold uppercase tracking-wide text-muted-foreground"
+                    title={bloco.funil.nome}
+                  >
+                    <span
+                      className={`inline-block h-1.5 w-1.5 shrink-0 rounded-full ${COR_TIPO[bloco.funil.slug] ?? "bg-muted-foreground"}`}
+                    />
+                    <span className="truncate">{bloco.funil.nome}</span>
+                  </p>
+                  <p className="shrink-0 text-[10px] text-muted-foreground">
+                    {bloco.deals.length} · {moeda(soma)}
+                  </p>
+                </div>
+              )}
+              {visiveis.map((d) => (
+                <Cartao
+                  key={d.id}
+                  deal={d}
+                  nome={d.executivo_user_id ? nomeDe.get(d.executivo_user_id) : undefined}
+                  cor={mostrarTipos ? COR_TIPO[bloco.funil?.slug ?? ""] : undefined}
+                />
+              ))}
+              {restantes > 0 && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  className="h-7 w-full text-[11px]"
+                  onClick={() => onMais(chave)}
+                >
+                  Carregar mais ({restantes})
+                </Button>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+function Cartao({ deal, nome, cor }: { deal: Deal; nome?: string; cor?: string }) {
+  return (
+    <Link
+      to="/negocio/$id"
+      params={{ id: deal.id }}
+      className="surface-panel block space-y-1 p-2.5 transition-colors hover:border-primary/50"
+    >
+      {cor && <span className={`block h-0.5 w-6 rounded-full ${cor}`} />}
+      <p className="truncate text-[12px] font-medium" title={deal.nome ?? ""}>
+        {deal.nome || "Sem nome"}
+      </p>
+      {deal.companies?.nome && (
+        <p className="flex items-center gap-1 truncate text-[11px] text-muted-foreground">
+          <Building2 className="h-3 w-3 shrink-0" />
+          {deal.companies.nome}
+        </p>
+      )}
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[10px] text-muted-foreground">
+        {Number(deal.amount ?? 0) > 0 && (
+          <span className="font-semibold text-foreground">{moeda(Number(deal.amount))}</span>
+        )}
+        {deal.temperatura && (
+          <span className={`inline-flex items-center gap-0.5 ${TEMP_TONE[deal.temperatura] ?? ""}`}>
+            <Flame className="h-3 w-3" />
+            {deal.temperatura}
+          </span>
+        )}
+        {deal.reuniao_em && (
+          <span className="inline-flex items-center gap-0.5">
+            <CalendarDays className="h-3 w-3" />
+            {format(new Date(deal.reuniao_em), "dd/MM", { locale: ptBR })}
+          </span>
+        )}
+        {/* O card que veio da carteira precisa se identificar:
+            o executivo não pediu por ele, ele chegou. */}
+        {deal.fonte === "Sinalização do CS" && (
+          <span className="inline-flex items-center gap-0.5 text-violet-600 dark:text-violet-400">
+            <Sparkles className="h-3 w-3" />
+            do CS
+          </span>
+        )}
+        {deal.congelado_ate && (
+          <span
+            className="inline-flex items-center gap-0.5 text-sky-600 dark:text-sky-400"
+            title={deal.congelado_motivo ?? undefined}
+          >
+            <Snowflake className="h-3 w-3" />
+            congelado até {format(new Date(`${deal.congelado_ate}T12:00:00`), "dd/MM/yy")}
+          </span>
+        )}
+        {deal.ordem_compra_em && (
+          <span className="inline-flex items-center gap-0.5 text-emerald-600 dark:text-emerald-400">
+            <FileCheck2 className="h-3 w-3" />
+            OC
+          </span>
+        )}
+      </div>
+      {nome && <p className="truncate text-[10px] text-muted-foreground">{nome}</p>}
+    </Link>
   );
 }
