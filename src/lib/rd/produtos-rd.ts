@@ -18,10 +18,18 @@ export type ItemProdutoRd = {
   name?: string | null;
   product_id?: string | null;
   product?: { _id?: string | null; id?: string | null; name?: string | null } | null;
+  /** v1: quantidade inteira. Não é o preço. */
   amount?: number | string | null;
+  /** v1: quantidade fracionária. Tem prioridade sobre `amount`. */
+  amount_decimal?: number | string | null;
+  /** Preço unitário, no v1 e no v2. */
   price?: number | string | null;
+  /** v2: quantidade. */
   quantity?: number | string | null;
+  /** v1: total da linha. */
   total?: number | string | null;
+  /** v2: total da linha. */
+  total_price?: number | string | null;
 };
 
 export function limparNome(s: unknown): string {
@@ -127,7 +135,28 @@ export function planejarCatalogo(
   return { criar, preencher };
 }
 
-/** Linha de deal_products a partir do item do RD. Null se não houver nome. */
+/** Número finito, ou o fallback. Vazio, texto e NaN caem no fallback. */
+function numero(valor: unknown, fallback: number): number {
+  if (valor == null || valor === "") return fallback;
+  const n = Number(valor);
+  return Number.isFinite(n) ? n : fallback;
+}
+
+/**
+ * Quantidade do item. No payload v1 não existe `quantity`: a quantidade vem
+ * em `amount_decimal` ou `amount`. No v2 vem em `quantity`. Zero, negativo
+ * e texto viram 1.
+ */
+function quantidadeDoItem(item: ItemProdutoRd): number {
+  const bruto = item.quantity ?? item.amount_decimal ?? item.amount ?? 1;
+  const n = numero(bruto, 1);
+  return n > 0 ? n : 1;
+}
+
+/**
+ * Linha de deal_products a partir do item do RD. Null se não houver nome.
+ * O preço unitário é só `price` — `amount` é quantidade no v1, nunca o preço.
+ */
 export function resolverItem(item: ItemProdutoRd, produtos: ProdutoConhecido[]) {
   const nome = nomeDoProdutoRd(item);
   if (!nome) return null;
@@ -135,15 +164,15 @@ export function resolverItem(item: ItemProdutoRd, produtos: ProdutoConhecido[]) 
   const rdId = idDoProdutoRd(item);
   const escolhido =
     (rdId ? indice.porRd.get(rdId) : undefined) ?? indice.porNome.get(normNome(nome));
-  const qtd = Number(item.quantity ?? 1) || 1;
-  const unit = Number(item.price ?? item.amount ?? 0) || 0;
+  const qtd = quantidadeDoItem(item);
+  const unit = numero(item.price, 0);
   return {
     nome,
     product_id: escolhido?.id ?? null,
     rd_product_id: rdId,
     quantidade: qtd,
     valor_unitario: unit,
-    total: Number(item.total ?? unit * qtd) || 0,
+    total: numero(item.total ?? item.total_price, unit * qtd),
   };
 }
 
