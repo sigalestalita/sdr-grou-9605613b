@@ -2,6 +2,15 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 
+type ContagemDeSinais = {
+  azul: number;
+  verde: number;
+  amarelo: number;
+  vermelho: number;
+  preto: number;
+  sem_dado: number;
+};
+
 export type CsOwnerPerformance = {
   ownerId: string | null;
   ownerName: string;
@@ -10,7 +19,7 @@ export type CsOwnerPerformance = {
   clientsConsultoria: number;
   aporte: number;
   healthAvg: number;
-  signals: { verde: number; amarelo: number; vermelho: number; preto: number; sem_dado: number };
+  signals: ContagemDeSinais;
   alertsOpen: number;
   alertsResolved: number;
   meetingsHeld: number;
@@ -49,7 +58,7 @@ export type CsDashboardData = {
     clientsConsultoria: number;
     aporte: number;
     healthAvg: number;
-    signals: { verde: number; amarelo: number; vermelho: number; preto: number; sem_dado: number };
+    signals: ContagemDeSinais;
     stages: { onboarding: number; ativacao: number; renovacao: number };
     alertsOpen: number;
     alertsResolved: number;
@@ -72,17 +81,18 @@ export type CsDashboardData = {
     cadencePlanned: number;
   };
   owners: CsOwnerPerformance[];
-  signalTrend: {
-    week: string;
-    verde: number;
-    amarelo: number;
-    vermelho: number;
-    sem_dado: number;
-  }[];
+  signalTrend: ({ week: string } & ContagemDeSinais)[];
   activityByDay: { day: string; touches: number; meetings: number }[];
 };
 
-const emptySignals = () => ({ verde: 0, amarelo: 0, vermelho: 0, preto: 0, sem_dado: 0 });
+const emptySignals = (): ContagemDeSinais => ({
+  azul: 0,
+  verde: 0,
+  amarelo: 0,
+  vermelho: 0,
+  preto: 0,
+  sem_dado: 0,
+});
 
 /** Métricas consolidadas do time de CS + desempenho por liderado (somente gestão). */
 export const getCsDashboard = createServerFn({ method: "GET" })
@@ -462,10 +472,7 @@ export const getCsDashboard = createServerFn({ method: "GET" })
       totals.salesTotal += v;
     }
 
-    const trendMap = new Map<
-      string,
-      { verde: number; amarelo: number; vermelho: number; preto: number; sem_dado: number }
-    >();
+    const trendMap = new Map<string, ContagemDeSinais>();
     for (const s of snapshots) {
       const week = String(s["week_start"]);
       const cur = trendMap.get(week) ?? emptySignals();

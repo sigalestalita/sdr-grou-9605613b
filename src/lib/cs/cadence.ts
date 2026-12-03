@@ -84,7 +84,7 @@ export type CadencePlan = {
 export const DIAS_FASE_RENOVACAO = 60;
 
 const DAY = 86400000;
-const RANK: Record<string, number> = { vermelho: 1, amarelo: 2, verde: 3 };
+const RANK: Record<string, number> = { vermelho: 1, amarelo: 2, verde: 3, azul: 3 };
 
 function diffDays(from: string | null | undefined, now: Date): number | null {
   if (!from) return null;
@@ -108,7 +108,11 @@ export function licenseStart(
 
 /** Tendência a partir das últimas 4 semanas do histórico de sinaleira. */
 export function computeTrend(history: CsSignal[]): CadenceTrend {
-  const h = history.filter((s) => s !== "sem_dado" && s !== "preto").slice(-4);
+  // Azul (ilimitado) ocupa o lugar do verde: a troca de rótulo não é oscilação.
+  const h = history
+    .filter((s) => s !== "sem_dado" && s !== "preto")
+    .map((s) => (s === "azul" ? "verde" : s))
+    .slice(-4);
   if (h.length < 2) return "estavel";
   const distinct = new Set(h);
   if (distinct.size === 1) return "estavel";
@@ -319,7 +323,7 @@ function weekdayFor(urgency: CadenceUrgency, color: CsSignal, due: boolean): num
   if (urgency === "crise" || urgency === "estrategico") return 1;
   if (color === "vermelho") return urgency === "urgente" ? 2 : 3;
   if (color === "amarelo") return 3;
-  if (color === "verde") return 4;
+  if (color === "verde" || color === "azul") return 4;
   return 5;
 }
 
@@ -352,7 +356,11 @@ export function computeCadence(input: CadenceInput): CadencePlan {
   if (color === "vermelho") rule = redRule(weeks, trend);
   else if (color === "amarelo") rule = yellowRule(weeks, trend);
   else if (color === "verde") rule = greenRule(weeks, trend, consumoPct);
-  else if (color === "preto")
+  else if (color === "azul") {
+    // Sem teto de crédito: a cadência do verde, sem o gatilho de consumo estourado.
+    const base = greenRule(weeks, trend, null);
+    rule = { ...base, reason: base.reason.replace(/\bverde\b/g, "azul (ilimitado)") };
+  } else if (color === "preto")
     rule = {
       intervalDays: null,
       urgency: "nenhuma",

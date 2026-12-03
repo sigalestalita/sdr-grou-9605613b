@@ -17,10 +17,11 @@ export const CS_STAGE_LABEL: Record<CsStage, string> = {
   renovacao: "Renovação (10–12 meses)",
 };
 
-export const CS_SIGNALS = ["verde", "amarelo", "vermelho", "preto", "sem_dado"] as const;
+export const CS_SIGNALS = ["azul", "verde", "amarelo", "vermelho", "preto", "sem_dado"] as const;
 export type CsSignal = (typeof CS_SIGNALS)[number];
 
 export const CS_SIGNAL_LABEL: Record<string, string> = {
+  azul: "Azul — Ilimitado",
   verde: "Verde",
   amarelo: "Amarelo",
   vermelho: "Vermelho",
@@ -30,6 +31,7 @@ export const CS_SIGNAL_LABEL: Record<string, string> = {
 
 /** Cores da barrinha semanal (tokens semânticos evitados aqui de propósito: sinaleira é literal). */
 export const CS_SIGNAL_CLASS: Record<string, string> = {
+  azul: "bg-blue-600",
   verde: "bg-emerald-500",
   amarelo: "bg-amber-400",
   vermelho: "bg-red-500",
@@ -38,6 +40,7 @@ export const CS_SIGNAL_CLASS: Record<string, string> = {
 };
 
 export const CS_SIGNAL_POINTS: Record<string, number> = {
+  azul: 1,
   verde: 1,
   amarelo: 0.5,
   vermelho: 0,
@@ -434,9 +437,12 @@ export function computeHealthBreakdown(
 ): { score: number; breakdown: HealthBreakdown[] } {
   const sinaleiraApplies =
     input.hasSinaleira && input.signal !== "preto" && input.signal !== "sem_dado";
-  const signalPts = sinaleiraApplies
-    ? Math.min(weights.sinaleira, points[input.signal as keyof HealthSignalPoints] ?? 0)
-    : 0;
+  // Azul (Sicredi, ilimitado) vale o mesmo que verde: a conta está em uso, sem teto.
+  const pontosDaCor =
+    input.signal === "azul"
+      ? points.verde
+      : (points[input.signal as keyof HealthSignalPoints] ?? 0);
+  const signalPts = sinaleiraApplies ? Math.min(weights.sinaleira, pontosDaCor) : 0;
   const breakdown: HealthBreakdown[] = [
     {
       key: "sinaleira",
@@ -510,7 +516,9 @@ export type SignalTrend =
 
 /** history = mais antigo -> mais recente (até 8 semanas). */
 export function analyzeSignalTrend(history: CsSignal[]): SignalTrend {
-  const h = history.filter((s) => s !== "sem_dado" && s !== "preto");
+  const bruto = history.filter((s) => s !== "sem_dado" && s !== "preto");
+  // Azul substitui o verde da Sicredi: a troca não é queda nem gancho de expansão.
+  const h = bruto.map((s) => (s === "azul" ? "verde" : s));
   if (h.length === 0) return { kind: "estavel" };
   let streak = 1;
   const last = h[h.length - 1];
@@ -519,6 +527,7 @@ export function analyzeSignalTrend(history: CsSignal[]): SignalTrend {
     else break;
   }
   if (last === "vermelho" && streak >= 5) return { kind: "critico", weeks: streak };
+  if (bruto[bruto.length - 1] === "azul") return { kind: "estavel" };
   if (last === "verde" && streak >= 5) return { kind: "oportunidade", weeks: streak };
   if (last === "vermelho" && h.length >= 2 && h[h.length - 2] === "verde") return { kind: "queda" };
   return { kind: "estavel" };

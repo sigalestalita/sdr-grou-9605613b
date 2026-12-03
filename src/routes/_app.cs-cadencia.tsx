@@ -62,6 +62,7 @@ const TREND_ICON = {
 } as const;
 
 const SIGNAL_DOT: Record<string, string> = {
+  azul: "bg-blue-600",
   verde: "bg-emerald-500",
   amarelo: "bg-amber-400",
   vermelho: "bg-red-500",
@@ -325,7 +326,7 @@ function CsCadenciaPage() {
             onChange={(e) => setColor(e.target.value)}
           >
             <option value="">Toda sinaleira</option>
-            {(["vermelho", "amarelo", "verde", "preto", "sem_dado"] as const).map((c) => (
+            {(["azul", "vermelho", "amarelo", "verde", "preto", "sem_dado"] as const).map((c) => (
               <option key={c} value={c}>
                 {CS_SIGNAL_LABEL[c]}
               </option>

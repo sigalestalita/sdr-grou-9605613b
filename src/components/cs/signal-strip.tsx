@@ -1,6 +1,7 @@
 import { CS_SIGNAL_LABEL, type CsSignal } from "@/lib/cs-types";
 
 const DOT: Record<string, string> = {
+  azul: "bg-blue-600",
   verde: "bg-emerald-500",
   amarelo: "bg-amber-400",
   vermelho: "bg-red-500",

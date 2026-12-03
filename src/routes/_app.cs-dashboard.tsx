@@ -88,12 +88,12 @@ function Kpi({
 }
 
 function SignalBar({ s }: { s: CsOwnerPerformance["signals"] }) {
-  const total = s.verde + s.amarelo + s.vermelho + s.preto + s.sem_dado || 1;
+  const total = s.azul + s.verde + s.amarelo + s.vermelho + s.preto + s.sem_dado || 1;
   const seg = [
+    { k: "azul", v: s.azul, cls: "bg-blue-600" },
     { k: "verde", v: s.verde, cls: "bg-emerald-500" },
     { k: "amarelo", v: s.amarelo, cls: "bg-amber-400" },
     { k: "vermelho", v: s.vermelho, cls: "bg-red-500" },
-    { k: "preto", v: s.preto, cls: "bg-zinc-700" },
     { k: "preto", v: s.preto, cls: "bg-zinc-700" },
     { k: "sem_dado", v: s.sem_dado, cls: "bg-muted" },
   ];
@@ -190,7 +190,7 @@ function CsDashboardPage() {
               icon={HeartPulse}
               label="Health médio"
               value={t.healthAvg}
-              hint={`${t.signals.verde} verdes · ${t.signals.amarelo} amarelos · ${t.signals.vermelho} vermelhos`}
+              hint={`${t.signals.azul} azuis · ${t.signals.verde} verdes · ${t.signals.amarelo} amarelos · ${t.signals.vermelho} vermelhos`}
             />
             <Kpi
               icon={AlertTriangle}
@@ -269,7 +269,16 @@ function CsDashboardPage() {
                     <Legend wrapperStyle={{ fontSize: 11 }} />
                     <Area
                       type="monotone"
+                      dataKey="azul"
+                      name="Azul"
+                      stackId="1"
+                      stroke="#2563eb"
+                      fill="#2563eb"
+                    />
+                    <Area
+                      type="monotone"
                       dataKey="verde"
+                      name="Verde"
                       stackId="1"
                       stroke="#10b981"
                       fill="#10b981"

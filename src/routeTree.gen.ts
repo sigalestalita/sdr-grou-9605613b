@@ -42,6 +42,7 @@ import { Route as AppCsFollowUpsRouteImport } from './routes/_app.cs-follow-ups'
 import { Route as AppCsIntegracoesRouteImport } from './routes/_app.cs-integracoes'
 import { Route as AppCsKanbanRouteImport } from './routes/_app.cs-kanban'
 import { Route as AppCsPlaybookRouteImport } from './routes/_app.cs-playbook'
+import { Route as AppCsSinaleiraRouteImport } from './routes/_app.cs-sinaleira'
 import { Route as AppCsTicketsRouteImport } from './routes/_app.cs-tickets'
 import { Route as AppCsWhatsappRouteImport } from './routes/_app.cs-whatsapp'
 import { Route as AppDashboardRouteImport } from './routes/_app.dashboard'
@@ -120,6 +121,7 @@ import { Route as ApiPublicHooksRecalcularSaudeRouteImport } from './routes/api/
 import { Route as ApiPublicHooksRunFupsRouteImport } from './routes/api/public/hooks/run-fups'
 import { Route as ApiPublicHooksSendJourneyEmailsRouteImport } from './routes/api/public/hooks/send-journey-emails'
 import { Route as ApiPublicHooksSendWeeklyDigestRouteImport } from './routes/api/public/hooks/send-weekly-digest'
+import { Route as ApiPublicHooksSinaleiraRunStatusRouteImport } from './routes/api/public/hooks/sinaleira-run-status'
 import { Route as ApiPublicHooksSyncAgendaRouteImport } from './routes/api/public/hooks/sync-agenda'
 import { Route as ApiPublicHooksSyncContaAzulRouteImport } from './routes/api/public/hooks/sync-conta-azul'
 import { Route as ApiPublicHooksSyncPlanilhaRouteImport } from './routes/api/public/hooks/sync-planilha'
@@ -301,6 +303,11 @@ const AppCsKanbanRoute = AppCsKanbanRouteImport.update({
 const AppCsPlaybookRoute = AppCsPlaybookRouteImport.update({
   id: '/cs-playbook',
   path: '/cs-playbook',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppCsSinaleiraRoute = AppCsSinaleiraRouteImport.update({
+  id: '/cs-sinaleira',
+  path: '/cs-sinaleira',
   getParentRoute: () => AppRoute,
 } as any)
 const AppCsTicketsRoute = AppCsTicketsRouteImport.update({
@@ -712,6 +719,12 @@ const ApiPublicHooksSendWeeklyDigestRoute =
     path: '/api/public/hooks/send-weekly-digest',
     getParentRoute: () => rootRouteImport,
   } as any)
+const ApiPublicHooksSinaleiraRunStatusRoute =
+  ApiPublicHooksSinaleiraRunStatusRouteImport.update({
+    id: '/api/public/hooks/sinaleira-run-status',
+    path: '/api/public/hooks/sinaleira-run-status',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiPublicHooksSyncAgendaRoute =
   ApiPublicHooksSyncAgendaRouteImport.update({
     id: '/api/public/hooks/sync-agenda',
@@ -849,6 +862,7 @@ export interface FileRoutesByFullPath {
   '/cs-integracoes': typeof AppCsIntegracoesRoute
   '/cs-kanban': typeof AppCsKanbanRoute
   '/cs-playbook': typeof AppCsPlaybookRoute
+  '/cs-sinaleira': typeof AppCsSinaleiraRoute
   '/cs-tickets': typeof AppCsTicketsRoute
   '/cs-whatsapp': typeof AppCsWhatsappRoute
   '/dashboard': typeof AppDashboardRoute
@@ -927,6 +941,7 @@ export interface FileRoutesByFullPath {
   '/api/public/hooks/run-fups': typeof ApiPublicHooksRunFupsRoute
   '/api/public/hooks/send-journey-emails': typeof ApiPublicHooksSendJourneyEmailsRoute
   '/api/public/hooks/send-weekly-digest': typeof ApiPublicHooksSendWeeklyDigestRoute
+  '/api/public/hooks/sinaleira-run-status': typeof ApiPublicHooksSinaleiraRunStatusRoute
   '/api/public/hooks/sync-agenda': typeof ApiPublicHooksSyncAgendaRoute
   '/api/public/hooks/sync-conta-azul': typeof ApiPublicHooksSyncContaAzulRoute
   '/api/public/hooks/sync-planilha': typeof ApiPublicHooksSyncPlanilhaRoute
@@ -979,6 +994,7 @@ export interface FileRoutesByTo {
   '/cs-integracoes': typeof AppCsIntegracoesRoute
   '/cs-kanban': typeof AppCsKanbanRoute
   '/cs-playbook': typeof AppCsPlaybookRoute
+  '/cs-sinaleira': typeof AppCsSinaleiraRoute
   '/cs-tickets': typeof AppCsTicketsRoute
   '/cs-whatsapp': typeof AppCsWhatsappRoute
   '/dashboard': typeof AppDashboardRoute
@@ -1055,6 +1071,7 @@ export interface FileRoutesByTo {
   '/api/public/hooks/run-fups': typeof ApiPublicHooksRunFupsRoute
   '/api/public/hooks/send-journey-emails': typeof ApiPublicHooksSendJourneyEmailsRoute
   '/api/public/hooks/send-weekly-digest': typeof ApiPublicHooksSendWeeklyDigestRoute
+  '/api/public/hooks/sinaleira-run-status': typeof ApiPublicHooksSinaleiraRunStatusRoute
   '/api/public/hooks/sync-agenda': typeof ApiPublicHooksSyncAgendaRoute
   '/api/public/hooks/sync-conta-azul': typeof ApiPublicHooksSyncContaAzulRoute
   '/api/public/hooks/sync-planilha': typeof ApiPublicHooksSyncPlanilhaRoute
@@ -1109,6 +1126,7 @@ export interface FileRoutesById {
   '/_app/cs-integracoes': typeof AppCsIntegracoesRoute
   '/_app/cs-kanban': typeof AppCsKanbanRoute
   '/_app/cs-playbook': typeof AppCsPlaybookRoute
+  '/_app/cs-sinaleira': typeof AppCsSinaleiraRoute
   '/_app/cs-tickets': typeof AppCsTicketsRoute
   '/_app/cs-whatsapp': typeof AppCsWhatsappRoute
   '/_app/dashboard': typeof AppDashboardRoute
@@ -1187,6 +1205,7 @@ export interface FileRoutesById {
   '/api/public/hooks/run-fups': typeof ApiPublicHooksRunFupsRoute
   '/api/public/hooks/send-journey-emails': typeof ApiPublicHooksSendJourneyEmailsRoute
   '/api/public/hooks/send-weekly-digest': typeof ApiPublicHooksSendWeeklyDigestRoute
+  '/api/public/hooks/sinaleira-run-status': typeof ApiPublicHooksSinaleiraRunStatusRoute
   '/api/public/hooks/sync-agenda': typeof ApiPublicHooksSyncAgendaRoute
   '/api/public/hooks/sync-conta-azul': typeof ApiPublicHooksSyncContaAzulRoute
   '/api/public/hooks/sync-planilha': typeof ApiPublicHooksSyncPlanilhaRoute
@@ -1241,6 +1260,7 @@ export interface FileRouteTypes {
     | '/cs-integracoes'
     | '/cs-kanban'
     | '/cs-playbook'
+    | '/cs-sinaleira'
     | '/cs-tickets'
     | '/cs-whatsapp'
     | '/dashboard'
@@ -1319,6 +1339,7 @@ export interface FileRouteTypes {
     | '/api/public/hooks/run-fups'
     | '/api/public/hooks/send-journey-emails'
     | '/api/public/hooks/send-weekly-digest'
+    | '/api/public/hooks/sinaleira-run-status'
     | '/api/public/hooks/sync-agenda'
     | '/api/public/hooks/sync-conta-azul'
     | '/api/public/hooks/sync-planilha'
@@ -1371,6 +1392,7 @@ export interface FileRouteTypes {
     | '/cs-integracoes'
     | '/cs-kanban'
     | '/cs-playbook'
+    | '/cs-sinaleira'
     | '/cs-tickets'
     | '/cs-whatsapp'
     | '/dashboard'
@@ -1447,6 +1469,7 @@ export interface FileRouteTypes {
     | '/api/public/hooks/run-fups'
     | '/api/public/hooks/send-journey-emails'
     | '/api/public/hooks/send-weekly-digest'
+    | '/api/public/hooks/sinaleira-run-status'
     | '/api/public/hooks/sync-agenda'
     | '/api/public/hooks/sync-conta-azul'
     | '/api/public/hooks/sync-planilha'
@@ -1500,6 +1523,7 @@ export interface FileRouteTypes {
     | '/_app/cs-integracoes'
     | '/_app/cs-kanban'
     | '/_app/cs-playbook'
+    | '/_app/cs-sinaleira'
     | '/_app/cs-tickets'
     | '/_app/cs-whatsapp'
     | '/_app/dashboard'
@@ -1578,6 +1602,7 @@ export interface FileRouteTypes {
     | '/api/public/hooks/run-fups'
     | '/api/public/hooks/send-journey-emails'
     | '/api/public/hooks/send-weekly-digest'
+    | '/api/public/hooks/sinaleira-run-status'
     | '/api/public/hooks/sync-agenda'
     | '/api/public/hooks/sync-conta-azul'
     | '/api/public/hooks/sync-planilha'
@@ -1634,6 +1659,7 @@ export interface RootRouteChildren {
   ApiPublicHooksRunFupsRoute: typeof ApiPublicHooksRunFupsRoute
   ApiPublicHooksSendJourneyEmailsRoute: typeof ApiPublicHooksSendJourneyEmailsRoute
   ApiPublicHooksSendWeeklyDigestRoute: typeof ApiPublicHooksSendWeeklyDigestRoute
+  ApiPublicHooksSinaleiraRunStatusRoute: typeof ApiPublicHooksSinaleiraRunStatusRoute
   ApiPublicHooksSyncAgendaRoute: typeof ApiPublicHooksSyncAgendaRoute
   ApiPublicHooksSyncContaAzulRoute: typeof ApiPublicHooksSyncContaAzulRoute
   ApiPublicHooksSyncPlanilhaRoute: typeof ApiPublicHooksSyncPlanilhaRoute
@@ -1885,6 +1911,13 @@ declare module '@tanstack/react-router' {
       path: '/cs-playbook'
       fullPath: '/cs-playbook'
       preLoaderRoute: typeof AppCsPlaybookRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/cs-sinaleira': {
+      id: '/_app/cs-sinaleira'
+      path: '/cs-sinaleira'
+      fullPath: '/cs-sinaleira'
+      preLoaderRoute: typeof AppCsSinaleiraRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/cs-tickets': {
@@ -2433,6 +2466,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPublicHooksSendWeeklyDigestRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/public/hooks/sinaleira-run-status': {
+      id: '/api/public/hooks/sinaleira-run-status'
+      path: '/api/public/hooks/sinaleira-run-status'
+      fullPath: '/api/public/hooks/sinaleira-run-status'
+      preLoaderRoute: typeof ApiPublicHooksSinaleiraRunStatusRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/hooks/sync-agenda': {
       id: '/api/public/hooks/sync-agenda'
       path: '/api/public/hooks/sync-agenda'
@@ -2660,6 +2700,7 @@ interface AppRouteChildren {
   AppCsIntegracoesRoute: typeof AppCsIntegracoesRoute
   AppCsKanbanRoute: typeof AppCsKanbanRoute
   AppCsPlaybookRoute: typeof AppCsPlaybookRoute
+  AppCsSinaleiraRoute: typeof AppCsSinaleiraRoute
   AppCsTicketsRoute: typeof AppCsTicketsRoute
   AppCsWhatsappRoute: typeof AppCsWhatsappRoute
   AppDashboardRoute: typeof AppDashboardRoute
@@ -2722,6 +2763,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppCsIntegracoesRoute: AppCsIntegracoesRoute,
   AppCsKanbanRoute: AppCsKanbanRoute,
   AppCsPlaybookRoute: AppCsPlaybookRoute,
+  AppCsSinaleiraRoute: AppCsSinaleiraRoute,
   AppCsTicketsRoute: AppCsTicketsRoute,
   AppCsWhatsappRoute: AppCsWhatsappRoute,
   AppDashboardRoute: AppDashboardRoute,
@@ -2795,6 +2837,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiPublicHooksRunFupsRoute: ApiPublicHooksRunFupsRoute,
   ApiPublicHooksSendJourneyEmailsRoute: ApiPublicHooksSendJourneyEmailsRoute,
   ApiPublicHooksSendWeeklyDigestRoute: ApiPublicHooksSendWeeklyDigestRoute,
+  ApiPublicHooksSinaleiraRunStatusRoute: ApiPublicHooksSinaleiraRunStatusRoute,
   ApiPublicHooksSyncAgendaRoute: ApiPublicHooksSyncAgendaRoute,
   ApiPublicHooksSyncContaAzulRoute: ApiPublicHooksSyncContaAzulRoute,
   ApiPublicHooksSyncPlanilhaRoute: ApiPublicHooksSyncPlanilhaRoute,

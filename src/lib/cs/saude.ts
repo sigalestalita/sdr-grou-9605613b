@@ -11,7 +11,7 @@ export type EventoParaSaude = {
   metadata: unknown;
 };
 
-const CORES: CsSignal[] = ["verde", "amarelo", "vermelho"];
+const CORES: CsSignal[] = ["azul", "verde", "amarelo", "vermelho"];
 
 /**
  * A sinaleira vale para licença PDA (ou sem tipo de serviço) quando há login
