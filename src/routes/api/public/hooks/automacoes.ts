@@ -24,9 +24,18 @@ export const Route = createFileRoute("/api/public/hooks/automacoes")({
         } catch (e) {
           revisao = { erro: e instanceof Error ? e.message : String(e) };
         }
+        // Empresa que nasceu do lead sem SDR/dono: completa pelo lead (só o vazio).
+        let responsaveis: unknown = null;
+        try {
+          const { completarResponsaveisDasEmpresas } =
+            await import("@/lib/empresa/responsaveis.server");
+          responsaveis = await completarResponsaveisDasEmpresas();
+        } catch (e) {
+          responsaveis = { erro: e instanceof Error ? e.message : String(e) };
+        }
         try {
           const { rodarAutomacoes } = await import("@/lib/automacoes/motor.server");
-          return Response.json({ ok: true, ...(await rodarAutomacoes()), revisao });
+          return Response.json({ ok: true, ...(await rodarAutomacoes()), revisao, responsaveis });
         } catch (e) {
           return Response.json(
             { ok: false, erro: e instanceof Error ? e.message : String(e) },
