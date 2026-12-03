@@ -7527,6 +7527,70 @@ export type Database = {
           },
         ]
       }
+      sinaleira_runs: {
+        Row: {
+          bases_coletadas: number
+          bases_total: number
+          contas_total: number
+          cores: Json
+          data_rodada: string
+          error_message: string | null
+          etapa_atual: string | null
+          finished_at: string | null
+          id: string
+          pendencias: Json
+          progresso_pct: number
+          run_id: string
+          sheet_tab_name: string | null
+          sheet_url: string | null
+          started_at: string
+          status: string
+          sync_compass_status: Json | null
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          bases_coletadas?: number
+          bases_total?: number
+          contas_total?: number
+          cores?: Json
+          data_rodada: string
+          error_message?: string | null
+          etapa_atual?: string | null
+          finished_at?: string | null
+          id?: string
+          pendencias?: Json
+          progresso_pct?: number
+          run_id: string
+          sheet_tab_name?: string | null
+          sheet_url?: string | null
+          started_at?: string
+          status: string
+          sync_compass_status?: Json | null
+          updated_at?: string
+        }
+        Update: {
+          bases_coletadas?: number
+          bases_total?: number
+          contas_total?: number
+          cores?: Json
+          data_rodada?: string
+          error_message?: string | null
+          etapa_atual?: string | null
+          finished_at?: string | null
+          id?: string
+          pendencias?: Json
+          progresso_pct?: number
+          run_id?: string
+          sheet_tab_name?: string | null
+          sheet_url?: string | null
+          started_at?: string
+          status?: string
+          sync_compass_status?: Json | null
+          updated_at?: string
+        }
+        Relationships: []
+      }
       stages: {
         Row: {
           color: string
@@ -9423,7 +9487,7 @@ export type Database = {
         | "empresa"
       cs_journey_stage: "onboarding" | "ativacao" | "renovacao"
       cs_origin: "marketing" | "indicacao" | "outbound" | "renovacao"
-      cs_signal: "verde" | "amarelo" | "vermelho" | "sem_dado" | "preto"
+      cs_signal: "verde" | "amarelo" | "vermelho" | "sem_dado" | "preto" | "azul"
       enrichment_status: "pending" | "found" | "not_found" | "manual"
       lead_priority: "alta" | "media" | "baixa" | "fora_icp" | "pendente"
     }
@@ -9565,7 +9629,7 @@ export const Constants = {
       ],
       cs_journey_stage: ["onboarding", "ativacao", "renovacao"],
       cs_origin: ["marketing", "indicacao", "outbound", "renovacao"],
-      cs_signal: ["verde", "amarelo", "vermelho", "sem_dado", "preto"],
+      cs_signal: ["verde", "amarelo", "vermelho", "sem_dado", "preto", "azul"],
       enrichment_status: ["pending", "found", "not_found", "manual"],
       lead_priority: ["alta", "media", "baixa", "fora_icp", "pendente"],
     },

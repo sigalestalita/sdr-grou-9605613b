@@ -339,7 +339,7 @@ export const CAMPOS: Record<Entidade, Campo[]> = {
           campo: "current_signal",
           nome: "Sinaleira",
           tipo: "lista",
-          opcoes: ["verde", "amarelo", "vermelho", "preto", "sem_dado"],
+          opcoes: ["azul", "verde", "amarelo", "vermelho", "preto", "sem_dado"],
         },
         { campo: "health_score", nome: "Saúde (0-100)", tipo: "numero" },
         { campo: "aporte_valor", nome: "Valor do contrato", tipo: "numero" },

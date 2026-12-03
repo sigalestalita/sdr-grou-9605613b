@@ -62,7 +62,7 @@ export const FERRAMENTAS_CRM = [
         properties: {
           sinaleira: {
             type: "string",
-            enum: ["verde", "amarelo", "vermelho", "preto", "sem_dado"],
+            enum: ["azul", "verde", "amarelo", "vermelho", "preto", "sem_dado"],
           },
           responsavel: { type: "string", description: "Parte do nome do CS responsável" },
           renova_em_dias: {

@@ -1,5 +1,6 @@
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { mondayOf, type CsSignal } from "@/lib/cs-types";
+import { normalizarCorSinaleira } from "@/lib/cs/sinaleira-cor";
 import { recomputeHealth } from "./cs-core.server";
 import { acharEmpresaPorNome } from "./empresa-por-nome";
 import { camposDaSinaleira, tipoLeadDaPlanilha } from "./sinaleira-campos";
@@ -81,20 +82,7 @@ function norm(s: unknown): string {
 }
 
 function parseSignal(raw: unknown, consumo: number | null): CsSignal {
-  const v = norm(raw);
-  if (!v || /^n\/?d$|^nd$|sem dado|indispon/.test(v)) {
-    if (consumo == null) return "sem_dado";
-  }
-  if (/verde|green|\bok\b|bom/.test(v)) return "verde";
-  if (/amarel|yellow|atencao|medio/.test(v)) return "amarelo";
-  if (/preto|black|inativ|vencid|desabilit|cancelad/.test(v)) return "preto";
-  if (/vermelh|red|critic|ruim/.test(v)) return "vermelho";
-  if (consumo != null) {
-    if (consumo >= 0.7) return "verde";
-    if (consumo >= 0.3) return "amarelo";
-    return "vermelho";
-  }
-  return "sem_dado";
+  return normalizarCorSinaleira(raw, consumo);
 }
 
 /** Número em formato pt-BR ("1.234,5" -> 1234.5). */

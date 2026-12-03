@@ -211,6 +211,12 @@ export const TELAS: TelaDoGuia[] = [
     texto: `Kanban da cadência do CS: o que fazer com cada cliente em cada dia da semana, segundo o Playbook, com check por ação. Filtre por "Minha carteira" ou "Todos os analistas", por funil e por Empresas ou Consultorias, navegue entre semanas e busque cliente. Marcar o check conclui a ação.`,
   },
   {
+    rota: "/cs-sinaleira",
+    nome: "Sinaleira PDA",
+    area: "CS",
+    texto: `Acompanha as rodadas do robô da Sinaleira PDA (menu Customer Success → Sinaleira PDA). Enquanto a rodada está coletando, planejando, publicando ou sincronizando, a barra de progresso atualiza sozinha; dá para atualizar na hora. A última rodada mostra cobertura (bases e contas), a distribuição de cores (azul é ilimitado, hoje só a Sicredi), pendências, o resultado da sincronização com o Compass e o link da aba publicada na planilha. O histórico lista as rodadas anteriores.`,
+  },
+  {
     rota: "/cs-cadencia",
     nome: "Cadência e sinaleira (CS)",
     area: "CS",

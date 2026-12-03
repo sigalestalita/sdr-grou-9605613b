@@ -227,7 +227,8 @@ export function suggestMasterclasses(
   participations: Participation[],
   cfg: MasterclassConfig = DEFAULT_MASTERCLASS_CONFIG,
 ): MasterclassSuggestion[] {
-  const { signal, weeks } = weeksInColor(input.history);
+  // Azul substitui o verde da conta ilimitada: as regras de oferta do verde continuam valendo.
+  const { signal, weeks } = weeksInColor(input.history.map((s) => (s === "azul" ? "verde" : s)));
   const month = contractMonth(input.contractStart, input.now);
   const done = new Set(participations.map((p) => p.module_id));
   const out: MasterclassSuggestion[] = [];
