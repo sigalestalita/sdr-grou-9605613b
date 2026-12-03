@@ -85,7 +85,19 @@ export async function passoDaReleitura(): Promise<{ fase: Fase | "ocupado"; deta
     return { fase: "ocupado", detalhe: `passo em andamento desde ${e.rodandoDesde}` };
 
   if (e.fase === "pronto") {
-    if (e.dia === hoje) return { fase: "pronto", detalhe: `releitura de ${hoje} concluída` };
+    if (e.dia === hoje) {
+      // A releitura do dia já acabou: segue a fila de propostas do RD, um
+      // pedaço por chamada, sem segurar o sync dos negócios.
+      let detalhe = `releitura de ${hoje} concluída`;
+      try {
+        const { passoDePropostasRd } = await import("./propostas-rd.server");
+        const p = await passoDePropostasRd();
+        detalhe = `${detalhe}; ${p.detalhe}`;
+      } catch (err) {
+        detalhe = `${detalhe}; propostas do RD: ${err instanceof Error ? err.message : String(err)}`;
+      }
+      return { fase: "pronto", detalhe };
+    }
     e = {
       fase: "espelho",
       dia: hoje,

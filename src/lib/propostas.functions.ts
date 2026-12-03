@@ -398,7 +398,7 @@ Responda SÓ com JSON: {"nome": string, "descricao": string, "titulo": string, "
 // Proposta do negócio
 // ---------------------------------------------------------------------------
 const COLS_PROPOSTA =
-  "id, numero, versao, status, token, deal_id, contact_id, modelo_id, valor_total, valor_desconto, valor_impostos, valor_final, validade_ate, enviada_em, enviada_para, visualizada_em, visualizacoes, aceita_em, aceite, recusada_em, recusa_motivo, created_at, created_by, conteudo, avisos_emails";
+  "id, numero, versao, status, token, deal_id, contact_id, modelo_id, valor_total, valor_desconto, valor_impostos, valor_final, validade_ate, enviada_em, enviada_para, visualizada_em, visualizacoes, aceita_em, aceite, recusada_em, recusa_motivo, created_at, created_by, conteudo, avisos_emails, rd_proposal_id, rd_public_url";
 
 export const GerarPropostaSchema = z.object({
   dealId: z.string().uuid(),
@@ -737,6 +737,9 @@ export type PropostaLista = {
   autor: string | null;
   modelos: string[];
   conteudo: ConteudoProposta;
+  /** Preenchido quando a proposta veio do RD Station CRM. */
+  rdProposalId: string | null;
+  rdPublicUrl: string | null;
   rastreio: Rastreio;
   /** Histórico de visitas (só na lista do negócio), da mais recente para a mais antiga. */
   visitas: Array<{
@@ -847,6 +850,14 @@ export const listarPropostas = createServerFn({ method: "GET" })
         autor: nome.get(r.created_by as string) ?? null,
         modelos: (conteudo?.modelos ?? []).map((m) => m.nome),
         conteudo,
+        rdProposalId:
+          (r.rd_proposal_id as string | null) ??
+          (conteudo as { rd_proposal_id?: string | null }).rd_proposal_id ??
+          null,
+        rdPublicUrl:
+          (r.rd_public_url as string | null) ??
+          (conteudo as { rd_public_url?: string | null }).rd_public_url ??
+          null,
         rastreio: resumirVisitas(vs, total),
         visitas: data.dealId
           ? vs.map((v) => ({

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { FileText, Plus } from "lucide-react";
+import { ExternalLink, FileText, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -213,13 +213,25 @@ export function TudoDaEmpresaPanel({ companyId }: { companyId: string }) {
                 </span>
               </>
             );
-            return p.deal_id ? (
-              <Link key={p.id} to="/negocio/$id" params={{ id: p.deal_id }} className={linha}>
-                {corpo}
-              </Link>
-            ) : (
-              <div key={p.id} className={linha}>
-                {corpo}
+            return (
+              <div key={p.id} className="space-y-1">
+                {p.deal_id ? (
+                  <Link to="/negocio/$id" params={{ id: p.deal_id }} className={linha}>
+                    {corpo}
+                  </Link>
+                ) : (
+                  <div className={linha}>{corpo}</div>
+                )}
+                {p.rd_public_url && (
+                  <a
+                    href={p.rd_public_url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1 px-2 text-[11px] text-primary hover:underline"
+                  >
+                    <ExternalLink className="h-3 w-3" /> Abrir proposta do RD
+                  </a>
+                )}
               </div>
             );
           })}

@@ -56,6 +56,10 @@ export type ConteudoProposta = {
   codigosNfse: string[];
   /** Opcional: propostas antigas não têm. */
   apresentacao?: Apresentacao;
+  /** Preenchido na importação do RD Station CRM. */
+  origem?: "rd" | "compass";
+  rd_proposal_id?: string | null;
+  rd_public_url?: string | null;
 };
 
 export const VARIAVEIS: Array<{ chave: string; descricao: string }> = [
@@ -254,9 +258,7 @@ export function modelosDosItens(
 // Markdown simples → blocos (para a página e para o PDF)
 // ---------------------------------------------------------------------------
 export type Bloco =
-  | { t: "h"; texto: string }
-  | { t: "p"; linhas: string[] }
-  | { t: "ul"; itens: string[] };
+  { t: "h"; texto: string } | { t: "p"; linhas: string[] } | { t: "ul"; itens: string[] };
 
 export function blocos(texto: string): Bloco[] {
   const out: Bloco[] = [];

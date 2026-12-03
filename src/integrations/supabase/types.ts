@@ -6569,6 +6569,8 @@ export type Database = {
           numero: number
           recusa_motivo: string | null
           recusada_em: string | null
+          rd_proposal_id: string | null
+          rd_public_url: string | null
           status: string
           token: string
           updated_at: string
@@ -6601,6 +6603,8 @@ export type Database = {
           numero?: number
           recusa_motivo?: string | null
           recusada_em?: string | null
+          rd_proposal_id?: string | null
+          rd_public_url?: string | null
           status?: string
           token?: string
           updated_at?: string
@@ -6632,6 +6636,8 @@ export type Database = {
           numero?: number
           recusa_motivo?: string | null
           recusada_em?: string | null
+          rd_proposal_id?: string | null
+          rd_public_url?: string | null
           status?: string
           token?: string
           updated_at?: string

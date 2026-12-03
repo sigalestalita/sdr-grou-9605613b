@@ -87,7 +87,9 @@ async function tudoDaEmpresaHandler(
         .limit(50),
       sb
         .from("propostas")
-        .select("id, numero, deal_id, status, valor_final, enviada_em, aceita_em, created_at")
+        .select(
+          "id, numero, deal_id, status, valor_final, enviada_em, aceita_em, created_at, rd_public_url",
+        )
         .eq("company_id", companyId)
         .order("created_at", { ascending: false })
         .limit(30),
@@ -209,6 +211,7 @@ async function tudoDaEmpresaHandler(
       enviada_em: string | null;
       aceita_em: string | null;
       created_at: string;
+      rd_public_url: string | null;
     }>,
     leads: ((leads.data ?? []) as Lead[]).map((l) => ({
       id: l.id,
