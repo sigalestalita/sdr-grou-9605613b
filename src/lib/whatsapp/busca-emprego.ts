@@ -27,8 +27,8 @@ const PISTAS = [
   /\bcurriculo\b/,
   /\bcurr[ií]culos?\b/,
   /\bcv\b/,
-  /\bprocesso\s+seletivo\b/,
-  /\brecrutamento\b/,
+  /\b(tem|tem algum|ha|ha algum|existe|existe algum|abriu|abriram)\s+processos?\s+seletivos?\b/,
+  /\bprocessos?\s+seletivos?\s+(aberto|abertos|em aberto)\b/,
   /\b(quero|gostaria de|estou|to)\s+(procurando|buscando)\s+(emprego|trabalho|vaga|recoloca)/,
   /\btrabalhar\s+(com|na|ai)\s+voc/,
   /\bme\s+candidatar\b/,
@@ -44,6 +44,26 @@ const COMERCIAL = [
   /\bcontratar\s+(o\s+|a\s+|um\s+|uma\s+)?(pda|assessment|licenca|plano|servico|solucao|treinamento|capacita)/,
   /\bcontratar\s+voces\b/,
   /\bquero\s+contratar\b/,
+  /*
+   * Quem trabalha COM recrutamento é o cliente da Grou, não candidato.
+   * "Sou Head de Recrutamento e Seleção", "faço recrutamento para várias
+   * empresas", "sou sócia de uma empresa de recrutamento" — todos esses foram
+   * desqualificados como "procurando vaga" antes desta regra (03/12/2026).
+   */
+  /\b(sou|somos|trabalho|atuo|atuamos|faco|fazemos)\b.{0,60}\b(recrutamento|selecao|r&s|rh|recursos humanos|consultoria|psicolog)/,
+  /\b(head|gerente|coordenador|coordenadora|diretor|diretora|analista|socio|socia|co-?founder|fundador|fundadora|ceo|dona|dono)\b.{0,40}\b(recrutamento|selecao|rh|recursos humanos|gente|pessoas)/,
+  /\b(empresa|consultoria|agencia)\s+de\s+(recrutamento|selecao|rh|recursos humanos)/,
+  /\b(meus|nossos|para|pros|aos)\s+clientes\b/,
+  /\b(area|parte)\s+de\s+recrutamento\b/,
+  /\b(para|pra)\s+(desenvolvimento|recrutamento|selecao)\b/,
+  /*
+   * Resposta automática do WhatsApp de outra empresa ("Se você é candidato,
+   * envie seu currículo..."): é a empresa que a gente abordou, não um
+   * candidato.
+   */
+  /\bse\s+voce\s+(e|for)\s+candidat/,
+  /\bcanal\s+exclusivo\b/,
+  /\bagradecemos\s+(o\s+seu\s+|o\s+|seu\s+)?contato\b/,
 ];
 
 export function procuraEmprego(texto: string | null | undefined): boolean {

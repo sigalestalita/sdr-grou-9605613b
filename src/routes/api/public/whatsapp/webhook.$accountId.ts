@@ -811,8 +811,17 @@ async function handleInbound(
      * dizer para onde mandar o currículo e desqualificar na hora poupa o tempo
      * da SDR e o da pessoa, que só quer saber o endereço do RH.
      */
+    /*
+     * Lead que já chegou como empresa ou consultoria (formulário, indicação)
+     * não é encerrado como candidato: quem preencheu um formulário da Grou
+     * dizendo que é consultoria não está pedindo vaga. Foi assim que uma
+     * co-founder de consultoria de R&S foi desqualificada (03/12/2026). Nesses
+     * casos a IA segue a conversa normalmente.
+     */
     const { procuraEmprego } = await import("@/lib/whatsapp/busca-emprego");
-    if (procuraEmprego(msg.body)) {
+    const jaQualificado =
+      leadRegra?.lead_type === "consultoria" || leadRegra?.lead_type === "empresa";
+    if (!jaQualificado && procuraEmprego(msg.body)) {
       const { encerrarComoCandidato } = await import("@/lib/whatsapp/candidato.server");
       await encerrarComoCandidato({
         admin,

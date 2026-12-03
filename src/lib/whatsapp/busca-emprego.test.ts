@@ -32,6 +32,30 @@ describe("procuraEmprego", () => {
     }
   });
 
+  it("não confunde quem trabalha com recrutamento (o cliente da Grou) com candidato", () => {
+    for (const t of [
+      "hoje sou Co-founder e Head de Recrutamento e Seleção",
+      "Perfeito, eu sou psicóloga e sou sócia da quero talentos, empresa de recrutamento e seleção",
+      "Para desenvolvimento e recrutamento e seleção",
+      "Já vi para recrutamento, não sabia que poderia usar para clientes,",
+      "Olá tudo bem \nFaço recrutamento para várias empresas e gostaria de entender para fazer recrutamento",
+      "Estou entrando na área de recrutamento e Seleção",
+      "usamos no nosso processo seletivo",
+      "quero usar o PDA no recrutamento",
+    ]) {
+      expect(procuraEmprego(t), t).toBe(false);
+    }
+  });
+
+  it("não confunde resposta automática de outra empresa com candidato", () => {
+    for (const t of [
+      "Olá, seja bem-vindo(a)! 👋\n\nEste é o canal exclusivo para envio de currículos.",
+      "Olá! 😊\nSomos a RH Solutions,\nAgradecemos o seu contato!\n\nSe você é candidato(a), envie por e-mail",
+    ]) {
+      expect(procuraEmprego(t), t).toBe(false);
+    }
+  });
+
   it("aguenta vazio", () => {
     expect(procuraEmprego("")).toBe(false);
     expect(procuraEmprego(null)).toBe(false);
