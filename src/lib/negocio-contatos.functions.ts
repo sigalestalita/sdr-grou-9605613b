@@ -1,0 +1,345 @@
+import { createServerFn } from "@tanstack/react-start";
+import { z } from "zod";
+import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { PAPEIS_NO_NEGOCIO } from "@/lib/negocio/papeis";
+
+/*
+ * Com quem a negociação foi tratada.
+ *
+ * O contato ficava só na empresa: abrindo o negócio, ninguém sabia com quem
+ * tinha sido falado, quem decidiu ou quem fechou. A ligação já existia no
+ * banco (deal_contacts, preenchida pelo RD em quase todos os negócios), só a
+ * tela não mostrava nem deixava mudar.
+ *
+ * Um contato pode ser o principal do negócio — é o que vai para deals.contact_id
+ * e o que propostas e faturamento já usam.
+ */
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Db = any;
+
+const papel = z.enum(PAPEIS_NO_NEGOCIO).nullable().optional();
+
+type ContatoRow = {
+  id: string;
+  nome: string | null;
+  cargo: string | null;
+  email: string | null;
+  telefone: string | null;
+  phones: string[] | null;
+  linkedin_url: string | null;
+};
+const COLS = "id, nome, cargo, email, telefone, phones, linkedin_url";
+
+function semCuringa(s: string) {
+  return s.replace(/[%_\\]/g, (c) => `\\${c}`);
+}
+
+/** Quem pode mexer nos contatos do negócio: gestão, comercial e CS (as mesmas regras do banco). */
+async function podeEditar(db: Db, userId: string) {
+  const [g, c, cs] = await Promise.all([
+    db.rpc("is_manager", { _user_id: userId }),
+    db.rpc("has_team", { _user_id: userId, _team: "comercial" }),
+    db.rpc("has_team", { _user_id: userId, _team: "cs" }),
+  ]);
+  return !!(g.data || c.data || cs.data);
+}
+
+async function registrar(db: Db, dealId: string, userId: string, descricao: string) {
+  await db.from("deal_activities").insert({
+    deal_id: dealId,
+    tipo: "nota",
+    descricao,
+    author_id: userId,
+    occurred_at: new Date().toISOString(),
+  });
+}
+
+async function definirPrincipal(db: Db, dealId: string, contactId: string) {
+  await db
+    .from("deal_contacts")
+    .update({ principal: false })
+    .eq("deal_id", dealId)
+    .neq("contact_id", contactId);
+  await db
+    .from("deal_contacts")
+    .update({ principal: true })
+    .eq("deal_id", dealId)
+    .eq("contact_id", contactId);
+  const { error } = await db.from("deals").update({ contact_id: contactId }).eq("id", dealId);
+  if (error) throw new Error(error.message);
+}
+
+/** Contatos ligados ao negócio + os da empresa que ainda podem ser ligados. */
+export const listarContatosDoNegocio = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => z.object({ dealId: z.string().uuid() }).parse(d))
+  .handler(async ({ data, context }) => {
+    const db = context.supabase as Db;
+    const { data: deal, error } = await db
+      .from("deals")
+      .select("id, company_id, contact_id")
+      .eq("id", data.dealId)
+      .maybeSingle();
+    if (error) throw new Error(error.message);
+    if (!deal) throw new Error("Negócio não encontrado");
+
+    const [{ data: ligados }, { data: daEmpresa }, pode] = await Promise.all([
+      db
+        .from("deal_contacts")
+        .select(`principal, papel, contato:contact_id(${COLS})`)
+        .eq("deal_id", data.dealId),
+      deal.company_id
+        ? db
+            .from("contacts")
+            .select(COLS)
+            .eq("company_id", deal.company_id)
+            .eq("ativo", true)
+            .order("nome")
+            .limit(300)
+        : Promise.resolve({ data: [] }),
+      podeEditar(db, context.userId),
+    ]);
+
+    const vinculados = (
+      (ligados ?? []) as Array<{
+        principal: boolean | null;
+        papel: string | null;
+        contato: ContatoRow | null;
+      }>
+    )
+      .filter((l) => l.contato)
+      .map((l) => ({
+        ...(l.contato as ContatoRow),
+        principal: !!l.principal || l.contato?.id === deal.contact_id,
+        papel: l.papel,
+      }));
+
+    // Negócio antigo com o contato só em deals.contact_id: entra como principal.
+    if (deal.contact_id && !vinculados.some((v) => v.id === deal.contact_id)) {
+      const { data: c } = await db
+        .from("contacts")
+        .select(COLS)
+        .eq("id", deal.contact_id)
+        .maybeSingle();
+      if (c) vinculados.push({ ...(c as ContatoRow), principal: true, papel: null });
+    }
+    vinculados.sort(
+      (a, b) =>
+        Number(b.principal) - Number(a.principal) || (a.nome ?? "").localeCompare(b.nome ?? ""),
+    );
+    const ja = new Set(vinculados.map((v) => v.id));
+    return {
+      vinculados,
+      daEmpresa: ((daEmpresa ?? []) as ContatoRow[]).filter((c) => !ja.has(c.id)),
+      podeEditar: pode,
+      temEmpresa: !!deal.company_id,
+    };
+  });
+
+/** Liga um contato que já existe ao negócio. */
+export const vincularContatoAoNegocio = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) =>
+    z.object({ dealId: z.string().uuid(), contactId: z.string().uuid(), papel }).parse(d),
+  )
+  .handler(async ({ data, context }) => {
+    const db = context.supabase as Db;
+    const { data: deal } = await db
+      .from("deals")
+      .select("contact_id")
+      .eq("id", data.dealId)
+      .maybeSingle();
+    if (!deal) throw new Error("Negócio não encontrado");
+    const { error } = await db
+      .from("deal_contacts")
+      .upsert(
+        { deal_id: data.dealId, contact_id: data.contactId, papel: data.papel ?? null },
+        { onConflict: "deal_id,contact_id" },
+      );
+    if (error) throw new Error(error.message);
+    if (!deal.contact_id) await definirPrincipal(db, data.dealId, data.contactId);
+    const { data: c } = await db
+      .from("contacts")
+      .select("nome")
+      .eq("id", data.contactId)
+      .maybeSingle();
+    await registrar(
+      db,
+      data.dealId,
+      context.userId,
+      `Contato ${c?.nome ?? ""} ligado à negociação${data.papel ? ` (${data.papel})` : ""}.`,
+    );
+    return { ok: true };
+  });
+
+/** Cadastra um contato novo na empresa do negócio e já liga à negociação. */
+export const novoContatoNoNegocio = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) =>
+    z
+      .object({
+        dealId: z.string().uuid(),
+        nome: z.string().trim().min(2).max(160),
+        cargo: z.string().trim().max(160).optional(),
+        email: z.string().trim().email().max(200).optional().or(z.literal("")),
+        telefone: z.string().trim().max(40).optional(),
+        papel,
+      })
+      .parse(d),
+  )
+  .handler(async ({ data, context }) => {
+    const db = context.supabase as Db;
+    const { data: deal } = await db
+      .from("deals")
+      .select("company_id, contact_id")
+      .eq("id", data.dealId)
+      .maybeSingle();
+    if (!deal) throw new Error("Negócio não encontrado");
+    const email = data.email ? data.email.toLowerCase() : null;
+
+    // Mesmo e-mail já cadastrado: usa o contato que existe, não duplica.
+    let contactId: string | null = null;
+    if (email) {
+      const { data: existe } = await db
+        .from("contacts")
+        .select("id, company_id")
+        .ilike("email", semCuringa(email))
+        .limit(1)
+        .maybeSingle();
+      if (existe) {
+        contactId = existe.id;
+        if (!existe.company_id && deal.company_id)
+          await db.from("contacts").update({ company_id: deal.company_id }).eq("id", contactId);
+      }
+    }
+    if (!contactId) {
+      const { data: novo, error } = await db
+        .from("contacts")
+        .insert({
+          nome: data.nome,
+          cargo: data.cargo || null,
+          email,
+          emails: email ? [email] : [],
+          telefone: data.telefone || null,
+          phones: data.telefone ? [data.telefone] : [],
+          company_id: deal.company_id,
+          created_by: context.userId,
+          provenance: { origem: "negocio" },
+        })
+        .select("id")
+        .single();
+      if (error) throw new Error(`Contato: ${error.message}`);
+      contactId = novo.id as string;
+    }
+    if (deal.company_id)
+      await db
+        .from("company_contacts")
+        .upsert(
+          { company_id: deal.company_id, contact_id: contactId },
+          { onConflict: "company_id,contact_id", ignoreDuplicates: true },
+        );
+    const { error: e2 } = await db
+      .from("deal_contacts")
+      .upsert(
+        { deal_id: data.dealId, contact_id: contactId, papel: data.papel ?? null },
+        { onConflict: "deal_id,contact_id" },
+      );
+    if (e2) throw new Error(e2.message);
+    if (!deal.contact_id) await definirPrincipal(db, data.dealId, contactId as string);
+    await registrar(
+      db,
+      data.dealId,
+      context.userId,
+      `Contato ${data.nome} cadastrado e ligado à negociação${data.papel ? ` (${data.papel})` : ""}.`,
+    );
+    return { ok: true, contactId };
+  });
+
+/** Muda o papel do contato no negócio ou o torna o principal. */
+export const atualizarContatoDoNegocio = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) =>
+    z
+      .object({
+        dealId: z.string().uuid(),
+        contactId: z.string().uuid(),
+        papel,
+        principal: z.literal(true).optional(),
+      })
+      .parse(d),
+  )
+  .handler(async ({ data, context }) => {
+    const db = context.supabase as Db;
+    // Garante a linha (negócio antigo pode ter o contato só em deals.contact_id).
+    const { error } = await db
+      .from("deal_contacts")
+      .upsert(
+        { deal_id: data.dealId, contact_id: data.contactId },
+        { onConflict: "deal_id,contact_id", ignoreDuplicates: true },
+      );
+    if (error) throw new Error(error.message);
+    if (data.papel !== undefined) {
+      const { error: e } = await db
+        .from("deal_contacts")
+        .update({ papel: data.papel })
+        .eq("deal_id", data.dealId)
+        .eq("contact_id", data.contactId);
+      if (e) throw new Error(e.message);
+    }
+    if (data.principal) await definirPrincipal(db, data.dealId, data.contactId);
+    return { ok: true };
+  });
+
+/**
+ * Tira o contato da negociação (o contato continua na empresa). Apagar a
+ * ligação no banco é só da gestão; quem é do comercial ou do CS pode tirar
+ * pela tela, então a remoção passa pelo servidor depois de conferir isso.
+ */
+export const removerContatoDoNegocio = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) =>
+    z.object({ dealId: z.string().uuid(), contactId: z.string().uuid() }).parse(d),
+  )
+  .handler(async ({ data, context }) => {
+    const db = context.supabase as Db;
+    if (!(await podeEditar(db, context.userId)))
+      throw new Error("Só gestão, comercial e CS mexem nos contatos do negócio");
+    const { data: deal } = await db
+      .from("deals")
+      .select("contact_id")
+      .eq("id", data.dealId)
+      .maybeSingle();
+    if (!deal) throw new Error("Negócio não encontrado");
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const admin = supabaseAdmin as Db;
+    const { error } = await admin
+      .from("deal_contacts")
+      .delete()
+      .eq("deal_id", data.dealId)
+      .eq("contact_id", data.contactId);
+    if (error) throw new Error(error.message);
+    if (deal.contact_id === data.contactId) {
+      // O principal saiu: o próximo ligado assume, se houver.
+      const { data: outro } = await admin
+        .from("deal_contacts")
+        .select("contact_id")
+        .eq("deal_id", data.dealId)
+        .limit(1)
+        .maybeSingle();
+      if (outro) await definirPrincipal(admin, data.dealId, outro.contact_id);
+      else await admin.from("deals").update({ contact_id: null }).eq("id", data.dealId);
+    }
+    const { data: c } = await db
+      .from("contacts")
+      .select("nome")
+      .eq("id", data.contactId)
+      .maybeSingle();
+    await registrar(
+      db,
+      data.dealId,
+      context.userId,
+      `Contato ${c?.nome ?? ""} tirado da negociação.`,
+    );
+    return { ok: true };
+  });

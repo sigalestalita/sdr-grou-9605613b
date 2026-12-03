@@ -13,6 +13,7 @@ import {
   Snowflake,
   Sparkles,
   User as UserIcon,
+  UserRound,
 } from "lucide-react";
 import { listComercialDeals } from "@/lib/comercial.functions";
 import { interpretarFiltroDoPipeline } from "@/lib/comercial-filtros.functions";
@@ -75,6 +76,8 @@ type Deal = {
   congelado_ate?: string | null;
   congelado_motivo?: string | null;
   companies?: { id: string; nome: string | null } | null;
+  /** Contato principal da negociação. */
+  contato?: { id: string; nome: string | null; cargo: string | null } | null;
 };
 
 type Stage = {
@@ -638,6 +641,15 @@ function Cartao({ deal, nome, cor }: { deal: Deal; nome?: string; cor?: string }
         <p className="flex items-center gap-1 truncate text-[11px] text-muted-foreground">
           <Building2 className="h-3 w-3 shrink-0" />
           {deal.companies.nome}
+        </p>
+      )}
+      {deal.contato?.nome && (
+        <p
+          className="flex items-center gap-1 truncate text-[11px] text-muted-foreground"
+          title={[deal.contato.nome, deal.contato.cargo].filter(Boolean).join(" · ")}
+        >
+          <UserRound className="h-3 w-3 shrink-0" />
+          {deal.contato.nome}
         </p>
       )}
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[10px] text-muted-foreground">
