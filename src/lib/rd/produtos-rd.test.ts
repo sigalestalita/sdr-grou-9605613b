@@ -69,6 +69,86 @@ describe("rd_product_id no catálogo", () => {
   });
 });
 
+describe("quantidade e preço do item do RD", () => {
+  it("payload v1: amount é a quantidade e price é o valor unitário", () => {
+    const linha = resolverItem(
+      { name: "Unimed Vale do Sinos", price: 2066.7, amount: 7, total: 14466.9 },
+      [],
+    );
+    expect(linha).toMatchObject({
+      nome: "Unimed Vale do Sinos",
+      quantidade: 7,
+      valor_unitario: 2066.7,
+      total: 14466.9,
+    });
+  });
+
+  it("payload v1: amount_decimal vence amount e aceita string numérica", () => {
+    const linha = resolverItem(
+      { name: "Hora técnica", price: "200.50", amount: 1, amount_decimal: "2.5", total: "501.25" },
+      [],
+    );
+    expect(linha).toMatchObject({
+      quantidade: 2.5,
+      valor_unitario: 200.5,
+      total: 501.25,
+    });
+  });
+
+  it("payload v2: quantity, price e total_price", () => {
+    const linha = resolverItem(
+      { name: "Workshop PDA", price: 1000, quantity: 2, total_price: 2000 },
+      [],
+    );
+    expect(linha).toMatchObject({
+      quantidade: 2,
+      valor_unitario: 1000,
+      total: 2000,
+    });
+  });
+
+  it("quantity do v2 vence amount, e total vence total_price", () => {
+    const linha = resolverItem(
+      { name: "Workshop PDA", quantity: 3, amount: 9, price: 10, total: 25, total_price: 30 },
+      [],
+    );
+    expect(linha).toMatchObject({ quantidade: 3, valor_unitario: 10, total: 25 });
+  });
+
+  it("sem quantidade, preço e total, cai em 1 × 0", () => {
+    const linha = resolverItem({ name: "Sem valores" }, []);
+    expect(linha).toMatchObject({ quantidade: 1, valor_unitario: 0, total: 0 });
+  });
+
+  it("quantidade inválida vira 1 e amount nunca entra como preço", () => {
+    expect(resolverItem({ name: "A", quantity: 0, amount: 4, price: 15 }, [])).toMatchObject({
+      quantidade: 1,
+      valor_unitario: 15,
+      total: 15,
+    });
+    expect(resolverItem({ name: "A", amount: -2, price: 10 }, [])).toMatchObject({
+      quantidade: 1,
+      valor_unitario: 10,
+      total: 10,
+    });
+    expect(resolverItem({ name: "A", amount: "x", price: "y" }, [])).toMatchObject({
+      quantidade: 1,
+      valor_unitario: 0,
+      total: 0,
+    });
+    expect(resolverItem({ name: "A", amount: 7 }, [])).toMatchObject({
+      quantidade: 7,
+      valor_unitario: 0,
+      total: 0,
+    });
+  });
+
+  it("sem total informado, multiplica quantidade pelo preço", () => {
+    const linha = resolverItem({ name: "Licença", amount_decimal: 7, price: 10 }, []);
+    expect(linha).toMatchObject({ quantidade: 7, valor_unitario: 10, total: 70 });
+  });
+});
+
 describe("itens na releitura", () => {
   it("importa quando o negócio existe e ainda não tem item", () => {
     expect(
