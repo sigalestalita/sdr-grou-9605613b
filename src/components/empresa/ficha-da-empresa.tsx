@@ -35,6 +35,7 @@ import { ResumoDaConta } from "@/components/empresa/resumo-da-conta";
 import { ReunioesAnalisadas } from "@/components/reunioes-analisadas";
 import { PoliticaFaturamentoCard } from "@/components/faturamento/politica-card";
 import { FichaCadastralCard } from "@/components/fichas/ficha-cadastral";
+import { Cartao, ColunaDeCartoes } from "@/components/ui/cartoes";
 import { NovoNegocioButton } from "@/components/comercial/novo-negocio";
 
 /*
@@ -228,16 +229,18 @@ export function FichaDaEmpresa({ companyId }: { companyId: string }) {
       {/* Três colunas: propriedades · atividade · associações */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-[300px_minmax(0,1fr)_300px]">
         {/* Esquerda */}
-        <div className="space-y-4">
-          <Panel title="Customer Success">
-            <div className="flex items-start gap-2 text-[12px] text-muted-foreground">
-              <LifeBuoy className="mt-0.5 h-4 w-4 shrink-0" />
-              <p>
-                Ainda não é cliente. Saúde, sinaleira, contrato, tarefas e analistas do CS aparecem
-                aqui quando a empresa virar cliente.
-              </p>
-            </div>
-          </Panel>
+        <ColunaDeCartoes>
+          <Cartao id="cs-nao-cliente" titulo="Customer Success" vazio>
+            <Panel title="Customer Success">
+              <div className="flex items-start gap-2 text-[12px] text-muted-foreground">
+                <LifeBuoy className="mt-0.5 h-4 w-4 shrink-0" />
+                <p>
+                  Ainda não é cliente. Saúde, sinaleira, contrato, tarefas e analistas do CS
+                  aparecem aqui quando a empresa virar cliente.
+                </p>
+              </div>
+            </Panel>
+          </Cartao>
 
           <Panel
             title="Sobre esta empresa"
@@ -352,7 +355,7 @@ export function FichaDaEmpresa({ companyId }: { companyId: string }) {
               <PropertyRow label="Na base desde">{dataBr(e.created_at)}</PropertyRow>
             </div>
           </Panel>
-        </div>
+        </ColunaDeCartoes>
 
         {/* Centro */}
         <div className="min-w-0 space-y-4">
@@ -537,46 +540,52 @@ export function FichaDaEmpresa({ companyId }: { companyId: string }) {
         </div>
 
         {/* Direita */}
-        <div className="space-y-4">
+        <ColunaDeCartoes>
           <Panel title="Todos os times">
             <TudoDaEmpresaPanel companyId={companyId} />
           </Panel>
-          <PoliticaFaturamentoCard companyId={companyId} />
-          <FichaCadastralCard companyId={companyId} />
+          <Cartao id="politica-faturamento" titulo="Política de faturamento">
+            <PoliticaFaturamentoCard companyId={companyId} />
+          </Cartao>
+          <Cartao id="ficha-cadastral" titulo="Ficha cadastral">
+            <FichaCadastralCard companyId={companyId} />
+          </Cartao>
 
-          <Panel title={`Contatos (${d.contatos.length})`}>
-            {d.contatos.length === 0 ? (
-              <p className="text-[12px] text-muted-foreground">Nenhum contato na base.</p>
-            ) : (
-              <ul className="space-y-2">
-                {d.contatos.slice(0, 40).map((c) => (
-                  <li key={c.id} className="flex items-start gap-2 text-[12px]">
-                    <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-muted text-[10px] font-semibold text-muted-foreground">
-                      {(c.nome ?? c.email ?? "?")
-                        .split(/\s+/)
-                        .slice(0, 2)
-                        .map((p) => p[0]?.toUpperCase())
-                        .join("")}
-                    </span>
-                    <div className="min-w-0">
-                      <p className="truncate font-medium">{c.nome ?? "—"}</p>
-                      {c.cargo && <p className="truncate text-muted-foreground">{c.cargo}</p>}
-                      {c.email && (
-                        <a
-                          href={`mailto:${c.email}`}
-                          className="block truncate text-primary hover:underline"
-                        >
-                          {c.email}
-                        </a>
-                      )}
-                      {c.telefone && <p className="text-muted-foreground">{c.telefone}</p>}
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </Panel>
-        </div>
+          <Cartao id="empresa-contatos" titulo="Contatos" vazio={d.contatos.length === 0}>
+            <Panel title={`Contatos (${d.contatos.length})`}>
+              {d.contatos.length === 0 ? (
+                <p className="text-[12px] text-muted-foreground">Nenhum contato na base.</p>
+              ) : (
+                <ul className="space-y-2">
+                  {d.contatos.slice(0, 40).map((c) => (
+                    <li key={c.id} className="flex items-start gap-2 text-[12px]">
+                      <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-muted text-[10px] font-semibold text-muted-foreground">
+                        {(c.nome ?? c.email ?? "?")
+                          .split(/\s+/)
+                          .slice(0, 2)
+                          .map((p) => p[0]?.toUpperCase())
+                          .join("")}
+                      </span>
+                      <div className="min-w-0">
+                        <p className="truncate font-medium">{c.nome ?? "—"}</p>
+                        {c.cargo && <p className="truncate text-muted-foreground">{c.cargo}</p>}
+                        {c.email && (
+                          <a
+                            href={`mailto:${c.email}`}
+                            className="block truncate text-primary hover:underline"
+                          >
+                            {c.email}
+                          </a>
+                        )}
+                        {c.telefone && <p className="text-muted-foreground">{c.telefone}</p>}
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Panel>
+          </Cartao>
+        </ColunaDeCartoes>
       </div>
     </div>
   );

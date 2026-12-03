@@ -15,6 +15,7 @@ import {
   type LeadBant,
 } from "@/lib/sdr-playbook";
 import { ClipboardCheck, AlertTriangle, Check } from "lucide-react";
+import { useCartaoVazio } from "@/components/ui/cartoes";
 
 const TONE: Record<BantStatus, string> = {
   nao_avaliado: "border-border text-muted-foreground",
@@ -26,7 +27,9 @@ const TONE: Record<BantStatus, string> = {
 type Draft = Record<string, { status: BantStatus; notes: string }>;
 
 const emptyDraft = (): Draft =>
-  Object.fromEntries(BANT_GUIDE.map((g) => [g.key, { status: "nao_avaliado" as BantStatus, notes: "" }]));
+  Object.fromEntries(
+    BANT_GUIDE.map((g) => [g.key, { status: "nao_avaliado" as BantStatus, notes: "" }]),
+  );
 
 export function BantPanel({ leadId }: { leadId: string }) {
   const getFn = useServerFn(getLeadCadence);
@@ -76,6 +79,7 @@ export function BantPanel({ leadId }: { leadId: string }) {
   const evaluated = BANT_GUIDE.filter((g) => draft[g.key]?.status !== "nao_avaliado").length;
   const blockers = BANT_GUIDE.filter((g) => draft[g.key]?.status === "bloqueio");
   const ready = evaluated === BANT_GUIDE.length && blockers.length === 0;
+  useCartaoVazio(data ? evaluated === 0 && !summary.trim() : undefined);
 
   return (
     <Card className="p-5 space-y-4">
@@ -97,14 +101,15 @@ export function BantPanel({ leadId }: { leadId: string }) {
         <div className="rounded-md border border-destructive/40 bg-destructive/5 p-3 text-xs text-destructive flex items-start gap-2">
           <AlertTriangle className="h-3.5 w-3.5 mt-0.5" />
           <span>
-            Bloqueio em {blockers.map((b) => b.label.split(" — ")[0]).join(", ")}. Considere descarte motivado ou
-            nutrição em vez de agendar reunião.
+            Bloqueio em {blockers.map((b) => b.label.split(" — ")[0]).join(", ")}. Considere
+            descarte motivado ou nutrição em vez de agendar reunião.
           </span>
         </div>
       )}
       {ready && (
         <div className="rounded-md border border-emerald-500/40 bg-emerald-500/5 p-3 text-xs text-emerald-600 flex items-center gap-2">
-          <Check className="h-3.5 w-3.5" /> BANT completo — lead pronto para agendamento com o especialista.
+          <Check className="h-3.5 w-3.5" /> BANT completo — lead pronto para agendamento com o
+          especialista.
         </div>
       )}
 
@@ -118,19 +123,26 @@ export function BantPanel({ leadId }: { leadId: string }) {
                 <select
                   value={cur.status}
                   onChange={(e) =>
-                    setDraft({ ...draft, [g.key]: { ...cur, status: e.target.value as BantStatus } })
+                    setDraft({
+                      ...draft,
+                      [g.key]: { ...cur, status: e.target.value as BantStatus },
+                    })
                   }
                   className="h-8 rounded-md border bg-background px-2 text-xs text-foreground"
                 >
                   {BANT_STATUS.map((s) => (
-                    <option key={s} value={s}>{BANT_STATUS_LABEL[s]}</option>
+                    <option key={s} value={s}>
+                      {BANT_STATUS_LABEL[s]}
+                    </option>
                   ))}
                 </select>
               </div>
               <p className="text-[11px] text-muted-foreground">{g.focus}</p>
               <ul className="space-y-1">
                 {g.questions.map((q) => (
-                  <li key={q} className="text-[11px] text-muted-foreground">• {q}</li>
+                  <li key={q} className="text-[11px] text-muted-foreground">
+                    • {q}
+                  </li>
                 ))}
               </ul>
               <Textarea
@@ -145,7 +157,9 @@ export function BantPanel({ leadId }: { leadId: string }) {
       </div>
 
       <div className="space-y-1">
-        <label className="text-xs text-muted-foreground">Resumo BANT para a passagem de bastão</label>
+        <label className="text-xs text-muted-foreground">
+          Resumo BANT para a passagem de bastão
+        </label>
         <Textarea
           rows={3}
           placeholder="Contexto do lead, dores mapeadas, quem decide e prazo — vai no corpo do convite da reunião."

@@ -28,6 +28,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { useCartaoVazio } from "@/components/ui/cartoes";
 
 export const politicaKey = (ref: { companyId?: string; uid?: string }) => [
   "politica-faturamento",
@@ -63,6 +64,12 @@ export function PoliticaFaturamentoCard({
 }) {
   const { data, isLoading } = usePoliticaFaturamento({ companyId, uid });
   const [editando, setEditando] = useState(false);
+  useCartaoVazio(
+    isLoading
+      ? undefined
+      : !data?.encontrada ||
+          (!data.efetiva.codigo_webmais && resumoPolitica(data.efetiva).length === 0 && !editando),
+  );
 
   const corpo = (() => {
     if (isLoading) return <p className="text-[12px] text-muted-foreground">Carregando…</p>;

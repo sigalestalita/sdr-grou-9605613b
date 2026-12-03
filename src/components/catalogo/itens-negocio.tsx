@@ -21,6 +21,7 @@ import { SelectProdutoDoItem } from "@/components/catalogo/select-produto-do-ite
 import { Button } from "@/components/ui/button";
 import { CurrencyInput } from "@/components/ui/currency-input";
 import { Input } from "@/components/ui/input";
+import { useCartaoVazio } from "@/components/ui/cartoes";
 
 type Linha = {
   product_id: string | null;
@@ -69,6 +70,7 @@ export function ItensNegocio({ dealId, editavel }: { dealId: string; editavel: b
   });
 
   const [linhas, setLinhas] = useState<Linha[] | null>(null);
+  useCartaoVazio(data ? data.itens.length === 0 : undefined);
   const [impostos, setImpostos] = useState<number | null>(null);
   const [calculando, setCalculando] = useState(false);
   // Recomeça do servidor a cada dado novo (inclusive depois de salvar), e não
