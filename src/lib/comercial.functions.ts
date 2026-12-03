@@ -6,6 +6,8 @@ import {
   type ComResponsavel,
 } from "@/lib/comercial/responsavel";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { somarDiasIso } from "@/lib/comercial/filtros-pipeline";
+import { inicioDoDiaSP } from "@/lib/datas-sp";
 import { mesDe, type Meta, type Realizado } from "@/lib/comercial/metas";
 
 /*
@@ -423,6 +425,16 @@ export const listComercialDeals = createServerFn({ method: "GET" })
         // SEM_RESPONSAVEL: negócios sem executivo e sem dono (ex.: carteira de quem saiu).
         executivoId: z.union([z.string().uuid(), z.literal(SEM_RESPONSAVEL)]).optional(),
         somenteAbertos: z.boolean().optional(),
+        // Dia de Brasília, inclusive. Sem isso o limite de cards (os mais
+        // mexidos) escondia negócio antigo criado no período pedido.
+        criadoDe: z
+          .string()
+          .regex(/^\d{4}-\d{2}-\d{2}$/)
+          .optional(),
+        criadoAte: z
+          .string()
+          .regex(/^\d{4}-\d{2}-\d{2}$/)
+          .optional(),
       })
       .parse(d ?? {}),
   )
@@ -446,7 +458,10 @@ export const listComercialDeals = createServerFn({ method: "GET" })
 
     let q = supabase
       .from("deals")
-      .select(`${DEAL_COLS}, companies:company_id(id, nome)`)
+      // updated_at e o próximo passo alimentam os filtros do kanban (parados, sem passo).
+      .select(
+        `${DEAL_COLS}, updated_at, proximo_passo, proximo_passo_em, companies:company_id(id, nome)`,
+      )
       .order("updated_at", { ascending: false })
       .limit(todos ? 3000 : 600);
     if (todos)
@@ -459,6 +474,15 @@ export const listComercialDeals = createServerFn({ method: "GET" })
       q = q.is("executivo_user_id", null).is("owner_user_id", null);
     else if (data.executivoId) q = q.or(filtroDoResponsavel(data.executivoId));
     if (data.somenteAbertos !== false) q = q.eq("status", "open");
+    let criadoDe = data.criadoDe;
+    let criadoAte = data.criadoAte;
+    if (criadoDe && criadoAte && criadoDe > criadoAte) {
+      const tmp = criadoDe;
+      criadoDe = criadoAte;
+      criadoAte = tmp;
+    }
+    if (criadoDe) q = q.gte("created_at", inicioDoDiaSP(criadoDe));
+    if (criadoAte) q = q.lt("created_at", inicioDoDiaSP(somarDiasIso(criadoAte, 1)));
     const { data: deals, error } = await q;
     if (error) throw new Error(error.message);
 
