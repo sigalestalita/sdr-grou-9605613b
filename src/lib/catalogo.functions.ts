@@ -114,7 +114,7 @@ export const getItensNegocio = createServerFn({ method: "GET" })
       db
         .from("deal_products")
         .select(
-          "id, product_id, nome, quantidade, valor_unitario, total, ordem, desconto_tipo, desconto, recorrencia, products:product_id(tipo, marca)",
+          "id, product_id, nome, quantidade, valor_unitario, total, ordem, desconto_tipo, desconto, recorrencia, products:product_id(tipo, marca, ativo, nome)",
         )
         .eq("deal_id", data.dealId)
         .order("ordem"),
@@ -128,19 +128,28 @@ export const getItensNegocio = createServerFn({ method: "GET" })
       valor: Number(d.amount ?? 0),
       valorImpostos: d.valor_impostos == null ? null : Number(d.valor_impostos),
       retencaoPct: pol ? totalRetencaoPct(pol.efetiva) : 0,
-      itens: ((itens ?? []) as Array<Record<string, unknown>>).map((i) => ({
-        product_id: (i.product_id as string | null) ?? null,
-        nome: String(i.nome ?? ""),
-        quantidade: Number(i.quantidade ?? 1),
-        valor_unitario: Number(i.valor_unitario ?? 0),
-        tipo: ((i.products as { tipo?: TipoItem | null } | null)?.tipo ?? null) as TipoItem | null,
-        marca: (i.products as { marca?: string | null } | null)?.marca ?? null,
-        desconto_tipo: (i.desconto_tipo === "valor" ? "valor" : "pct") as DescontoTipo,
-        desconto: Number(i.desconto ?? 0),
-        recorrencia: (["mensal", "anual"].includes(String(i.recorrencia))
-          ? i.recorrencia
-          : "unico") as Recorrencia,
-      })),
+      itens: ((itens ?? []) as Array<Record<string, unknown>>).map((i) => {
+        const prod = i.products as {
+          tipo?: TipoItem | null;
+          marca?: string | null;
+          ativo?: boolean | null;
+          nome?: string | null;
+        } | null;
+        return {
+          product_id: (i.product_id as string | null) ?? null,
+          nome: String(i.nome || prod?.nome || ""),
+          quantidade: Number(i.quantidade ?? 1),
+          valor_unitario: Number(i.valor_unitario ?? 0),
+          tipo: (prod?.tipo ?? null) as TipoItem | null,
+          marca: prod?.marca ?? null,
+          ativo: prod ? prod.ativo !== false : null,
+          desconto_tipo: (i.desconto_tipo === "valor" ? "valor" : "pct") as DescontoTipo,
+          desconto: Number(i.desconto ?? 0),
+          recorrencia: (["mensal", "anual"].includes(String(i.recorrencia))
+            ? i.recorrencia
+            : "unico") as Recorrencia,
+        };
+      }),
     };
   });
 

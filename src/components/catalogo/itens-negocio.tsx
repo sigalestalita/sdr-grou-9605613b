@@ -17,6 +17,7 @@ import {
 } from "@/lib/catalogo/itens";
 import { moeda } from "@/lib/comercial/metas";
 import { CalculadoraImpostos } from "@/components/impostos/calculadora-impostos";
+import { SelectProdutoDoItem } from "@/components/catalogo/select-produto-do-item";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
@@ -26,6 +27,8 @@ type Linha = {
   quantidade: number;
   valor_unitario: number;
   tipo: TipoItem | null;
+  /** false quando o produto do catálogo está inativo. */
+  ativo: boolean | null;
   desconto_tipo: DescontoTipo;
   desconto: number;
   recorrencia: Recorrencia;
@@ -139,6 +142,7 @@ export function ItensNegocio({ dealId, editavel }: { dealId: string; editavel: b
       product_id: p.id,
       nome: p.nome,
       tipo: p.tipo,
+      ativo: true,
       valor_unitario: p.preco_tabela ?? atual[idx]?.valor_unitario ?? 0,
     });
   };
@@ -158,25 +162,18 @@ export function ItensNegocio({ dealId, editavel }: { dealId: string; editavel: b
         {atual.map((l, idx) => (
           <li key={idx} className="space-y-1 rounded-md border p-2">
             {editavel ? (
-              <select
-                className="h-8 w-full rounded-md border bg-background px-2 text-[12px]"
-                value={l.product_id ?? ""}
-                onChange={(e) => escolher(idx, e.target.value)}
-              >
-                <option value="">{l.product_id ? "—" : l.nome || "Escolha do catálogo"}</option>
-                {grupos.map(([g, ps]) => (
-                  <optgroup key={g} label={g}>
-                    {ps.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.nome}
-                        {p.preco_tabela != null ? ` — ${moeda(p.preco_tabela)}` : ""}
-                      </option>
-                    ))}
-                  </optgroup>
-                ))}
-              </select>
+              <SelectProdutoDoItem
+                productId={l.product_id}
+                nome={l.nome}
+                ativo={l.ativo}
+                grupos={grupos}
+                onEscolher={(id) => escolher(idx, id)}
+              />
             ) : (
-              <p className="text-[12px] font-medium">{l.nome}</p>
+              <p className="text-[12px] font-medium">
+                {l.nome}
+                {l.ativo === false ? " (inativo)" : ""}
+              </p>
             )}
             <div className="grid grid-cols-[4rem_1fr_auto_auto] items-center gap-1.5 text-[12px]">
               <Input
@@ -266,6 +263,7 @@ export function ItensNegocio({ dealId, editavel }: { dealId: string; editavel: b
                 quantidade: 1,
                 valor_unitario: 0,
                 tipo: null,
+                ativo: null,
                 desconto_tipo: "pct",
                 desconto: 0,
                 recorrencia: "unico",
