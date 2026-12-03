@@ -25,6 +25,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { useCartaoVazio } from "@/components/ui/cartoes";
 
 const ROTULO = Object.fromEntries(STATUS_CONTRATO.map((s) => [s.v, s.l]));
 
@@ -47,6 +48,7 @@ export function ContratoDoNegocio({
     queryFn: () => fn({ data: { dealId } }),
   });
   const [abrindo, setAbrindo] = useState(false);
+  useCartaoVazio(data ? (data.itens ?? []).length === 0 && !abrindo : undefined);
 
   return (
     <section className="surface-panel space-y-2 p-4">

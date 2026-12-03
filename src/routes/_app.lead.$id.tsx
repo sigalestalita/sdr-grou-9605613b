@@ -58,6 +58,7 @@ import { CadenceJourney } from "@/components/leads/cadence-journey";
 import { BantPanel } from "@/components/leads/bant-panel";
 import { getTouchRules } from "@/lib/touches.functions";
 import { DEFAULT_TOUCH_RULES, TOUCH_STAGE_SLUGS } from "@/lib/touch-types";
+import { Cartao, ColunaDeCartoes } from "@/components/ui/cartoes";
 
 type AbaDoLead = "historico" | "qualificacao";
 
@@ -332,7 +333,7 @@ function LeadDetailPage() {
         </div>
       </header>
 
-      <div className="space-y-4 p-4">
+      <ColunaDeCartoes className="p-4">
         {lead.oculto_sdr && (
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-dashed px-4 py-3 text-[13px]">
             <span className="text-muted-foreground">
@@ -417,43 +418,49 @@ function LeadDetailPage() {
               }))}
             />
 
-            <Card className="p-4">
-              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                <h2 className="flex items-center gap-2 text-[13px] font-semibold">
-                  <Sparkles className="h-3.5 w-3.5 text-primary" />
-                  Pesquisa rápida para abordagem
-                </h2>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onClick={() => enrich.mutate()}
-                  disabled={enrich.isPending}
-                >
-                  <Wand2 className="h-4 w-4 mr-1" />
-                  {enrich.isPending ? "Enriquecendo…" : "Enriquecer com IA"}
-                </Button>
-              </div>
-              <div className="grid sm:grid-cols-3 gap-2">
-                <QuickLink
-                  icon={<Linkedin className="h-5 w-5" />}
-                  label="LinkedIn do lead"
-                  sublabel={lead.name}
-                  url={lead.linkedin_url}
-                />
-                <QuickLink
-                  icon={<Building2 className="h-5 w-5" />}
-                  label="LinkedIn da empresa"
-                  sublabel={lead.company_name}
-                  url={lead.company_linkedin}
-                />
-                <QuickLink
-                  icon={<Globe className="h-5 w-5" />}
-                  label="Site da empresa"
-                  sublabel={lead.company_name}
-                  url={lead.company_website}
-                />
-              </div>
-            </Card>
+            <Cartao
+              id="lead-pesquisa"
+              titulo="Pesquisa rápida para abordagem"
+              vazio={!lead.linkedin_url && !lead.company_linkedin && !lead.company_website}
+            >
+              <Card className="p-4">
+                <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                  <h2 className="flex items-center gap-2 text-[13px] font-semibold">
+                    <Sparkles className="h-3.5 w-3.5 text-primary" />
+                    Pesquisa rápida para abordagem
+                  </h2>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => enrich.mutate()}
+                    disabled={enrich.isPending}
+                  >
+                    <Wand2 className="h-4 w-4 mr-1" />
+                    {enrich.isPending ? "Enriquecendo…" : "Enriquecer com IA"}
+                  </Button>
+                </div>
+                <div className="grid sm:grid-cols-3 gap-2">
+                  <QuickLink
+                    icon={<Linkedin className="h-5 w-5" />}
+                    label="LinkedIn do lead"
+                    sublabel={lead.name}
+                    url={lead.linkedin_url}
+                  />
+                  <QuickLink
+                    icon={<Building2 className="h-5 w-5" />}
+                    label="LinkedIn da empresa"
+                    sublabel={lead.company_name}
+                    url={lead.company_linkedin}
+                  />
+                  <QuickLink
+                    icon={<Globe className="h-5 w-5" />}
+                    label="Site da empresa"
+                    sublabel={lead.company_name}
+                    url={lead.company_website}
+                  />
+                </div>
+              </Card>
+            </Cartao>
 
             <div className="grid md:grid-cols-2 gap-4">
               <Card className="p-5 space-y-3">
@@ -674,25 +681,41 @@ function LeadDetailPage() {
               </Card>
             </div>
 
-            <Card className="p-5 space-y-3">
-              <div className="flex items-center justify-between">
-                <h2 className="font-semibold">Contexto de conversão</h2>
-                <span className="text-xs text-muted-foreground">{lead.enrichment_status}</span>
-              </div>
-              <div className="grid sm:grid-cols-2 gap-3 text-sm">
-                <Info label="Origem" value={lead.source} />
-                <Info label="Canal" value={lead.channel} />
-                <Info label="Campanha" value={lead.campaign} />
-                <Info label="Anúncio" value={lead.ad_name} />
-                <Info label="Formulário" value={lead.form_name} />
-                <Info label="Conversão" value={lead.converted_at} />
-              </div>
-              <RespostasDoFormulario formPayload={lead.form_payload} />
-            </Card>
+            <Cartao
+              id="lead-contexto"
+              titulo="Contexto de conversão"
+              vazio={
+                !lead.source &&
+                !lead.channel &&
+                !lead.campaign &&
+                !lead.ad_name &&
+                !lead.form_name &&
+                !lead.converted_at &&
+                !lead.form_payload
+              }
+            >
+              <Card className="p-5 space-y-3">
+                <div className="flex items-center justify-between">
+                  <h2 className="font-semibold">Contexto de conversão</h2>
+                  <span className="text-xs text-muted-foreground">{lead.enrichment_status}</span>
+                </div>
+                <div className="grid sm:grid-cols-2 gap-3 text-sm">
+                  <Info label="Origem" value={lead.source} />
+                  <Info label="Canal" value={lead.channel} />
+                  <Info label="Campanha" value={lead.campaign} />
+                  <Info label="Anúncio" value={lead.ad_name} />
+                  <Info label="Formulário" value={lead.form_name} />
+                  <Info label="Conversão" value={lead.converted_at} />
+                </div>
+                <RespostasDoFormulario formPayload={lead.form_payload} />
+              </Card>
+            </Cartao>
 
             <CadenceJourney leadId={lead.id} />
 
-            <BantPanel leadId={lead.id} />
+            <Cartao id="lead-bant" titulo="BANT">
+              <BantPanel leadId={lead.id} />
+            </Cartao>
 
             {(TOUCH_STAGE_SLUGS.includes(currentStage?.slug ?? "") ||
               (lead.touch_count ?? 0) > 0) && <TouchSequence leadId={lead.id} />}
@@ -860,7 +883,7 @@ function LeadDetailPage() {
             </Card>
           </>
         )}
-      </div>
+      </ColunaDeCartoes>
     </div>
   );
 }

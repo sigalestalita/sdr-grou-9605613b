@@ -4,6 +4,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { ClipboardCheck } from "lucide-react";
 import { fichasDaEmpresa, type Ficha } from "@/lib/fichas.functions";
 import { CAMPOS_FICHA, formatarDocumento } from "@/lib/fichas/normalizar";
+import { useCartaoVazio } from "@/components/ui/cartoes";
 
 /** A ficha cadastral que o cliente preencheu (a mais recente), no negócio e na empresa. */
 export function FichaCadastralCard({ companyId }: { companyId: string }) {
@@ -13,6 +14,7 @@ export function FichaCadastralCard({ companyId }: { companyId: string }) {
     queryFn: () => fn({ data: { companyId } }),
   });
   const [aberta, setAberta] = useState(false);
+  useCartaoVazio(data ? data.length === 0 : undefined);
   const [i, setI] = useState(0);
   const lista = data ?? [];
   const f = lista[i];

@@ -50,6 +50,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { useCartaoVazio } from "@/components/ui/cartoes";
 
 export const linkDaProposta = (token: string) => `${PUBLIC_SITE_URL}/proposta/${token}`;
 
@@ -72,6 +73,7 @@ export function PropostasDoNegocio({
     queryFn: () => fn({ data: { dealId } }),
   });
   const [gerando, setGerando] = useState(abrirGerar);
+  useCartaoVazio(data ? data.length === 0 && !gerando : undefined);
   const [email, setEmail] = useState<PropostaLista | null>(null);
   const lista = data ?? [];
   const vigentes = lista.filter((p) => !["substituida", "cancelada"].includes(p.status));

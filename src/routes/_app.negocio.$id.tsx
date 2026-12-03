@@ -51,6 +51,7 @@ import { FichaCadastralCard } from "@/components/fichas/ficha-cadastral";
 import { CongelarDialog, FaixaCongelado } from "@/components/comercial/congelar-negocio";
 import { MencionarPessoas } from "@/components/app-shell/mencionar-pessoas";
 import { ContatosDoNegocio } from "@/components/comercial/contatos-do-negocio";
+import { Cartao, ColunaDeCartoes } from "@/components/ui/cartoes";
 import { Button } from "@/components/ui/button";
 import { CurrencyInput } from "@/components/ui/currency-input";
 import { Input } from "@/components/ui/input";
@@ -427,7 +428,7 @@ function NegocioPage() {
           </section>
         </div>
 
-        <div className="space-y-4">
+        <ColunaDeCartoes>
           <section className="surface-panel space-y-3 p-4">
             <p className="section-label">Dados do negócio</p>
 
@@ -526,21 +527,35 @@ function NegocioPage() {
           </section>
 
           {/* depois de faturado, o valor é o da nota: itens só para consulta */}
-          <ItensNegocio dealId={id} editavel={!n.faturado_em} />
+          <Cartao id="negocio-itens" titulo="Itens da proposta">
+            <ItensNegocio dealId={id} editavel={!n.faturado_em} />
+          </Cartao>
 
-          <PropostasDoNegocio dealId={id} abrirGerar={abrirProposta === "nova"} />
+          <Cartao id="propostas" titulo="Propostas">
+            <PropostasDoNegocio dealId={id} abrirGerar={abrirProposta === "nova"} />
+          </Cartao>
 
           {n.status === "won" && <FaturamentoDoNegocio dealId={id} />}
 
-          {n.company_id ? <PoliticaFaturamentoCard companyId={String(n.company_id)} /> : null}
+          {n.company_id ? (
+            <Cartao id="politica-faturamento" titulo="Política de faturamento">
+              <PoliticaFaturamentoCard companyId={String(n.company_id)} />
+            </Cartao>
+          ) : null}
           {n.status === "won" ? <ContaAzulDoNegocio dealId={String(n.id)} /> : null}
           {n.status === "won" ? (
             <RateioCnpjs dealId={String(n.id)} valorVendido={Number(n.amount ?? 0)} />
           ) : null}
 
-          {n.company_id ? <FichaCadastralCard companyId={String(n.company_id)} /> : null}
+          {n.company_id ? (
+            <Cartao id="ficha-cadastral" titulo="Ficha cadastral">
+              <FichaCadastralCard companyId={String(n.company_id)} />
+            </Cartao>
+          ) : null}
 
-          <ContratoDoNegocio dealId={id} valor={Number(n.amount ?? 0)} fichaUrl={null} />
+          <Cartao id="contrato" titulo="Contrato">
+            <ContratoDoNegocio dealId={id} valor={Number(n.amount ?? 0)} fichaUrl={null} />
+          </Cartao>
 
           {n.proximo_passo_em ? (
             <section className="surface-panel p-4">
@@ -552,7 +567,7 @@ function NegocioPage() {
               </p>
             </section>
           ) : null}
-        </div>
+        </ColunaDeCartoes>
       </div>
 
       {congelando && (

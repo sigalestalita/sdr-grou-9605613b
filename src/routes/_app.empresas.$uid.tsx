@@ -50,6 +50,7 @@ import { CsOportunidadePanel } from "@/components/cs/cs-oportunidade-panel";
 import { CsJourneyPanel } from "@/components/cs/cs-journey-panel";
 import { CsPlataformaPanel } from "@/components/cs/cs-plataforma-panel";
 import { PoliticaFaturamentoCard } from "@/components/faturamento/politica-card";
+import { Cartao, ColunaDeCartoes } from "@/components/ui/cartoes";
 import { CadastroContaAzulCard } from "@/components/faturamento/cadastro-conta-azul";
 import {
   ClientEditor,
@@ -634,13 +635,15 @@ function FichaDoCliente({ clientUid }: { clientUid: string }) {
         </div>
 
         {/* Direita */}
-        <div className="space-y-4">
+        <ColunaDeCartoes>
           {client.company_id ? (
             <Panel title="Todos os times">
               <TudoDaEmpresaPanel companyId={client.company_id} />
             </Panel>
           ) : null}
-          <PoliticaFaturamentoCard uid={clientUid} />
+          <Cartao id="politica-faturamento" titulo="Política de faturamento">
+            <PoliticaFaturamentoCard uid={clientUid} />
+          </Cartao>
           <CadastroContaAzulCard uid={clientUid} />
 
           <Panel title="Tarefas">
@@ -651,20 +654,26 @@ function FichaDoCliente({ clientUid }: { clientUid: string }) {
             />
           </Panel>
 
-          <Panel title={`Contatos (${(data?.contacts ?? []).length})`}>
-            <ContactsPanel
-              contacts={data?.contacts ?? []}
-              pending={saveContact.isPending}
-              onSave={(v) => saveContact.mutate(v as never)}
-              onDelete={(id) => delContact.mutate(id)}
-              onTag={(contactId, tag, acao) => tagContato.mutate({ contactId, tag, acao })}
-            />
-            {(data?.semEmailOcultos ?? 0) > 0 && (
-              <p className="mt-2 text-[11px] text-muted-foreground">
-                {data?.semEmailOcultos} contato(s) sem e-mail ocultos.
-              </p>
-            )}
-          </Panel>
+          <Cartao
+            id="cs-contatos"
+            titulo="Contatos"
+            vazio={data ? (data.contacts ?? []).length === 0 : undefined}
+          >
+            <Panel title={`Contatos (${(data?.contacts ?? []).length})`}>
+              <ContactsPanel
+                contacts={data?.contacts ?? []}
+                pending={saveContact.isPending}
+                onSave={(v) => saveContact.mutate(v as never)}
+                onDelete={(id) => delContact.mutate(id)}
+                onTag={(contactId, tag, acao) => tagContato.mutate({ contactId, tag, acao })}
+              />
+              {(data?.semEmailOcultos ?? 0) > 0 && (
+                <p className="mt-2 text-[11px] text-muted-foreground">
+                  {data?.semEmailOcultos} contato(s) sem e-mail ocultos.
+                </p>
+              )}
+            </Panel>
+          </Cartao>
 
           {(data?.outrasPessoas ?? []).length > 0 && (
             <Panel title={`Outras pessoas da empresa (${(data?.outrasPessoas ?? []).length})`}>
@@ -672,14 +681,20 @@ function FichaDoCliente({ clientUid }: { clientUid: string }) {
             </Panel>
           )}
 
-          <Panel title={`Tags (${(data?.tags ?? []).length})`}>
-            <TagsPanel
-              tags={data?.tags ?? []}
-              pending={addTag.isPending}
-              onAdd={(t) => addTag.mutate(t)}
-              onRemove={(id) => rmTag.mutate(id)}
-            />
-          </Panel>
+          <Cartao
+            id="cs-tags"
+            titulo="Tags"
+            vazio={data ? (data.tags ?? []).length === 0 : undefined}
+          >
+            <Panel title={`Tags (${(data?.tags ?? []).length})`}>
+              <TagsPanel
+                tags={data?.tags ?? []}
+                pending={addTag.isPending}
+                onAdd={(t) => addTag.mutate(t)}
+                onRemove={(id) => rmTag.mutate(id)}
+              />
+            </Panel>
+          </Cartao>
 
           {(data?.children ?? []).length > 0 && (
             <Panel title={`Empresas atendidas (${(data?.children ?? []).length})`}>
@@ -701,31 +716,37 @@ function FichaDoCliente({ clientUid }: { clientUid: string }) {
             </Panel>
           )}
 
-          <Panel title={`Alertas (${(data?.alerts ?? []).length})`}>
-            {(data?.alerts ?? []).length === 0 ? (
-              <p className="text-xs text-muted-foreground">Nenhum alerta gerado.</p>
-            ) : (
-              <div className="space-y-1.5">
-                {(data?.alerts ?? []).slice(0, 8).map((a) => (
-                  <div key={a.id} className="rounded border px-2 py-1.5 text-[12px]">
-                    <p className="flex items-center justify-between gap-2">
-                      <span className="truncate font-medium">
-                        {CS_ALERT_TYPE_LABEL[a.alert_type] ?? a.alert_type}
-                      </span>
-                      <Badge
-                        variant={a.status === "open" ? "default" : "outline"}
-                        className="text-[10px]"
-                      >
-                        {a.status === "open" ? "aberto" : "resolvido"}
-                      </Badge>
-                    </p>
-                    <p className="line-clamp-2 text-muted-foreground">{a.reason}</p>
-                  </div>
-                ))}
-              </div>
-            )}
-          </Panel>
-        </div>
+          <Cartao
+            id="cs-alertas"
+            titulo="Alertas"
+            vazio={data ? (data.alerts ?? []).length === 0 : undefined}
+          >
+            <Panel title={`Alertas (${(data?.alerts ?? []).length})`}>
+              {(data?.alerts ?? []).length === 0 ? (
+                <p className="text-xs text-muted-foreground">Nenhum alerta gerado.</p>
+              ) : (
+                <div className="space-y-1.5">
+                  {(data?.alerts ?? []).slice(0, 8).map((a) => (
+                    <div key={a.id} className="rounded border px-2 py-1.5 text-[12px]">
+                      <p className="flex items-center justify-between gap-2">
+                        <span className="truncate font-medium">
+                          {CS_ALERT_TYPE_LABEL[a.alert_type] ?? a.alert_type}
+                        </span>
+                        <Badge
+                          variant={a.status === "open" ? "default" : "outline"}
+                          className="text-[10px]"
+                        >
+                          {a.status === "open" ? "aberto" : "resolvido"}
+                        </Badge>
+                      </p>
+                      <p className="line-clamp-2 text-muted-foreground">{a.reason}</p>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </Panel>
+          </Cartao>
+        </ColunaDeCartoes>
       </div>
     </div>
   );
