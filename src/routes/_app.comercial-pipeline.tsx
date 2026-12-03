@@ -1,5 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { format } from "date-fns";
@@ -15,6 +15,7 @@ import {
   User as UserIcon,
 } from "lucide-react";
 import { listComercialDeals } from "@/lib/comercial.functions";
+import { interpretarFiltroDoPipeline } from "@/lib/comercial-filtros.functions";
 import {
   CARDS_POR_LEVA,
   gruposPorTipo,
@@ -23,6 +24,20 @@ import {
   type FunilLista,
 } from "@/lib/comercial/pipeline-lista";
 import { moeda } from "@/lib/comercial/metas";
+import {
+  chipsDoEstado,
+  filtrarNegocios,
+  filtrosVazios,
+  removerChip,
+  temFiltroEstruturado,
+  type FiltrosPipeline,
+} from "@/lib/comercial/filtros-pipeline";
+import {
+  interpretacaoVazia,
+  parsearFiltroNatural,
+  type ContextoFiltro,
+} from "@/lib/comercial/filtros-pipeline-nl";
+import { ChipsDosFiltros, FiltrosDoPipeline } from "@/components/comercial/filtros-pipeline";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -53,6 +68,10 @@ type Deal = {
   ordem_compra_em: string | null;
   proposta_aceita_em: string | null;
   fonte: string | null;
+  created_at?: string | null;
+  updated_at?: string | null;
+  proximo_passo?: string | null;
+  proximo_passo_em?: string | null;
   congelado_ate?: string | null;
   congelado_motivo?: string | null;
   companies?: { id: string; nome: string | null } | null;
@@ -97,8 +116,10 @@ const COR_TIPO: Record<string, string> = {
  */
 function PipelinePage() {
   const fn = useServerFn(listComercialDeals);
+  const fnFiltro = useServerFn(interpretarFiltroDoPipeline);
   const [pipelineId, setPipelineId] = useState<string | undefined>(undefined);
   const [executivo, setExecutivo] = useState<string>("todos");
+  const [filtros, setFiltros] = useState<FiltrosPipeline>(filtrosVazios);
   // O funil sem as colunas de fechado esconde justamente a venda: quem procura
   // um negócio ganho no kanban não achava nada.
   const [mostrarFechados, setMostrarFechados] = useState(false);
@@ -106,20 +127,29 @@ function PipelinePage() {
   const [mostrarCongelados, setMostrarCongelados] = useState(false);
   // Dentro de "todos os funis", um tipo de venda por vez — ou todos, com quebra.
   const [tipoVenda, setTipoVenda] = useState<string>("todos");
-  const chaveVista = `${pipelineId ?? ""}|${executivo}|${mostrarFechados}|${mostrarCongelados}|${tipoVenda}`;
+  const chaveVista = `${pipelineId ?? ""}|${executivo}|${mostrarFechados}|${mostrarCongelados}|${tipoVenda}|${JSON.stringify(filtros)}`;
   const [janela, setJanela] = useState<{ chave: string; levas: Record<string, number> }>({
     chave: "",
     levas: {},
   });
 
   const { data, isLoading } = useQuery({
-    queryKey: ["comercial-pipeline", pipelineId, executivo, mostrarFechados],
+    queryKey: [
+      "comercial-pipeline",
+      pipelineId,
+      executivo,
+      mostrarFechados,
+      filtros.criadoDe,
+      filtros.criadoAte,
+    ],
     queryFn: () =>
       fn({
         data: {
           ...(pipelineId ? { pipelineId } : {}),
           ...(executivo !== "todos" ? { executivoId: executivo } : {}),
           ...(mostrarFechados ? { somenteAbertos: false } : {}),
+          ...(filtros.criadoDe ? { criadoDe: filtros.criadoDe } : {}),
+          ...(filtros.criadoAte ? { criadoAte: filtros.criadoAte } : {}),
         },
       }),
     staleTime: 30_000,
@@ -137,11 +167,19 @@ function PipelinePage() {
   const quadro = `comercial:${(data?.stages?.[0] as Stage | undefined)?.pipeline_id ?? pipelineId ?? "padrao"}`;
   const { ocultas: etapasOcultas } = useEtapasOcultas(quadro);
   const stages = todasAsEtapas.filter((s) => !etapasOcultas.has(s.id));
-  const todosDeals = (data?.deals ?? []) as Deal[];
-  const noTipo = tipoAtivo ? todosDeals.filter((d) => d.pipeline_id === tipoAtivo) : todosDeals;
-  const congelados = noTipo.filter((d) => !!d.congelado_ate);
-  const deals = mostrarCongelados ? noTipo : noTipo.filter((d) => !d.congelado_ate);
-  const paraContar = mostrarCongelados ? todosDeals : todosDeals.filter((d) => !d.congelado_ate);
+  const todosDeals = useMemo(() => (data?.deals ?? []) as Deal[], [data?.deals]);
+  const semCongelar = mostrarCongelados ? todosDeals : todosDeals.filter((d) => !d.congelado_ate);
+  const filtrados = filtrarNegocios(semCongelar, filtros);
+  const visiveis = tipoAtivo ? filtrados.filter((d) => d.pipeline_id === tipoAtivo) : filtrados;
+  const baseDoQuadro = tipoAtivo
+    ? semCongelar.filter((d) => d.pipeline_id === tipoAtivo)
+    : semCongelar;
+  const somaVisivel = visiveis.reduce((a, d) => a + Number(d.amount ?? 0), 0);
+  const comFiltro = temFiltroEstruturado(filtros);
+  const paraContar = filtrados;
+  const congelados = (
+    tipoAtivo ? todosDeals.filter((d) => d.pipeline_id === tipoAtivo) : todosDeals
+  ).filter((d) => !!d.congelado_ate);
   const nomeDe = new Map(
     (data?.profiles ?? []).map(
       (p: { id: string; full_name: string | null; email: string | null }) => [
@@ -164,6 +202,105 @@ function PipelinePage() {
   const executivos = vistos
     .filter((id) => id !== user?.id)
     .sort((a, b) => String(nomeDe.get(a) ?? a).localeCompare(String(nomeDe.get(b) ?? b)));
+  const executivoForaDaLista =
+    executivo !== "todos" &&
+    executivo !== "sem" &&
+    executivo !== user?.id &&
+    !executivos.includes(executivo);
+
+  const pessoas = useMemo(
+    () =>
+      (
+        (data?.profiles ?? []) as Array<{
+          id: string;
+          full_name: string | null;
+          email: string | null;
+        }>
+      ).map((p) => ({ id: p.id, nome: p.full_name || p.email || p.id })),
+    [data?.profiles],
+  );
+  const etapasContexto = useMemo(
+    () =>
+      ((data?.stages ?? []) as Stage[])
+        .slice()
+        .sort((a, b) => a.ordem - b.ordem)
+        .map((s) => ({ id: s.id, nome: s.nome, kind: s.kind })),
+    [data?.stages],
+  );
+  const fontes = useMemo(() => {
+    const s = new Set<string>();
+    for (const d of todosDeals) {
+      const f = d.fonte?.trim();
+      if (f) s.add(f);
+    }
+    return [...s].sort((a, b) => a.localeCompare(b, "pt-BR"));
+  }, [todosDeals]);
+  const temperaturasExtras = useMemo(() => {
+    const conhecidas = new Set(["quente", "morno", "frio"]);
+    const s = new Set<string>();
+    for (const d of todosDeals) {
+      const t = d.temperatura?.trim();
+      if (t && !conhecidas.has(t)) s.add(t);
+    }
+    return [...s].sort((a, b) => a.localeCompare(b, "pt-BR"));
+  }, [todosDeals]);
+  const contextoFiltro: ContextoFiltro = {
+    executivos: pessoas,
+    etapas: etapasContexto,
+    fontes,
+    meuId: user?.id ?? null,
+  };
+  const chips = chipsDoEstado({
+    filtros,
+    executivoId: executivo,
+    mostrarFechados,
+    etapas: etapasContexto,
+    nomeExecutivo: (id) => nomeDe.get(id) ?? pessoas.find((p) => p.id === id)?.nome ?? id,
+  });
+
+  function aplicarEstado(next: {
+    filtros: FiltrosPipeline;
+    executivoId: string;
+    mostrarFechados: boolean;
+  }) {
+    setFiltros(next.filtros);
+    setExecutivo(next.executivoId);
+    setMostrarFechados(next.mostrarFechados);
+  }
+
+  function limparFiltros() {
+    aplicarEstado({ filtros: filtrosVazios(), executivoId: "todos", mostrarFechados: false });
+  }
+
+  async function lerFrase(frase: string) {
+    let lido;
+    try {
+      lido = await fnFiltro({
+        data: {
+          frase,
+          executivos: pessoas,
+          etapas: etapasContexto,
+          fontes,
+          meuId: user?.id ?? null,
+        },
+      });
+    } catch {
+      lido = { ...parsearFiltroNatural(frase, contextoFiltro), origem: "local" as const };
+    }
+    if (interpretacaoVazia(lido)) {
+      return {
+        ok: false,
+        nota: "Não encontrei filtros nessa frase. Tente “quentes acima de 10 mil criados este mês”.",
+      };
+    }
+    setFiltros(lido.filtros);
+    if (lido.cabecalho.executivoId) setExecutivo(lido.cabecalho.executivoId);
+    if (typeof lido.cabecalho.mostrarFechados === "boolean") {
+      setMostrarFechados(lido.cabecalho.mostrarFechados);
+    }
+    const prefixo = lido.origem === "ia" ? "IA" : "Leitura local";
+    return { ok: true, nota: lido.explicacao ? `${prefixo} · ${lido.explicacao}` : prefixo };
+  }
 
   const nomeEscolhido = funis.find((p) => p.id === (tipoAtivo ?? funilSelecionado))?.nome;
   const onde =
@@ -181,9 +318,11 @@ function PipelinePage() {
         levas: { ...atuais, [chave]: (atuais[chave] ?? CARDS_POR_LEVA) + CARDS_POR_LEVA },
       };
     });
-  const stagesVisiveis = tipoAtivo
-    ? stages.filter((s) => deals.some((d) => d.stage_id === s.id))
-    : stages;
+  const stagesVisiveis = stages.filter((s) => {
+    if (filtros.etapas.length > 0 && !filtros.etapas.includes(s.id)) return false;
+    if (tipoAtivo && !visiveis.some((d) => d.stage_id === s.id)) return false;
+    return true;
+  });
 
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -192,11 +331,13 @@ function PipelinePage() {
           <div>
             <h1 className="text-lg font-semibold">Pipeline comercial</h1>
             <p className="text-[12px] text-muted-foreground">
-              {textoDaListagem({
-                quantidade: deals.length,
-                fechados: mostrarFechados,
-                onde,
-              })}
+              {comFiltro
+                ? `${visiveis.length} de ${baseDoQuadro.length} ${mostrarFechados ? "negócios" : "negócios abertos"} · ${moeda(somaVisivel)}`
+                : textoDaListagem({
+                    quantidade: visiveis.length,
+                    fechados: mostrarFechados,
+                    onde,
+                  })}
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -234,6 +375,9 @@ function PipelinePage() {
                     {nomeDe.get(id) ?? id}
                   </SelectItem>
                 ))}
+                {executivoForaDaLista && (
+                  <SelectItem value={executivo}>{nomeDe.get(executivo) ?? executivo}</SelectItem>
+                )}
               </SelectContent>
             </Select>
             <Button
@@ -256,10 +400,22 @@ function PipelinePage() {
                 {mostrarCongelados ? "Ocultar congelados" : `Congelados (${congelados.length})`}
               </Button>
             )}
+            <FiltrosDoPipeline
+              filtros={filtros}
+              onFiltros={setFiltros}
+              onMostrarFechados={setMostrarFechados}
+              etapas={etapasContexto}
+              fontes={fontes}
+              temperaturasExtras={temperaturasExtras}
+              quantidade={chips.length}
+              resumo={`${visiveis.length} ${visiveis.length === 1 ? "negócio" : "negócios"} · ${moeda(somaVisivel)}`}
+              onFrase={lerFrase}
+              onLimpar={limparFiltros}
+            />
             <EtapasVisiveis
               quadro={quadro}
               etapas={todasAsEtapas.map((s) => ({ id: s.id, nome: s.nome }))}
-              contagem={(id) => deals.filter((d) => d.stage_id === id).length}
+              contagem={(id) => visiveis.filter((d) => d.stage_id === id).length}
             />
           </div>
         </div>
@@ -305,6 +461,14 @@ function PipelinePage() {
         )}
       </header>
 
+      <ChipsDosFiltros
+        chips={chips}
+        onRemover={(id) =>
+          aplicarEstado(removerChip({ filtros, executivoId: executivo, mostrarFechados }, id))
+        }
+        onLimpar={limparFiltros}
+      />
+
       {isLoading ? (
         <p className="p-6 text-[13px] text-muted-foreground">Carregando…</p>
       ) : stages.length === 0 ? (
@@ -313,7 +477,20 @@ function PipelinePage() {
         </p>
       ) : stagesVisiveis.length === 0 ? (
         <p className="p-6 text-[13px] text-muted-foreground">
-          Nenhum negócio {mostrarFechados ? "" : "aberto "}neste tipo de venda.
+          {filtros.etapas.length > 0 ? (
+            <>
+              Nenhuma etapa visível com esses filtros.{" "}
+              <button
+                type="button"
+                className="text-primary hover:underline"
+                onClick={limparFiltros}
+              >
+                Limpar filtros
+              </button>
+            </>
+          ) : (
+            <>Nenhum negócio {mostrarFechados ? "" : "aberto "}neste tipo de venda.</>
+          )}
         </p>
       ) : (
         <div className="flex min-h-0 flex-1 gap-3 overflow-x-auto p-4 lg:p-6">
@@ -321,7 +498,7 @@ function PipelinePage() {
             <Coluna
               key={s.id}
               stage={s}
-              deals={deals.filter((d) => d.stage_id === s.id)}
+              deals={visiveis.filter((d) => d.stage_id === s.id)}
               mostrarTipos={mostrarTipos}
               funis={funis}
               levas={levas}

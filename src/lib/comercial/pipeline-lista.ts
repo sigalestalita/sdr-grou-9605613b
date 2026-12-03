@@ -30,6 +30,10 @@ export type FiltroNegocios = {
   executivoId: string | null;
   /** open = só abertos; fechado = ganho, perdido e qualquer outro status. */
   status: "open" | "fechado";
+  /** created_at inclusive, em ISO. */
+  criadoDesde?: string | null;
+  /** created_at exclusivo, em ISO. */
+  criadoAntes?: string | null;
 };
 
 export type Pagina = { data: unknown[] | null; error: { message: string } | null };
@@ -43,6 +47,8 @@ export type PedidoDeals = {
   neq: (col: string, val: string) => PedidoDeals;
   is: (col: string, val: null) => PedidoDeals;
   or: (expr: string) => PedidoDeals;
+  gte: (col: string, val: string) => PedidoDeals;
+  lt: (col: string, val: string) => PedidoDeals;
   range: (de: number, ate: number) => PromiseLike<Pagina>;
 };
 
@@ -61,6 +67,8 @@ export function consultarPagina(
   if (filtro.semResponsavel) q = q.is("executivo_user_id", null).is("owner_user_id", null);
   else if (filtro.executivoId) q = q.or(filtroDoResponsavel(filtro.executivoId));
   q = filtro.status === "open" ? q.eq("status", "open") : q.neq("status", "open");
+  if (filtro.criadoDesde) q = q.gte("created_at", filtro.criadoDesde);
+  if (filtro.criadoAntes) q = q.lt("created_at", filtro.criadoAntes);
   return q.range(de, ate);
 }
 
@@ -125,6 +133,8 @@ export async function carregarNegociosDoFunil<T>(
     semResponsavel: boolean;
     executivoId: string | null;
     incluirFechados: boolean;
+    criadoDesde?: string | null;
+    criadoAntes?: string | null;
     tetoFechados?: number;
     maxPaginasAbertas?: number;
   },
@@ -136,6 +146,8 @@ export async function carregarNegociosDoFunil<T>(
     pipelineIds: opts.pipelineIds,
     semResponsavel: opts.semResponsavel,
     executivoId: opts.executivoId,
+    criadoDesde: opts.criadoDesde,
+    criadoAntes: opts.criadoAntes,
   };
   const abertos = await todasAsPaginasAbertas<T>(
     (de, ate) => consultarPagina(criar, { ...base, status: "open" }, opts.cols, de, ate),

@@ -3,6 +3,8 @@ import { z } from "zod";
 import { responsavelDoNegocio, type ComResponsavel } from "@/lib/comercial/responsavel";
 import { carregarNegociosDoFunil, type PedidoDeals } from "@/lib/comercial/pipeline-lista";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { somarDiasIso } from "@/lib/comercial/filtros-pipeline";
+import { inicioDoDiaSP } from "@/lib/datas-sp";
 import { mesDe, type Meta, type Realizado } from "@/lib/comercial/metas";
 
 /*
@@ -52,7 +54,7 @@ const DEAL_COLS =
   "id, nome, company_id, executivo_user_id, owner_user_id, sdr_user_id, pipeline_id, stage_id, status, amount, temperatura, fonte, campanha, reuniao_em, agendado_em, closed_at, ordem_compra_em, proposta_aceita_em, faturado_em, cs_entregue_em, adm_checked_at, esteira, lost_reason, created_at, congelado_ate, congelado_motivo";
 
 /** O kanban ordena por atualização; a coluna não entra no DEAL_COLS das outras telas. */
-const COLS_DO_KANBAN = `${DEAL_COLS}, updated_at, companies:company_id(id, nome)`;
+const COLS_DO_KANBAN = `${DEAL_COLS}, updated_at, proximo_passo, proximo_passo_em, companies:company_id(id, nome)`;
 
 /** Data que caracteriza a venda ganha, na regra da gestora. */
 export function dataGanho(d: Pick<DealRow, "status" | "ordem_compra_em" | "closed_at">) {
@@ -423,6 +425,16 @@ export const listComercialDeals = createServerFn({ method: "GET" })
         // SEM_RESPONSAVEL: negócios sem executivo e sem dono (ex.: carteira de quem saiu).
         executivoId: z.union([z.string().uuid(), z.literal(SEM_RESPONSAVEL)]).optional(),
         somenteAbertos: z.boolean().optional(),
+        // Dia de Brasília, inclusive. Sem isso o limite de cards (os mais
+        // mexidos) escondia negócio antigo criado no período pedido.
+        criadoDe: z
+          .string()
+          .regex(/^\d{4}-\d{2}-\d{2}$/)
+          .optional(),
+        criadoAte: z
+          .string()
+          .regex(/^\d{4}-\d{2}-\d{2}$/)
+          .optional(),
       })
       .parse(d ?? {}),
   )
@@ -447,6 +459,13 @@ export const listComercialDeals = createServerFn({ method: "GET" })
     // Aberto pagina até o fim (o PostgREST corta em 1.000 por pedido). Fechado,
     // só com "Mostrar fechados", para num teto e a tela avisa. Os dois pedidos
     // são separados: fechado recente não pode esconder aberto antigo.
+    let criadoDe = data.criadoDe;
+    let criadoAte = data.criadoAte;
+    if (criadoDe && criadoAte && criadoDe > criadoAte) {
+      const tmp = criadoDe;
+      criadoDe = criadoAte;
+      criadoAte = tmp;
+    }
     const carregados = await carregarNegociosDoFunil<Record<string, unknown> & ComResponsavel>(
       () => supabase.from("deals") as unknown as PedidoDeals,
       {
@@ -456,6 +475,8 @@ export const listComercialDeals = createServerFn({ method: "GET" })
         executivoId:
           data.executivoId && data.executivoId !== SEM_RESPONSAVEL ? data.executivoId : null,
         incluirFechados: data.somenteAbertos === false,
+        criadoDesde: criadoDe ? inicioDoDiaSP(criadoDe) : null,
+        criadoAntes: criadoAte ? inicioDoDiaSP(somarDiasIso(criadoAte, 1)) : null,
       },
     );
     const lista = carregados.negocios.map((d) => ({

@@ -19,6 +19,7 @@ type Negocio = {
   owner_user_id: string | null;
   updated_at: string;
   amount: number;
+  created_at?: string;
 };
 
 const NOVOS = "11111111-1111-4111-8111-111111111111";
@@ -86,6 +87,14 @@ function banco(rows: Negocio[]) {
             row.executivo_user_id === exec ||
             (row.executivo_user_id == null && row.owner_user_id === dono),
         );
+        return pedido;
+      },
+      gte: (col, val) => {
+        ops.push((row) => String((row as Record<string, unknown>)[col] ?? "") >= val);
+        return pedido;
+      },
+      lt: (col, val) => {
+        ops.push((row) => String((row as Record<string, unknown>)[col] ?? "") < val);
         return pedido;
       },
       range: (de, ate) => {
@@ -388,5 +397,28 @@ describe("listagem do pipeline comercial", () => {
     expect(textoDaListagem({ quantidade: 80, fechados: true, onde: "em UP SELL – Recompra" })).toBe(
       "80 negócios em UP SELL – Recompra",
     );
+  });
+
+  it("a data de criação vale para abertos e fechados, nas duas pontas", async () => {
+    const rows = [
+      negocio(1, NOVOS, "open", { created_at: "2026-10-31T02:30:00.000Z" }),
+      negocio(2, NOVOS, "open", { created_at: "2026-11-15T15:00:00.000Z" }),
+      negocio(3, NOVOS, "won", { created_at: "2026-11-30T23:00:00.000Z" }),
+      negocio(4, NOVOS, "open", { created_at: "2026-12-01T15:00:00.000Z" }),
+    ];
+    const db = banco(rows);
+    const { negocios } = await carregarNegociosDoFunil<Negocio & { created_at?: string }>(
+      db.criar,
+      {
+        cols,
+        pipelineIds: [NOVOS],
+        semResponsavel: false,
+        executivoId: null,
+        incluirFechados: true,
+        criadoDesde: "2026-11-01T00:00:00-03:00",
+        criadoAntes: "2026-12-01T00:00:00-03:00",
+      },
+    );
+    expect(negocios.map((d) => d.id).sort()).toEqual([rows[1].id, rows[2].id].sort());
   });
 });
