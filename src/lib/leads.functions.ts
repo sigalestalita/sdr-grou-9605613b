@@ -195,6 +195,63 @@ export const listKanbanData = createServerFn({ method: "GET" })
         if (!jaNoQuadro.has(l.id)) leads.push(enxugarLead(l));
       }
     }
+    /*
+     * Lead esperando resposta no WhatsApp: a última mensagem da conversa é
+     * dele. Esses cards sobem para o topo da coluna e entram no quadro mesmo
+     * fora do teto e do período — um lead pediu agenda, estava em
+     * "Desqualificado" e ficou três dias sem resposta porque ninguém via.
+     *
+     * Só a última mensagem de cada conversa vem do banco (o índice por
+     * conversa e data torna isso barato), e disparo de campanha não conta
+     * como resposta da Grou.
+     */
+    const { esperandoDesde, JANELA_DIAS } = await import("@/lib/leads/esperando-resposta");
+    const agora = Date.now();
+    const desdeJanela = new Date(agora - JANELA_DIAS * 86_400_000).toISOString();
+    const esperando: Record<string, string> = {};
+    const leadsJaVistos = new Set<string>();
+    for (let pagina = 0; pagina < 3; pagina++) {
+      const { data: convs, error: erroConvs } = await supabase
+        .from("whatsapp_conversations")
+        .select("id, lead_id, last_message_at, ultima:whatsapp_messages(sender_type, created_at)")
+        .not("lead_id", "is", null)
+        .gte("last_message_at", desdeJanela)
+        .neq("ultima.sender_type", "automation")
+        .order("last_message_at", { ascending: false })
+        .order("id", { ascending: true })
+        .order("created_at", { referencedTable: "ultima", ascending: false })
+        .limit(1, { referencedTable: "ultima" })
+        .range(pagina * PAGE, pagina * PAGE + PAGE - 1);
+      if (erroConvs) {
+        // O selo é ajuda, não pode derrubar o quadro.
+        console.error("[kanban] esperando resposta:", erroConvs.message);
+        break;
+      }
+      for (const c of (convs ?? []) as Array<{
+        lead_id: string | null;
+        ultima: Array<{ sender_type: string | null; created_at: string }> | null;
+      }>) {
+        // Mais recente primeiro: a primeira conversa de cada lead é a que vale.
+        if (!c.lead_id || leadsJaVistos.has(c.lead_id)) continue;
+        leadsJaVistos.add(c.lead_id);
+        const desde = esperandoDesde(c.ultima?.[0] ?? null, agora);
+        if (desde) esperando[c.lead_id] = desde;
+      }
+      if ((convs ?? []).length < PAGE) break;
+    }
+    const noQuadro = new Set(leads.map((l) => l.id as string));
+    const faltando = Object.keys(esperando).filter((id) => !noQuadro.has(id));
+    for (let i = 0; i < faltando.length; i += 200) {
+      const { data: extras, error: erroExtras } = await supabase
+        .from("leads")
+        .select(KANBAN_COLUMNS)
+        .or(filter)
+        .in("id", faltando.slice(i, i + 200));
+      if (erroExtras) throw new Error(erroExtras.message);
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      for (const l of (extras ?? []) as any[]) leads.push(enxugarLead(l));
+    }
+
     const totalPorEtapa: Record<string, number> = {};
     let cardsOmitidos = 0;
     for (const c of colunas) {
@@ -259,6 +316,8 @@ export const listKanbanData = createServerFn({ method: "GET" })
       totalPorEtapa,
       cardsOmitidos,
       conversas: Object.fromEntries(conversaPorLead),
+      /** Lead → quando começou a esperar resposta no WhatsApp. */
+      esperando,
       profiles: profilesRes.data ?? [],
       /** Quem pode receber a reunião marcada pela SDR. */
       executivoIds,
