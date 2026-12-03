@@ -1,6 +1,7 @@
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { mondayOf, type CsSignal } from "@/lib/cs-types";
 import { normalizarCorSinaleira } from "@/lib/cs/sinaleira-cor";
+import { atualizarCardsAbertosDaSemana } from "./cards-da-semana.server";
 import { recomputeHealth } from "./cs-core.server";
 import { camposDaSinaleira, tipoLeadDaPlanilha } from "./sinaleira-campos";
 import {
@@ -122,6 +123,8 @@ type SyncResult = {
   unmatched?: string[];
   /** Linhas de consultoria: sem snapshot, sem sinal e sem ficha nova. */
   ignoradosConsultoria?: number;
+  /** Cards abertos da semana corrente cuja cor/título/urgência foram regravados. */
+  cardsAtualizados?: number;
   error?: string;
 };
 
@@ -395,6 +398,17 @@ export async function syncSignalFromSheet(opts?: {
       }
     }
 
+    // Card aberto da semana corrente nasce com a cor da criação (o upsert do
+    // kanban não regrava). A ficha mudou de cor: o card acompanha.
+    let cardsAtualizados = 0;
+    if (ehAMaisRecente && paraAtualizar.length > 0) {
+      cardsAtualizados = (
+        await atualizarCardsAbertosDaSemana(supabaseAdmin, {
+          clientUids: paraAtualizar.map((r) => r.client_uid),
+        })
+      ).atualizados;
+    }
+
     await supabaseAdmin.from("integration_logs").insert({
       provider: "cs_signal",
       action: "sheet_sync",
@@ -408,6 +422,7 @@ export async function syncSignalFromSheet(opts?: {
         apelidos: apelidos.size,
         ignoradosConsultoria,
         atualizadas: ehAMaisRecente ? paraAtualizar.length : 0,
+        cardsAtualizados,
         created,
         matched: rows.length,
         unmatched: unmatched.slice(0, 50),
@@ -421,6 +436,7 @@ export async function syncSignalFromSheet(opts?: {
       rows: values.length - 1,
       matched: rows.length,
       created,
+      cardsAtualizados,
       ignoradosConsultoria,
       unmatched: Array.from(new Set(unmatched)).slice(0, 50),
     };
