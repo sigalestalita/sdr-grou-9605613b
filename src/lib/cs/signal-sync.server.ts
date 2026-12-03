@@ -2,8 +2,13 @@ import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { mondayOf, type CsSignal } from "@/lib/cs-types";
 import { normalizarCorSinaleira } from "@/lib/cs/sinaleira-cor";
 import { recomputeHealth } from "./cs-core.server";
-import { acharEmpresaPorNome } from "./empresa-por-nome";
 import { camposDaSinaleira, tipoLeadDaPlanilha } from "./sinaleira-campos";
+import {
+  planejarCriacaoDaSinaleira,
+  planejarSnapshotsDaSinaleira,
+  type EmpresaDeSinaleira,
+  type LinhaDeSinaleira,
+} from "./sinaleira-sync";
 
 const SPREADSHEET_ID = "191ZmqoIwCPrmtL2KxDMMSBpZ3_bSBuCp6_H6b8iRNmY";
 const GATEWAY = "https://connector-gateway.lovable.dev/google_sheets/v4";
@@ -115,6 +120,8 @@ type SyncResult = {
   matched?: number;
   created?: number;
   unmatched?: string[];
+  /** Linhas de consultoria: sem snapshot, sem sinal e sem ficha nova. */
+  ignoradosConsultoria?: number;
   error?: string;
 };
 
@@ -199,6 +206,7 @@ export async function syncSignalFromSheet(opts?: {
         login_pda: string | null;
         mesclado_em: string | null;
         tipo_lead: string | null;
+        company_id: string | null;
         data_renovacao: string | null;
         provenance: unknown;
       }> = [];
@@ -207,7 +215,7 @@ export async function syncSignalFromSheet(opts?: {
         const { data: page, error } = await supabaseAdmin
           .from("cs_clients")
           .select(
-            "client_uid, nome_empresa, login_pda, mesclado_em, tipo_lead, data_renovacao, provenance",
+            "client_uid, nome_empresa, login_pda, mesclado_em, tipo_lead, company_id, data_renovacao, provenance",
           )
           .order("client_uid")
           .range(from, from + PAGE - 1);
@@ -215,35 +223,11 @@ export async function syncSignalFromSheet(opts?: {
         data.push(...((page ?? []) as typeof data));
         if (!page || page.length < PAGE) break;
       }
-      const byName = new Map<string, string>();
-      const byUid = new Map<string, string>();
-      const byLogin = new Map<string, string>();
       /** Ficha ativa: tipo e renovação atuais, para não reverter edição manual. */
       const fichas = new Map<
         string,
         { tipo_lead: string | null; data_renovacao: string | null; provenance: unknown }
       >();
-      /*
-       * Ficha mesclada segue para a que ficou (mesclado_em, em cadeia). A planilha
-       * guarda o código da ficha antiga: sem isso a sinaleira continuaria indo para
-       * a ficha desativada e a que ficou pararia de receber consumo e sinal.
-       * Nome e login apontam para a ficha ativa (a mesclada não disputa a chave).
-       */
-      const destino = new Map(data.map((c) => [c.client_uid, c.mesclado_em]));
-      const final = (uid: string) => {
-        let atual = uid;
-        for (let i = 0; i < 10; i++) {
-          const prox = destino.get(atual);
-          if (!prox || prox === atual) break;
-          atual = prox;
-        }
-        return atual;
-      };
-      for (const c of data ?? []) byUid.set(norm(c.client_uid), final(c.client_uid));
-      for (const c of [...data].sort((a, b) => Number(!a.mesclado_em) - Number(!b.mesclado_em))) {
-        byName.set(norm(c.nome_empresa), final(c.client_uid));
-        if (c.login_pda) byLogin.set(norm(c.login_pda), final(c.client_uid));
-      }
       for (const c of data) {
         if (c.mesclado_em) continue;
         fichas.set(c.client_uid, {
@@ -252,10 +236,25 @@ export async function syncSignalFromSheet(opts?: {
           provenance: c.provenance,
         });
       }
-      return { byName, byUid, byLogin, fichas };
+      return { fichas, lista: data };
     };
 
-    let { byName, byUid, byLogin, fichas } = await loadClients();
+    const loadEmpresas = async (): Promise<EmpresaDeSinaleira[]> => {
+      const empresas: EmpresaDeSinaleira[] = [];
+      for (let from = 0; ; from += 1000) {
+        const { data: page, error } = await supabaseAdmin
+          .from("companies")
+          .select("id, uid, nome, tipo_lead")
+          .order("id")
+          .range(from, from + 999);
+        if (error) throw new Error(error.message);
+        empresas.push(...((page ?? []) as EmpresaDeSinaleira[]));
+        if (!page || page.length < 1000) break;
+      }
+      return empresas;
+    };
+
+    let { fichas, lista } = await loadClients();
 
     const dataRows = values.slice(1).filter((row) => {
       if (colCiclo < 0) return true;
@@ -263,127 +262,12 @@ export async function syncSignalFromSheet(opts?: {
       return !ciclo || /cliente/.test(ciclo);
     });
 
-    const keyOf = (row: unknown[]) => ({
-      nome: colEmpresa >= 0 ? String(row[colEmpresa] ?? "").trim() : "",
-      uid: colUid >= 0 ? String(row[colUid] ?? "").trim() : "",
-      login: colLogin >= 0 ? String(row[colLogin] ?? "").trim() : "",
-    });
-    const resolve = (k: { nome: string; uid: string; login: string }) =>
-      (k.uid && byUid.get(norm(k.uid))) ||
-      (k.login && byLogin.get(norm(k.login))) ||
-      (k.nome && byName.get(norm(k.nome))) ||
-      null;
-
-    // Cria os clientes que ainda não existem no CS a partir da planilha.
-    let created = 0;
-    let ligadasAEmpresa = 0;
-    /** Nome da planilha → ficha existente achada pela empresa. */
-    const apelidos = new Map<string, string>();
-    if (opts?.createMissing !== false) {
-      const seen = new Set<string>();
-      const toCreate: Array<Record<string, unknown>> = [];
-      for (const row of dataRows) {
-        const k = keyOf(row);
-        if (!k.nome || resolve(k)) continue;
-        const dedupe = norm(k.nome);
-        if (seen.has(dedupe)) continue;
-        seen.add(dedupe);
-        const tipoRaw = colTipo >= 0 ? String(row[colTipo] ?? "") : "";
-        toCreate.push({
-          nome_empresa: k.nome,
-          login_pda: k.login || null,
-          tipo_lead: tipoLeadDaPlanilha(tipoRaw) ?? "empresa",
-          origem: "marketing",
-        });
-      }
-      // Antes de criar uma ficha solta, procura a empresa pelo nome: se ela já
-      // tem ficha de CS, a linha passa a apontar para essa ficha; se não tem,
-      // a ficha nasce ligada à empresa (mesmo código).
-      if (toCreate.length > 0) {
-        const empresas: Array<{ id: string; uid: string; nome: string }> = [];
-        for (let from = 0; ; from += 1000) {
-          const { data: page, error } = await supabaseAdmin
-            .from("companies")
-            .select("id, uid, nome")
-            .order("id")
-            .range(from, from + 999);
-          if (error) throw new Error(error.message);
-          empresas.push(...((page ?? []) as typeof empresas));
-          if (!page || page.length < 1000) break;
-        }
-        const fichaPorEmpresa = new Map<string, string>();
-        for (let from = 0; ; from += 1000) {
-          const { data: page, error } = await supabaseAdmin
-            .from("cs_clients")
-            .select("client_uid, company_id")
-            .not("company_id", "is", null)
-            .is("mesclado_em", null)
-            .order("client_uid")
-            .range(from, from + 999);
-          if (error) throw new Error(error.message);
-          for (const c of (page ?? []) as Array<{ client_uid: string; company_id: string }>)
-            fichaPorEmpresa.set(c.company_id, c.client_uid);
-          if (!page || page.length < 1000) break;
-        }
-        for (const item of toCreate) {
-          const emp = acharEmpresaPorNome(String(item.nome_empresa), empresas);
-          if (!emp) continue;
-          const ficha = fichaPorEmpresa.get(emp.id);
-          if (ficha) {
-            apelidos.set(norm(item.nome_empresa), ficha);
-            item.__pular = true;
-          } else {
-            item.client_uid = emp.uid;
-            item.company_id = emp.id;
-            item.nome_empresa = emp.nome;
-            fichaPorEmpresa.set(emp.id, emp.uid);
-            ligadasAEmpresa++;
-          }
-        }
-      }
-      const novas = toCreate.filter((t) => !t.__pular).map(({ __pular: _p, ...t }) => t);
-      for (let i = 0; i < novas.length; i += 200) {
-        const chunk = novas.slice(i, i + 200);
-        const { error } = await supabaseAdmin.from("cs_clients").insert(chunk as never);
-        if (error) throw new Error(`Falha ao criar clientes: ${error.message}`);
-        created += chunk.length;
-      }
-      if (created > 0) ({ byName, byUid, byLogin, fichas } = await loadClients());
-      for (const [nome, uid] of apelidos) byName.set(nome, uid);
-    }
-
-    // A leitura vale para a semana da data da aba, não para a semana em que foi lida.
-    const weekStart = opts?.weekStart ?? weekOfTab(tab) ?? mondayOf();
-    // Aba antiga (reprocessar histórico) só grava o snapshot: não troca a cor atual.
-    const ehAMaisRecente = tab === pickLatestTab(tabs);
-    const rows: Array<{
-      client_uid: string;
-      week_start: string;
-      signal: CsSignal;
-      consumo_pct: number | null;
-      source: string;
-      metadata: Record<string, unknown>;
-    }> = [];
-    /** Campos da planilha refletidos no próprio cadastro do cliente. */
-    const clientUpdates = new Map<string, Record<string, unknown>>();
-    const unmatched: string[] = [];
-
-    const seenSnapshot = new Set<string>();
-    for (const row of dataRows) {
-      const { nome, uid, login } = keyOf(row);
-      if (!nome && !uid && !login) continue;
-
-      const clientUid = resolve({ nome, uid, login });
-      if (!clientUid) {
-        if (nome || uid || login) unmatched.push(nome || uid || login);
-        continue;
-      }
-
-      if (seenSnapshot.has(clientUid)) continue;
-      seenSnapshot.add(clientUid);
-
+    const hoje = new Date().toISOString().slice(0, 10);
+    const linhas: LinhaDeSinaleira[] = dataRows.map((row) => {
+      const nome = colEmpresa >= 0 ? String(row[colEmpresa] ?? "").trim() : "";
+      const uid = colUid >= 0 ? String(row[colUid] ?? "").trim() : "";
+      const login = colLogin >= 0 ? String(row[colLogin] ?? "").trim() : "";
       const consumo = colConsumo >= 0 ? parsePct(row[colConsumo]) : null;
-      // Todas as colunas da aba, na íntegra, para exibição no card.
       const sheet: Record<string, string> = {};
       rawHeader.forEach((h, i) => {
         if (!h) return;
@@ -393,31 +277,26 @@ export async function syncSignalFromSheet(opts?: {
       const dominio = txt(row, colDominio);
       const expCred = parseDateBr(row[colExpCred]);
       const tipoLead = tipoLeadDaPlanilha(txt(row, colTipo));
-
-      clientUpdates.set(clientUid, {
-        login_pda: login || null,
-        ...(dominio ? { site_url: dominio } : {}),
-        ...(expCred ? { data_renovacao: expCred } : {}),
-        ...(tipoLead ? { tipo_lead: tipoLead } : {}),
-        ...(colDesabilitada >= 0
-          ? { dg_ativo: !/^sim$/i.test(txt(row, colDesabilitada) ?? "") }
-          : {}),
-      });
-
-      rows.push({
-        client_uid: clientUid,
-        week_start: weekStart,
+      const desabilitada = /^sim$/i.test(txt(row, colDesabilitada) ?? "");
+      const expConta = parseDateBr(row[colExpConta]);
+      return {
+        nome,
+        uid,
+        login,
+        tipoRaw: txt(row, colTipo),
         // Conta desabilitada ou expirada = preto, independente da leitura de consumo.
         signal:
-          /^sim$/i.test(txt(row, colDesabilitada) ?? "") ||
-          (() => {
-            const exp = parseDateBr(row[colExpConta]);
-            return !!exp && exp < new Date().toISOString().slice(0, 10);
-          })()
+          desabilitada || (!!expConta && expConta < hoje)
             ? "preto"
             : parseSignal(colSignal >= 0 ? row[colSignal] : null, consumo),
         consumo_pct: consumo,
-        source: `planilha:${tab}`,
+        cadastro: {
+          login_pda: login || null,
+          ...(dominio ? { site_url: dominio } : {}),
+          ...(expCred ? { data_renovacao: expCred } : {}),
+          ...(tipoLead ? { tipo_lead: tipoLead } : {}),
+          ...(colDesabilitada >= 0 ? { dg_ativo: !desabilitada } : {}),
+        },
         metadata: {
           tab,
           nome_planilha: nome || null,
@@ -441,8 +320,44 @@ export async function syncSignalFromSheet(opts?: {
           ciclo_vida: txt(row, colCiclo),
           sheet,
         },
-      });
+      };
+    });
+
+    const empresas = await loadEmpresas();
+    // Consultoria não vira ficha de sinaleira. Empresa achada pelo nome liga a
+    // ficha que já existe, ou nasce com o código da empresa.
+    const criacao = planejarCriacaoDaSinaleira({
+      linhas,
+      clientes: lista,
+      empresas,
+      createMissing: opts?.createMissing !== false,
+    });
+    let created = 0;
+    for (let i = 0; i < criacao.criar.length; i += 200) {
+      const chunk = criacao.criar.slice(i, i + 200);
+      const { error } = await supabaseAdmin.from("cs_clients").insert(chunk as never);
+      if (error) throw new Error(`Falha ao criar clientes: ${error.message}`);
+      created += chunk.length;
     }
+    if (created > 0) ({ fichas, lista } = await loadClients());
+
+    // A leitura vale para a semana da data da aba, não para a semana em que foi lida.
+    const weekStart = opts?.weekStart ?? weekOfTab(tab) ?? mondayOf();
+    // Aba antiga (reprocessar histórico) só grava o snapshot: não troca a cor atual.
+    const ehAMaisRecente = tab === pickLatestTab(tabs);
+    const plano = planejarSnapshotsDaSinaleira({
+      linhas,
+      clientes: lista,
+      empresas,
+      apelidos: criacao.apelidos,
+      weekStart,
+      source: `planilha:${tab}`,
+    });
+    const rows = plano.snapshots;
+    const clientUpdates = plano.atualizacoes;
+    const unmatched = plano.unmatched;
+    const { ligadasAEmpresa, apelidos } = criacao;
+    const ignoradosConsultoria = plano.ignoradosConsultoria;
 
     if (rows.length > 0) {
       const { error } = await supabaseAdmin
@@ -491,6 +406,7 @@ export async function syncSignalFromSheet(opts?: {
         fatia: opts?.fatia ?? null,
         ligadasAEmpresa,
         apelidos: apelidos.size,
+        ignoradosConsultoria,
         atualizadas: ehAMaisRecente ? paraAtualizar.length : 0,
         created,
         matched: rows.length,
@@ -505,6 +421,7 @@ export async function syncSignalFromSheet(opts?: {
       rows: values.length - 1,
       matched: rows.length,
       created,
+      ignoradosConsultoria,
       unmatched: Array.from(new Set(unmatched)).slice(0, 50),
     };
   } catch (e) {

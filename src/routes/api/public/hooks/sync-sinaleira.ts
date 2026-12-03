@@ -6,6 +6,8 @@ import { createFileRoute } from "@tanstack/react-router";
  * a sinaleira não depender de alguém clicar em "Sincronizar".
  * Corpo opcional: { tab?: string, weekStart?: "aaaa-mm-dd", createMissing?: boolean,
  *   inicio?: number, fim?: number } — inicio/fim limitam quais fichas são atualizadas.
+ * Consultoria (ficha, empresa ou a linha da planilha) não entra: a resposta traz
+ * `ignoradosConsultoria` e o restante do JSON continua o mesmo.
  */
 export const Route = createFileRoute("/api/public/hooks/sync-sinaleira")({
   server: {
