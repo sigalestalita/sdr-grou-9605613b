@@ -51,6 +51,14 @@ import {
 import { EtapasVisiveis, useEtapasOcultas } from "@/components/kanban/etapas-ocultas";
 import { NovoNegocioButton } from "@/components/comercial/novo-negocio";
 import { useAuth } from "@/lib/use-auth";
+import { useSavedViews, ViewTabs, type SavedView } from "@/components/crm/list-controls";
+import {
+  FILTROS_DE_TIPO,
+  passaNoFiltroDeTipo,
+  tipoDoNegocio,
+  type FiltroDeTipo,
+} from "@/lib/comercial/tipo-do-negocio";
+import { toast } from "sonner";
 
 export const Route = createFileRoute("/_app/comercial-pipeline")({
   component: PipelinePage,
@@ -64,6 +72,7 @@ type Deal = {
   pipeline_id?: string | null;
   stage_id: string | null;
   executivo_user_id: string | null;
+  tipo_venda?: string | null;
   temperatura: string | null;
   reuniao_em: string | null;
   ordem_compra_em: string | null;
@@ -91,6 +100,36 @@ type Stage = {
 };
 
 type Funil = FunilLista;
+
+/**
+ * Visão salva do pipeline, por pessoa. "eu" é quem está olhando: a mesma visão
+ * padrão serve para cada comercial abrir no próprio pipeline.
+ */
+type VisaoPipeline = {
+  funil: string;
+  executivo: string;
+  tipo: FiltroDeTipo;
+  fechados: boolean;
+  filtros: FiltrosPipeline;
+};
+const VISOES_PADRAO: SavedView<VisaoPipeline>[] = [
+  { id: "meu", label: "Meu pipeline", filters: { funil: "todos", executivo: "eu", tipo: "todos" } },
+  {
+    id: "meus-novos",
+    label: "Meus novos",
+    filters: { funil: "todos", executivo: "eu", tipo: "novo" },
+  },
+  {
+    id: "minha-carteira",
+    label: "Minha carteira",
+    filters: { funil: "todos", executivo: "eu", tipo: "carteira" },
+  },
+  {
+    id: "time",
+    label: "Todo o time",
+    filters: { funil: "todos", executivo: "todos", tipo: "todos" },
+  },
+];
 
 const STAGE_TONE: Record<string, string> = {
   won: "text-emerald-600 dark:text-emerald-400",
@@ -128,9 +167,58 @@ function PipelinePage() {
   const [mostrarFechados, setMostrarFechados] = useState(false);
   // Congelado = o cliente decide mais adiante: fora do funil até a data.
   const [mostrarCongelados, setMostrarCongelados] = useState(false);
-  // Dentro de "todos os funis", um tipo de venda por vez — ou todos, com quebra.
-  const [tipoVenda, setTipoVenda] = useState<string>("todos");
-  const chaveVista = `${pipelineId ?? ""}|${executivo}|${mostrarFechados}|${mostrarCongelados}|${tipoVenda}|${JSON.stringify(filtros)}`;
+  // Novo × carteira (up-sell, cross-sell): vale em qualquer funil.
+  const [tipoNegocio, setTipoNegocio] = useState<FiltroDeTipo>("todos");
+  const chaveVista = `${pipelineId ?? ""}|${executivo}|${mostrarFechados}|${mostrarCongelados}|${tipoNegocio}|${JSON.stringify(filtros)}`;
+  const { user } = useAuth();
+  const visoes = useSavedViews<VisaoPipeline>("pipeline-comercial", VISOES_PADRAO);
+  // Se as visões não chegarem (banco fora do ar), o quadro abre do mesmo jeito.
+  const [semVisao, setSemVisao] = useState(false);
+  useEffect(() => {
+    const t = setTimeout(() => setSemVisao(true), 4000);
+    return () => clearTimeout(t);
+  }, []);
+  const [visaoId, setVisaoId] = useState("");
+  const aplicarVisao = (v: SavedView<VisaoPipeline>) => {
+    const f = v.filters;
+    setVisaoId(v.id);
+    setPipelineId(f.funil || "todos");
+    setExecutivo(f.executivo === "eu" ? (user?.id ?? "todos") : (f.executivo ?? "todos"));
+    setTipoNegocio(f.tipo ?? "todos");
+    setMostrarFechados(!!f.fechados);
+    setFiltros({ ...filtrosVazios(), ...(f.filtros ?? {}) });
+  };
+  useEffect(() => {
+    if (!visaoId && user?.id && visoes.views[0]) aplicarVisao(visoes.views[0]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [visaoId, user?.id, visoes.views]);
+  const estadoAtual = (): VisaoPipeline => ({
+    funil: pipelineId ?? "todos",
+    executivo: executivo === user?.id ? "eu" : executivo,
+    tipo: tipoNegocio,
+    fechados: mostrarFechados,
+    filtros,
+  });
+  const visaoAtiva = visoes.views.find((v) => v.id === visaoId) ?? null;
+  const normalizar = (f: Partial<VisaoPipeline>) =>
+    JSON.stringify({
+      funil: f.funil ?? "todos",
+      executivo: f.executivo ?? "todos",
+      tipo: f.tipo ?? "todos",
+      fechados: !!f.fechados,
+      filtros: { ...filtrosVazios(), ...(f.filtros ?? {}) },
+    });
+  const visaoMudou = visaoAtiva
+    ? normalizar(estadoAtual()) !== normalizar(visaoAtiva.filters)
+    : false;
+  const comAviso = async (fn: () => Promise<unknown>, ok: string) => {
+    try {
+      await fn();
+      toast.success(ok);
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Não foi possível salvar a visão");
+    }
+  };
   const [janela, setJanela] = useState<{ chave: string; levas: Record<string, number> }>({
     chave: "",
     levas: {},
@@ -156,13 +244,19 @@ function PipelinePage() {
         },
       }),
     staleTime: 30_000,
+    // Espera a visão da pessoa: abrir em "todos" e logo trocar pesava à toa.
+    enabled: !!visaoId || semVisao,
   });
 
   const funis = (data?.pipelines ?? []) as Funil[];
   const funilSelecionado = pipelineId ?? data?.pipelineId;
   const vendoTodos = funilSelecionado === "todos";
-  const tipoAtivo = vendoTodos && tipoVenda !== "todos" ? tipoVenda : null;
-  const mostrarTipos = vendoTodos && !tipoAtivo;
+  const slugDoFunil = new Map(funis.map((p) => [p.id, p.slug]));
+  const tipoDe = (d: Deal) =>
+    tipoDoNegocio({ tipoVenda: d.tipo_venda, slugDoFunil: slugDoFunil.get(d.pipeline_id ?? "") });
+  const passaTipo = (d: Deal) => passaNoFiltroDeTipo(tipoDe(d), tipoNegocio);
+  const tipoAtivo = tipoNegocio !== "todos";
+  const mostrarTipos = vendoTodos;
 
   const todasAsEtapas = ((data?.stages ?? []) as Stage[])
     .filter((s) => mostrarFechados || s.kind === "open")
@@ -173,16 +267,12 @@ function PipelinePage() {
   const todosDeals = useMemo(() => (data?.deals ?? []) as Deal[], [data?.deals]);
   const semCongelar = mostrarCongelados ? todosDeals : todosDeals.filter((d) => !d.congelado_ate);
   const filtrados = filtrarNegocios(semCongelar, filtros);
-  const visiveis = tipoAtivo ? filtrados.filter((d) => d.pipeline_id === tipoAtivo) : filtrados;
-  const baseDoQuadro = tipoAtivo
-    ? semCongelar.filter((d) => d.pipeline_id === tipoAtivo)
-    : semCongelar;
+  const visiveis = filtrados.filter(passaTipo);
+  const baseDoQuadro = semCongelar.filter(passaTipo);
   const somaVisivel = visiveis.reduce((a, d) => a + Number(d.amount ?? 0), 0);
   const comFiltro = temFiltroEstruturado(filtros);
   const paraContar = filtrados;
-  const congelados = (
-    tipoAtivo ? todosDeals.filter((d) => d.pipeline_id === tipoAtivo) : todosDeals
-  ).filter((d) => !!d.congelado_ate);
+  const congelados = todosDeals.filter(passaTipo).filter((d) => !!d.congelado_ate);
   const nomeDe = new Map(
     (data?.profiles ?? []).map(
       (p: { id: string; full_name: string | null; email: string | null }) => [
@@ -194,7 +284,6 @@ function PipelinePage() {
   // Responsável = executivo da reunião ou, sem ele, o dono do negócio (o
   // servidor já devolve assim). A lista guarda quem já apareceu, para não
   // encolher quando se filtra um executivo.
-  const { user } = useAuth();
   const [vistos, setVistos] = useState<string[]>([]);
   useEffect(() => {
     const novos = ((data?.deals ?? []) as Deal[])
@@ -305,13 +394,12 @@ function PipelinePage() {
     return { ok: true, nota: lido.explicacao ? `${prefixo} · ${lido.explicacao}` : prefixo };
   }
 
-  const nomeEscolhido = funis.find((p) => p.id === (tipoAtivo ?? funilSelecionado))?.nome;
-  const onde =
-    vendoTodos && !tipoAtivo
-      ? "nos funis de Vendas"
-      : nomeEscolhido
-        ? `em ${nomeEscolhido}`
-        : "neste funil";
+  const nomeEscolhido = funis.find((p) => p.id === funilSelecionado)?.nome;
+  const onde = vendoTodos
+    ? "nos funis de Vendas"
+    : nomeEscolhido
+      ? `em ${nomeEscolhido}`
+      : "neste funil";
   const levas = janela.chave === chaveVista ? janela.levas : {};
   const carregarMais = (chave: string) =>
     setJanela((j) => {
@@ -323,13 +411,64 @@ function PipelinePage() {
     });
   const stagesVisiveis = stages.filter((s) => {
     if (filtros.etapas.length > 0 && !filtros.etapas.includes(s.id)) return false;
-    if (tipoAtivo && !visiveis.some((d) => d.stage_id === s.id)) return false;
+    if (vendoTodos && tipoAtivo && !visiveis.some((d) => d.stage_id === s.id)) return false;
     return true;
   });
 
   return (
     <div className="flex h-full min-h-0 flex-col">
       <header className="flex flex-col gap-2 border-b border-border px-4 py-3 lg:px-6">
+        <ViewTabs
+          views={visoes.views}
+          activeId={visaoId}
+          dirty={visaoMudou}
+          onSelect={aplicarVisao}
+          onCreate={() => {
+            const nome = window.prompt("Nome da nova visão (com os filtros atuais)");
+            if (!nome?.trim()) return;
+            void comAviso(async () => {
+              const id = await visoes.addView(nome.trim().slice(0, 60), estadoAtual());
+              if (id) setVisaoId(id);
+            }, "Visão criada");
+          }}
+          onRename={(id) => {
+            const atual = visoes.views.find((v) => v.id === id);
+            const nome = window.prompt("Novo nome da visão", atual?.label ?? "");
+            if (!nome?.trim()) return;
+            void comAviso(() => visoes.renameView(id, nome.trim().slice(0, 60)), "Visão renomeada");
+          }}
+          onSaveFilters={(id) =>
+            void comAviso(() => visoes.updateView(id, estadoAtual()), "Filtros salvos na visão")
+          }
+          onDuplicate={(id) => {
+            const v = visoes.views.find((x) => x.id === id);
+            if (v)
+              void comAviso(
+                () => visoes.addView(`${v.label} (cópia)`.slice(0, 60), v.filters),
+                "Visão duplicada",
+              );
+          }}
+          onMove={(id, dir) => void comAviso(() => visoes.moveView(id, dir), "Visão movida")}
+          onRemove={(id) => {
+            const v = visoes.views.find((x) => x.id === id);
+            if (!v || !window.confirm(`Excluir a visão "${v.label}"?`)) return;
+            void comAviso(async () => {
+              await visoes.removeView(id);
+              const outra = visoes.views.find((x) => x.id !== id);
+              if (visaoId === id && outra) aplicarVisao(outra);
+            }, "Visão excluída");
+          }}
+          onRestore={() => {
+            if (
+              !window.confirm("Voltar às visões padrão? As suas visões do pipeline serão apagadas.")
+            )
+              return;
+            void comAviso(async () => {
+              await visoes.restoreDefaults();
+              setVisaoId("");
+            }, "Visões padrão restauradas");
+          }}
+        />
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
             <h1 className="text-lg font-semibold">Pipeline comercial</h1>
@@ -347,10 +486,7 @@ function PipelinePage() {
             <NovoNegocioButton />
             <Select
               value={pipelineId ?? data?.pipelineId ?? ""}
-              onValueChange={(v) => {
-                setPipelineId(v);
-                setTipoVenda("todos");
-              }}
+              onValueChange={(v) => setPipelineId(v)}
             >
               <SelectTrigger className="h-8 w-52 text-xs">
                 <SelectValue placeholder="Funil" />
@@ -422,40 +558,26 @@ function PipelinePage() {
             />
           </div>
         </div>
-        {vendoTodos && funis.length > 0 && (
-          <div className="flex flex-wrap items-center gap-1.5">
-            <span className="text-[11px] text-muted-foreground">Tipo de venda</span>
-            <Button
-              type="button"
-              size="sm"
-              variant={tipoVenda === "todos" ? "default" : "outline"}
-              className="h-7 text-[11px]"
-              onClick={() => setTipoVenda("todos")}
-            >
-              Todos os tipos
-              <span className="ml-1 tabular-nums opacity-70">{paraContar.length}</span>
-            </Button>
-            {funis.map((p) => {
-              const n = paraContar.filter((d) => d.pipeline_id === p.id).length;
-              return (
-                <Button
-                  key={p.id}
-                  type="button"
-                  size="sm"
-                  variant={tipoVenda === p.id ? "default" : "outline"}
-                  className="h-7 text-[11px]"
-                  onClick={() => setTipoVenda(p.id)}
-                >
-                  <span
-                    className={`mr-1 inline-block h-1.5 w-1.5 rounded-full ${COR_TIPO[p.slug] ?? "bg-muted-foreground"}`}
-                  />
-                  {p.nome}
-                  <span className="ml-1 tabular-nums opacity-70">{n}</span>
-                </Button>
-              );
-            })}
-          </div>
-        )}
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="text-[11px] text-muted-foreground">Tipo de negócio</span>
+          {FILTROS_DE_TIPO.map((t) => {
+            const n = paraContar.filter((d) => passaNoFiltroDeTipo(tipoDe(d), t.id)).length;
+            return (
+              <Button
+                key={t.id}
+                type="button"
+                size="sm"
+                variant={tipoNegocio === t.id ? "default" : "outline"}
+                className="h-7 text-[11px]"
+                title={t.dica}
+                onClick={() => setTipoNegocio(t.id)}
+              >
+                {t.rotulo}
+                <span className="ml-1 tabular-nums opacity-70">{n}</span>
+              </Button>
+            );
+          })}
+        </div>
         {data?.fechadosLimitados && (
           <p className="text-[11px] text-amber-700 dark:text-amber-400">
             Fechados: os {data.fechadosCarregados.toLocaleString("pt-BR")} mais recentes. Os
