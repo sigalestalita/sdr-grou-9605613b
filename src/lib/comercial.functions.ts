@@ -1,10 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
-import {
-  filtroDoResponsavel,
-  responsavelDoNegocio,
-  type ComResponsavel,
-} from "@/lib/comercial/responsavel";
+import { responsavelDoNegocio, type ComResponsavel } from "@/lib/comercial/responsavel";
+import { carregarNegociosDoFunil, type PedidoDeals } from "@/lib/comercial/pipeline-lista";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { mesDe, type Meta, type Realizado } from "@/lib/comercial/metas";
 
@@ -53,6 +50,9 @@ const ativo = (d: Pick<DealRow, "status" | "congelado_ate">) =>
 
 const DEAL_COLS =
   "id, nome, company_id, executivo_user_id, owner_user_id, sdr_user_id, pipeline_id, stage_id, status, amount, temperatura, fonte, campanha, reuniao_em, agendado_em, closed_at, ordem_compra_em, proposta_aceita_em, faturado_em, cs_entregue_em, adm_checked_at, esteira, lost_reason, created_at, congelado_ate, congelado_motivo";
+
+/** O kanban ordena por atualização; a coluna não entra no DEAL_COLS das outras telas. */
+const COLS_DO_KANBAN = `${DEAL_COLS}, updated_at, companies:company_id(id, nome)`;
 
 /** Data que caracteriza a venda ganha, na regra da gestora. */
 export function dataGanho(d: Pick<DealRow, "status" | "ordem_compra_em" | "closed_at">) {
@@ -444,28 +444,28 @@ export const listComercialDeals = createServerFn({ method: "GET" })
     const todos = data.pipelineId === TODOS_OS_FUNIS;
     const alvo = todos ? TODOS_OS_FUNIS : (data.pipelineId ?? pipelines[0]?.id ?? null);
 
-    let q = supabase
-      .from("deals")
-      .select(`${DEAL_COLS}, companies:company_id(id, nome)`)
-      .order("updated_at", { ascending: false })
-      .limit(todos ? 3000 : 600);
-    if (todos)
-      q = q.in(
-        "pipeline_id",
-        pipelines.map((p) => p.id),
-      );
-    else if (alvo) q = q.eq("pipeline_id", alvo);
-    if (data.executivoId === SEM_RESPONSAVEL)
-      q = q.is("executivo_user_id", null).is("owner_user_id", null);
-    else if (data.executivoId) q = q.or(filtroDoResponsavel(data.executivoId));
-    if (data.somenteAbertos !== false) q = q.eq("status", "open");
-    const { data: deals, error } = await q;
-    if (error) throw new Error(error.message);
-
-    const lista = ((deals ?? []) as Array<Record<string, unknown> & ComResponsavel>).map((d) => ({
+    // Aberto pagina até o fim (o PostgREST corta em 1.000 por pedido). Fechado,
+    // só com "Mostrar fechados", para num teto e a tela avisa. Os dois pedidos
+    // são separados: fechado recente não pode esconder aberto antigo.
+    const carregados = await carregarNegociosDoFunil<Record<string, unknown> & ComResponsavel>(
+      () => supabase.from("deals") as unknown as PedidoDeals,
+      {
+        cols: COLS_DO_KANBAN,
+        pipelineIds: todos ? pipelines.map((p) => p.id) : alvo ? [alvo] : [],
+        semResponsavel: data.executivoId === SEM_RESPONSAVEL,
+        executivoId:
+          data.executivoId && data.executivoId !== SEM_RESPONSAVEL ? data.executivoId : null,
+        incluirFechados: data.somenteAbertos === false,
+      },
+    );
+    const lista = carregados.negocios.map((d) => ({
       ...d,
       executivo_user_id: responsavelDoNegocio(d),
     }));
+    const avisoFechados = {
+      fechadosLimitados: carregados.fechadosLimitados,
+      fechadosCarregados: carregados.fechadosCarregados,
+    };
     if (todos) {
       const ids = new Set(pipelines.map((p) => p.id));
       const ordemPadrao =
@@ -483,6 +483,7 @@ export const listComercialDeals = createServerFn({ method: "GET" })
           stage_id: etapaDe((d as Record<string, unknown>).stage_id as string | null),
         })),
         profiles: profiles ?? [],
+        ...avisoFechados,
       };
     }
     return {
@@ -493,6 +494,7 @@ export const listComercialDeals = createServerFn({ method: "GET" })
       ),
       deals: lista,
       profiles: profiles ?? [],
+      ...avisoFechados,
     };
   });
 
