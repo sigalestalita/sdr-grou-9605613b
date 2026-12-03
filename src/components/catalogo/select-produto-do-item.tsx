@@ -1,4 +1,4 @@
-import { moeda } from "@/lib/comercial/metas";
+import { moedaComCentavos } from "@/lib/moeda-br";
 import { opcaoForaDosAtivos } from "@/lib/catalogo/rotulo-item";
 
 type ProdutoOpcao = { id: string; nome: string; preco_tabela: number | null };
@@ -38,7 +38,7 @@ export function SelectProdutoDoItem({
           {ps.map((p) => (
             <option key={p.id} value={p.id}>
               {p.nome}
-              {p.preco_tabela != null ? ` — ${moeda(p.preco_tabela)}` : ""}
+              {p.preco_tabela != null ? ` — ${moedaComCentavos(p.preco_tabela)}` : ""}
             </option>
           ))}
         </optgroup>

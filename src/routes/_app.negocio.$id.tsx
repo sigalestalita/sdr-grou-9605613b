@@ -28,7 +28,7 @@ import {
   salvarNegocio,
   TIPOS_ATIVIDADE,
 } from "@/lib/comercial-negocio.functions";
-import { moeda } from "@/lib/comercial/metas";
+import { centavosDeNumero } from "@/lib/moeda-br";
 import { hojeSP } from "@/lib/datas-sp";
 import { getFaturamentoNegocio } from "@/lib/faturamento.functions";
 import {
@@ -51,6 +51,7 @@ import { FichaCadastralCard } from "@/components/fichas/ficha-cadastral";
 import { CongelarDialog, FaixaCongelado } from "@/components/comercial/congelar-negocio";
 import { MencionarPessoas } from "@/components/app-shell/mencionar-pessoas";
 import { Button } from "@/components/ui/button";
+import { CurrencyInput } from "@/components/ui/currency-input";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -429,14 +430,17 @@ function NegocioPage() {
 
             <div className="space-y-1">
               <Label className="text-[11px]">Valor</Label>
-              <Input
-                type="number"
+              <CurrencyInput
                 // com itens, o valor é a soma deles: recarrega quando mudar
                 key={String(n.amount ?? 0)}
-                defaultValue={Number(n.amount ?? 0)}
-                onBlur={(e) => {
-                  const v = Number(e.target.value);
-                  if (v !== Number(n.amount ?? 0)) salvarCampo.mutate({ amount: v });
+                value={Number(n.amount ?? 0)}
+                vazio="zero"
+                title="Valor do negócio"
+                onCommit={(v) => {
+                  const nro = v ?? 0;
+                  if (centavosDeNumero(nro) !== centavosDeNumero(Number(n.amount ?? 0))) {
+                    salvarCampo.mutate({ amount: nro });
+                  }
                 }}
               />
             </div>
@@ -585,7 +589,7 @@ function FecharDialog({
   const [oc, setOc] = useState("");
   const [ocAnexo, setOcAnexo] = useState("");
   const [ocEm, setOcEm] = useState(paraLocal(new Date()));
-  const [valor, setValor] = useState(String(valorAtual || ""));
+  const [valor, setValor] = useState(valorAtual || 0);
   const [briefing, setBriefing] = useState("");
   const [motivo, setMotivo] = useState("");
   const [cnpj, setCnpj] = useState<string | null>(null);
@@ -634,7 +638,7 @@ function FecharDialog({
           cnpjFaturamento: cnpjEfetivo || null,
           emissaoPrevistaEm: emissao || null,
           parcelas: Number(parcelas) || 1,
-          valor: Number(valor) || 0,
+          valor: valor || 0,
           contatoFaturamento: !!contatoId || (politica.emails_nf ?? []).length > 0,
           clienteNovo: false,
         },
@@ -662,7 +666,7 @@ function FecharDialog({
               ocSituacao,
               ordemCompraNumero: ocSituacao === "numero" ? oc.trim() : undefined,
               ocAnexoUrl: ocSituacao === "anexo" ? ocAnexo.trim() : undefined,
-              amount: Number(valor) || 0,
+              amount: valor || 0,
               observacaoAdm: briefing.trim() || undefined,
               cnpjFaturamento: cnpjEfetivo || undefined,
               emissaoPrevistaEm: emissao || undefined,
@@ -777,15 +781,12 @@ function FecharDialog({
             <div className="grid gap-3 sm:grid-cols-2">
               <div className="space-y-1">
                 <Label>Valor bruto fechado</Label>
-                <Input
-                  type="number"
+                <CurrencyInput
                   value={valor}
-                  onChange={(e) => setValor(e.target.value)}
-                  placeholder="18500"
+                  vazio="zero"
+                  title="Valor bruto fechado"
+                  onValueChange={(v) => setValor(v ?? 0)}
                 />
-                {Number(valor) > 0 && (
-                  <p className="text-[11px] text-muted-foreground">{moeda(Number(valor))}</p>
-                )}
               </div>
               <div className="space-y-1">
                 <Label>CNPJ de faturamento</Label>

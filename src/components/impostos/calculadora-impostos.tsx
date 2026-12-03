@@ -21,6 +21,7 @@ import {
 } from "@/lib/impostos/calculo";
 import { moedaBr } from "@/lib/propostas/render";
 import { Button } from "@/components/ui/button";
+import { CurrencyInput } from "@/components/ui/currency-input";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -109,8 +110,8 @@ export function CalculadoraImpostos({ dealId, onClose }: { dealId: string; onClo
 
   // "Partir do líquido": quanto o cliente vai pagar líquido → bruto necessário.
   const ajustarFn = useServerFn(ajustarItensParaLiquido);
-  const [liquidoPedido, setLiquidoPedido] = useState("");
-  const liquidoNum = Number(liquidoPedido.replace(/\./g, "").replace(",", ".")) || 0;
+  const [liquidoPedido, setLiquidoPedido] = useState<number | null>(null);
+  const liquidoNum = liquidoPedido ?? 0;
   const simulacao = useMemo(
     () =>
       data && liquidoNum > 0
@@ -298,11 +299,12 @@ export function CalculadoraImpostos({ dealId, onClose }: { dealId: string; onClo
                 o bruto da proposta (os itens sobem na mesma proporção).
               </p>
               <div className="flex flex-wrap items-center gap-2">
-                <Input
-                  inputMode="decimal"
+                <CurrencyInput
                   value={liquidoPedido}
-                  onChange={(e) => setLiquidoPedido(e.target.value)}
-                  placeholder="Líquido desejado (R$)"
+                  vazio="nulo"
+                  onValueChange={setLiquidoPedido}
+                  placeholder="0,00"
+                  aria-label="Líquido desejado"
                   className="h-8 w-48"
                 />
                 {simulacao && (
