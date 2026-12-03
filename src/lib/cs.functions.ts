@@ -2,6 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import type { CtxNucleo } from "@/lib/nucleo";
+import { valoresDoContrato } from "@/lib/empresa/valores-do-contrato";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import {
   CS_AGENDA_TYPES,
@@ -398,14 +399,35 @@ export const getCsClient = createServerFn({ method: "GET" })
       ];
     })();
 
-    const { getEvidenceConfig: getEvidence } = await import("@/lib/cs/cs-core.server");
-    const [{ data: isManager }, evidenceCfg, pessoas] = await Promise.all([
+    const companyId = (client.data as { company_id?: string | null } | null)?.company_id ?? null;
+    const { getEvidenceConfig: getEvidence, fetchAllRows } =
+      await import("@/lib/cs/cs-core.server");
+    // Todos os negócios da empresa, sem o limite da lista da ficha: o card
+    // Contrato soma o valor, e uma conta antiga passa de 50 negócios.
+    const [{ data: isManager }, evidenceCfg, pessoas, negocios] = await Promise.all([
       supabase.rpc("is_manager", { _user_id: context.userId }),
       getEvidence(supabase),
       pessoasDaEmpresa(
-        (client.data as { company_id?: string | null } | null)?.company_id ?? null,
+        companyId,
         (contacts.data ?? []) as Array<{ contact_id?: string | null; email?: string | null }>,
       ),
+      companyId
+        ? fetchAllRows<{ status: string; amount: number | string | null; exemplo: boolean | null }>(
+            (from, to) =>
+              supabase
+                .from("deals")
+                .select("status, amount, exemplo")
+                .eq("company_id", companyId)
+                .order("id", { ascending: true })
+                .range(from, to),
+          )
+        : Promise.resolve(
+            [] as Array<{
+              status: string;
+              amount: number | string | null;
+              exemplo: boolean | null;
+            }>,
+          ),
     ]);
 
     return {
@@ -451,6 +473,9 @@ export const getCsClient = createServerFn({ method: "GET" })
       agenda: agendaRes.data ?? [],
       whatsapp: waMessages,
       weeks,
+      valoresContrato: valoresDoContrato(
+        negocios.map((n) => ({ status: n.status, valor: n.amount, exemplo: n.exemplo })),
+      ),
     };
   });
 

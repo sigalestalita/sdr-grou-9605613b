@@ -3,6 +3,7 @@ import { AnalistasPdaTab } from "@/components/cs/analistas-pda-tab";
 import { createFileRoute, Link, useNavigate, useParams } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import { abrirFichaDaEmpresa } from "@/lib/empresa-unificada.functions";
+import { formatarValorContrato } from "@/lib/empresa/valores-do-contrato";
 import { TudoDaEmpresaPanel } from "@/components/empresa/tudo-da-empresa";
 import { FichaDaEmpresa } from "@/components/empresa/ficha-da-empresa";
 import { NovoNegocioButton } from "@/components/comercial/novo-negocio";
@@ -507,13 +508,24 @@ function FichaDoCliente({ clientUid }: { clientUid: string }) {
 
           <Panel title="Contrato">
             <div className="divide-y">
-              <PropertyRow label="Aporte">
-                R$ {Number(client.aporte_valor ?? 0).toLocaleString("pt-BR")}
+              <PropertyRow label="Valor total já vendido" largo>
+                {formatarValorContrato(data?.valoresContrato?.vendido ?? 0)}
               </PropertyRow>
-              <PropertyRow label="Início">{fmtDate(client.data_inicio_contrato)}</PropertyRow>
-              <PropertyRow label="Renovação">{fmtDate(client.data_renovacao)}</PropertyRow>
-              <PropertyRow label="Último contato">{fmtDate(client.last_contact_at)}</PropertyRow>
-              <PropertyRow label="Na etapa desde">{fmtDate(client.stage_entered_at)}</PropertyRow>
+              <PropertyRow label="Valor total em propostas" largo>
+                {formatarValorContrato(data?.valoresContrato?.propostas ?? 0)}
+              </PropertyRow>
+              <PropertyRow label="Início" largo>
+                {fmtDate(client.data_inicio_contrato)}
+              </PropertyRow>
+              <PropertyRow label="Renovação" largo>
+                {fmtDate(client.data_renovacao)}
+              </PropertyRow>
+              <PropertyRow label="Último contato" largo>
+                {fmtDate(client.last_contact_at)}
+              </PropertyRow>
+              <PropertyRow label="Na etapa desde" largo>
+                {fmtDate(client.stage_entered_at)}
+              </PropertyRow>
             </div>
           </Panel>
 
