@@ -2,6 +2,8 @@ import { createServerFn } from "@tanstack/react-start";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { supabaseAdmin } from "@/integrations/supabase/client.server";
+import { atualizarCardsAbertosDaSemana } from "@/lib/cs/cards-da-semana.server";
 
 /*
  * Empresas parecidas e mescla. Ver a lista: gestão, CS e comercial; mesclar,
@@ -53,12 +55,36 @@ async function executarFiliais(
   return { maeId, ligadas: Number((r as { ligadas?: number } | null)?.ligadas ?? 0) };
 }
 
+/**
+ * A mescla no banco transfere o card da ficha descartada. A cor, o título e a
+ * urgência da semana corrente são recalculados pela ficha que ficou. Falha
+ * aqui não desfaz a mescla: o SQL já alinhou a cor, e o sync da sinaleira
+ * refaz o texto.
+ */
+async function alinharCardsDaEmpresa(companyId: string) {
+  try {
+    const { data, error } = await supabaseAdmin
+      .from("cs_clients")
+      .select("client_uid")
+      .eq("company_id", companyId)
+      .eq("ativo", true)
+      .limit(100);
+    if (error) throw new Error(error.message);
+    const uids = ((data ?? []) as Array<{ client_uid: string }>).map((r) => r.client_uid);
+    if (uids.length === 0) return;
+    await atualizarCardsAbertosDaSemana(supabaseAdmin, { clientUids: uids });
+  } catch (e) {
+    console.error("[mescla] cards da semana", e instanceof Error ? e.message : e);
+  }
+}
+
 /** Mescla as que saem na que fica, uma por vez, somando o que foi movido. */
 async function executarMescla(db: SupabaseClient, ficaId: string, saiIds: string[]) {
   const movidos: Record<string, number> = {};
   for (const sai of saiIds) {
     const { data: r, error } = await db.rpc("mesclar_empresas", { _fica: ficaId, _sai: sai });
     if (error) throw new Error(error.message);
+    await alinharCardsDaEmpresa(ficaId);
     for (const [k, v] of Object.entries(
       ((r as { movidos?: Record<string, number> } | null)?.movidos ?? {}) as Record<string, number>,
     ))

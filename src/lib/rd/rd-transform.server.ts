@@ -11,6 +11,13 @@ import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import fieldMap from "../../../docs/rd-field-map.json";
 import { rdId, type Json, type RdCustomField } from "./rd-api.server";
 import { destinoDoFunilRd, slugDaEtapa, type DestinoRd } from "./funis";
+import {
+  deveImportarItens,
+  itensDeProdutosRd,
+  planejarCatalogo,
+  resolverItem,
+  type ProdutoConhecido,
+} from "./produtos-rd";
 
 /*
  * Transformação staging → objetos (onda 2).
@@ -83,6 +90,31 @@ const chunk = <T>(arr: T[], size: number): T[][] => {
   for (let i = 0; i < arr.length; i += size) out.push(arr.slice(i, i + size));
   return out;
 };
+
+/** deal_id que já têm ao menos uma linha em deal_products. */
+async function dealsComItens(ids: string[]): Promise<Set<string>> {
+  const tem = new Set<string>();
+  for (const part of chunk(ids, 80)) {
+    const falta = new Set(part);
+    for (let from = 0; falta.size > 0 && from < 20000; from += 1000) {
+      const { data, error } = await supabaseAdmin
+        .from("deal_products")
+        .select("deal_id")
+        .in("deal_id", part)
+        .order("id")
+        .range(from, from + 999);
+      if (error) throw new Error(error.message);
+      const rows = (data ?? []) as Array<{ deal_id: string }>;
+      for (const r of rows) {
+        if (!falta.has(r.deal_id)) continue;
+        tem.add(r.deal_id);
+        falta.delete(r.deal_id);
+      }
+      if (rows.length < 1000) break;
+    }
+  }
+  return tem;
+}
 const clean = (s: unknown) =>
   String(s ?? "")
     .replace(/[\u200b-\u200f\ufeff]/g, "")
@@ -423,7 +455,8 @@ export async function transformRdToObjects(opts?: {
   soCriar?: boolean;
   /**
    * Releitura diária: só negócios (sem carteira/CS), sem regravar os itens de
-   * negócios que já existem e sem reabrir negócio fechado no Compass.
+   * negócios que já têm itens no Compass (quem está sem nenhum recebe os do
+   * RD) e sem reabrir negócio fechado no Compass.
    */
   releitura?: boolean;
   /**
@@ -910,8 +943,14 @@ export async function transformRdToObjects(opts?: {
     const byRdD = new Map(
       existingDeals.filter((d) => d.rd_deal_id).map((d) => [String(d.rd_deal_id), d]),
     );
-    const existingProducts = await fetchAll("products", "id, nome");
-    const productByName = new Map(existingProducts.map((p) => [norm(p.nome), String(p.id)]));
+    let catalogo: ProdutoConhecido[] = (
+      await fetchAll("products", "id, nome, ativo, rd_product_id")
+    ).map((p) => ({
+      id: String(p.id),
+      nome: clean(p.nome),
+      ativo: p.ativo !== false,
+      rd_product_id: p.rd_product_id ? String(p.rd_product_id) : null,
+    }));
     const rdDeals = await fatiaDo(
       "rd_deals",
       "rd_id, name, pipeline, stage, amount, status, rd_org_id, rd_contact_id, owner_name, source_name, campaign_name, rd_created_at, raw",
@@ -1018,29 +1057,41 @@ export async function transformRdToObjects(opts?: {
       await levarParaCarteiraCs(csPorEmpresa, result, errors);
     }
 
-    // catálogo de produtos
-    const newProducts = new Map<string, string>();
-    for (const d of rdDeals) {
-      const raw = (d.raw ?? {}) as Json;
-      for (const p of (raw.deal_products as
-        | Array<{ name?: string; product?: { name?: string } }>
-        | undefined) ?? []) {
-        const nome = clean(p.name ?? p.product?.name);
-        if (nome && !productByName.has(norm(nome))) newProducts.set(norm(nome), nome);
+    // catálogo de produtos: casa pelo id do RD e, na falta, pelo nome
+    // (ativo vence duplicata). Grava rd_product_id no produto ligado.
+    const itensRd = rdDeals.flatMap((d) =>
+      itensDeProdutosRd((d.raw ?? {}) as { deal_products?: unknown }),
+    );
+    if (!dryRun && !marcarEdicoes) {
+      const plano = planejarCatalogo(itensRd, catalogo);
+      for (const part of chunk(plano.criar, 400)) {
+        const { error } = await supabaseAdmin.from("products").insert(part as never);
+        if (error && error.code !== "23505") errors.push(`products: ${error.message}`);
+        else if (error) {
+          for (const row of part) {
+            const { error: um } = await supabaseAdmin.from("products").insert(row as never);
+            if (um && um.code !== "23505") errors.push(`products: ${um.message}`);
+          }
+        }
       }
-    }
-    if (!dryRun && !marcarEdicoes && newProducts.size > 0) {
-      const rows = [...newProducts.values()].map((nome) => ({ nome }));
-      for (const part of chunk(rows, 400)) {
-        const { data, error } = await supabaseAdmin
+      for (const p of plano.preencher) {
+        const { error } = await supabaseAdmin
           .from("products")
-          .upsert(part as never, { onConflict: "nome" })
-          .select("id, nome");
-        if (error) errors.push(`products: ${error.message}`);
-        else for (const r of (data ?? []) as Row[]) productByName.set(norm(r.nome), String(r.id));
+          .update({ rd_product_id: p.rd_product_id } as never)
+          .eq("id", p.id)
+          .is("rd_product_id", null);
+        if (error) errors.push(`products rd_product_id: ${error.message}`);
+      }
+      if (plano.criar.length || plano.preencher.length) {
+        catalogo = (await fetchAll("products", "id, nome, ativo, rd_product_id")).map((p) => ({
+          id: String(p.id),
+          nome: clean(p.nome),
+          ativo: p.ativo !== false,
+          rd_product_id: p.rd_product_id ? String(p.rd_product_id) : null,
+        }));
       }
     }
-    result.products = productByName.size;
+    result.products = catalogo.length;
 
     // Contato do card que ainda não existe no Compass (sem cadastro próprio no
     // RD, ou fora do espelho): cria a partir do card, na empresa do negócio.
@@ -1177,26 +1228,15 @@ export async function transformRdToObjects(opts?: {
       }
 
       const lines: Row[] = [];
-      for (const p of (raw.deal_products as
-        | Array<{
-            name?: string;
-            product?: { name?: string };
-            amount?: number;
-            price?: number;
-            quantity?: number;
-            total?: number;
-          }>
-        | undefined) ?? []) {
-        const nome = clean(p.name ?? p.product?.name);
-        if (!nome) continue;
-        const qtd = Number(p.quantity ?? 1) || 1;
-        const unit = Number(p.price ?? p.amount ?? 0) || 0;
+      for (const p of itensDeProdutosRd(raw)) {
+        const linha = resolverItem(p, catalogo);
+        if (!linha) continue;
         lines.push({
-          nome,
-          product_id: productByName.get(norm(nome)) ?? null,
-          quantidade: qtd,
-          valor_unitario: unit,
-          total: Number(p.total ?? unit * qtd) || 0,
+          nome: linha.nome,
+          product_id: linha.product_id,
+          quantidade: linha.quantidade,
+          valor_unitario: linha.valor_unitario,
+          total: linha.total,
         });
       }
       if (lines.length) productLines.set(String(d.rd_id), lines);
@@ -1211,8 +1251,6 @@ export async function transformRdToObjects(opts?: {
           delete fields.closed_at;
           delete fields.pipeline_id;
         }
-        // Itens do negócio que já existe são do Compass (propostas, faturamento).
-        if (releitura) productLines.delete(String(d.rd_id));
         const patch = applyWithProvenance(existing, fields);
         if (marcarEdicoes) {
           // Só marca: o que diverge do espelho foi mudado aqui.
@@ -1262,6 +1300,37 @@ export async function transformRdToObjects(opts?: {
           }),
         );
       }
+      // Releitura não apaga item que o Compass já tem. Negócio sem nenhum
+      // item recebe os do RD. A marcação inicial não grava item.
+      if (marcarEdicoes) productLines.clear();
+      else if (releitura) {
+        const idsExistentes: string[] = [];
+        for (const rd of productLines.keys()) {
+          const ex = byRdD.get(rd);
+          if (ex) idsExistentes.push(String(ex.id));
+        }
+        let comItens = new Set<string>();
+        try {
+          comItens = await dealsComItens(idsExistentes);
+        } catch (e) {
+          errors.push(`itens na releitura: ${e instanceof Error ? e.message : String(e)}`);
+          comItens = new Set(idsExistentes);
+        }
+        for (const rd of [...productLines.keys()]) {
+          const ex = byRdD.get(rd);
+          if (
+            !deveImportarItens({
+              releitura: true,
+              marcarEdicoes: false,
+              negocioExiste: !!ex,
+              compassTemItens: ex ? comItens.has(String(ex.id)) : false,
+              temItensNoRd: true,
+            })
+          ) {
+            productLines.delete(rd);
+          }
+        }
+      }
       // produtos por negócio (substitui as linhas do negócio)
       const prodRows: Row[] = [];
       for (const [rd, lines] of productLines) {
@@ -1277,6 +1346,24 @@ export async function transformRdToObjects(opts?: {
       for (const part of chunk(prodRows, 500)) {
         const { error } = await supabaseAdmin.from("deal_products").insert(part as never);
         if (error) errors.push(`deal_products insert: ${error.message}`);
+      }
+      if (!marcarEdicoes && inserts.length) {
+        const novos = inserts
+          .slice(0, 30)
+          .map((r) => ({
+            id: idByRd.get(String(r.rd_deal_id)) ?? "",
+            rdDealId: String(r.rd_deal_id ?? ""),
+            companyId: (r.company_id as string | null) ?? null,
+          }))
+          .filter((n) => n.id && /^[0-9a-f]{24}$/i.test(n.rdDealId));
+        if (novos.length) {
+          try {
+            const { importarPropostasDestesNegocios } = await import("./propostas-rd.server");
+            await importarPropostasDestesNegocios(novos);
+          } catch (e) {
+            errors.push(`propostas do RD: ${e instanceof Error ? e.message : String(e)}`);
+          }
+        }
       }
       // contatos por negócio
       if (marcarEdicoes) contactLinks.clear();

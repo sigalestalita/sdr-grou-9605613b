@@ -4,6 +4,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
 import {
   Copy,
+  ExternalLink,
   Eye,
   FileDown,
   FileText,
@@ -129,7 +130,8 @@ function LinhaProposta({
   const [editando, setEditando] = useState(false);
   const st = STATUS_PROPOSTA[p.status] ?? STATUS_PROPOSTA.rascunho;
   const link = linkDaProposta(p.token);
-  const ativa = !["substituida", "cancelada"].includes(p.status);
+  const doRd = !!(p.rdProposalId || p.rdPublicUrl);
+  const ativa = !doRd && !["substituida", "cancelada"].includes(p.status);
   const atualizar = () => qc.invalidateQueries({ queryKey: ["propostas", dealId] });
   const [apresentando, setApresentando] = useState(false);
   const [historico, setHistorico] = useState(false);
@@ -152,7 +154,8 @@ function LinhaProposta({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="min-w-0">
           <p className="text-[13px] font-medium">
-            Nº {p.numero} · v{p.versao}{" "}
+            Nº {p.numero} · v{p.versao}
+            {doRd ? " · RD" : ""}{" "}
             <span className={`ml-1 rounded-full px-2 py-0.5 text-[10.5px] font-semibold ${st.tom}`}>
               {st.rotulo}
             </span>
@@ -194,14 +197,26 @@ function LinhaProposta({
           {historico && <HistoricoVisitas p={p} />}
         </div>
       )}
-      <AvisarPorEmail p={p} onFeito={atualizar} />
+      {!doRd && <AvisarPorEmail p={p} onFeito={atualizar} />}
       <div className="flex flex-wrap gap-1">
-        <Acao
-          icon={Eye}
-          rotulo="Ver como o cliente vê"
-          onClick={() => window.open(`${link}?previa=1`, "_blank")}
-        />
-        {p.status === "rascunho" && (
+        {p.rdPublicUrl && (
+          <a
+            href={p.rdPublicUrl}
+            target="_blank"
+            rel="noreferrer"
+            className="inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] text-muted-foreground transition-colors hover:border-primary hover:text-primary"
+          >
+            <ExternalLink className="h-3 w-3" /> Abrir proposta do RD
+          </a>
+        )}
+        {!doRd && (
+          <Acao
+            icon={Eye}
+            rotulo="Ver como o cliente vê"
+            onClick={() => window.open(`${link}?previa=1`, "_blank")}
+          />
+        )}
+        {!doRd && p.status === "rascunho" && (
           <Acao
             icon={Presentation}
             rotulo={
@@ -212,11 +227,13 @@ function LinhaProposta({
             onClick={() => setApresentando(true)}
           />
         )}
-        <Acao
-          icon={FileDown}
-          rotulo="PDF"
-          onClick={() => window.open(`${link}?imprimir=1`, "_blank")}
-        />
+        {!doRd && (
+          <Acao
+            icon={FileDown}
+            rotulo="PDF"
+            onClick={() => window.open(`${link}?imprimir=1`, "_blank")}
+          />
+        )}
         {ativa && p.status !== "aceita" && p.status !== "recusada" && (
           <>
             {onEmail && <Acao icon={Mail} rotulo="E-mail" onClick={onEmail} />}
@@ -233,7 +250,7 @@ function LinhaProposta({
             />
           </>
         )}
-        {p.status !== "aceita" && (
+        {!doRd && p.status !== "aceita" && (
           <>
             <Acao icon={Pencil} rotulo="Editar" onClick={() => setEditando(true)} />
             <Acao

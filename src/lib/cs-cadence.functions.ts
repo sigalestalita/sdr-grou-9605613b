@@ -58,7 +58,7 @@ export const getCsCadence = createServerFn({ method: "GET" })
   .handler(async ({ data, context }): Promise<CsCadenceData> => {
     const { supabase } = context;
     const { fetchAllRows, getInicioOperacao } = await import("@/lib/cs/cs-core.server");
-    const { computeCadence, URGENCY_ORDER } = await import("@/lib/cs/cadence");
+    const { computeCadence, historicoDaCadencia, URGENCY_ORDER } = await import("@/lib/cs/cadence");
     const { lastNWeeks } = await import("@/lib/cs-types");
     const { ancorar } = await import("@/lib/cs/inicio-operacao");
     const inicioOperacao = await getInicioOperacao(supabase);
@@ -191,21 +191,19 @@ export const getCsCadence = createServerFn({ method: "GET" })
     const rows: CsCadenceRow[] = clients.map((c) => {
       const uid = c["client_uid"] as string;
       const snaps = snapsByClient.get(uid) ?? [];
-      const filled = weeks.map((w) => {
-        const hit = snaps.find((s) => s.week_start === w);
-        return {
-          week_start: w,
-          signal: (hit?.signal ?? "sem_dado") as never,
-          consumo_pct: hit?.consumo_pct ?? null,
-        };
-      });
-      if (snaps.length === 0 && c["current_signal"] && c["current_signal"] !== "sem_dado") {
-        filled[filled.length - 1] = {
-          week_start: weeks[weeks.length - 1],
-          signal: c["current_signal"] as never,
-          consumo_pct: c["pda_consumo_pct"] === null ? null : Number(c["pda_consumo_pct"]),
-        };
-      }
+      const filled = historicoDaCadencia(
+        weeks,
+        snaps,
+        c["current_signal"]
+          ? {
+              signal: String(c["current_signal"]),
+              consumo_pct:
+                c["pda_consumo_pct"] === null || c["pda_consumo_pct"] === undefined
+                  ? null
+                  : Number(c["pda_consumo_pct"]),
+            }
+          : null,
+      );
       const plan = computeCadence({
         snapshots: filled,
         contractStart: (c["data_inicio_contrato"] as string) ?? null,

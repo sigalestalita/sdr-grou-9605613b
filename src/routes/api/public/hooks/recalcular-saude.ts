@@ -18,14 +18,16 @@ export const Route = createFileRoute("/api/public/hooks/recalcular-saude")({
 
         const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
         const { recomputeHealthAll } = await import("@/lib/cs/cs-core.server");
+        const { atualizarCardsAbertosDaSemana } = await import("@/lib/cs/cards-da-semana.server");
         const inicio = Date.now();
         try {
           const r = await recomputeHealthAll(supabaseAdmin);
+          const cards = await atualizarCardsAbertosDaSemana(supabaseAdmin);
           await supabaseAdmin.from("integration_logs").insert({
             provider: "cs_health",
             action: "recalcular_carteira",
             status: r.erros ? "partial" : "success",
-            detail: { ...r, ms: Date.now() - inicio } as never,
+            detail: { ...r, cardsAtualizados: cards.atualizados, ms: Date.now() - inicio } as never,
           });
           // Fase de renovação → comercial (aviso ao executivo; negócio se ligado).
           let renovacao: unknown = null;
@@ -36,7 +38,7 @@ export const Route = createFileRoute("/api/public/hooks/recalcular-saude")({
           } catch (e) {
             renovacao = { erro: e instanceof Error ? e.message : String(e) };
           }
-          return Response.json({ ok: true, ...r, renovacao });
+          return Response.json({ ok: true, ...r, cardsAtualizados: cards.atualizados, renovacao });
         } catch (e) {
           const erro = e instanceof Error ? e.message : String(e);
           await supabaseAdmin.from("integration_logs").insert({

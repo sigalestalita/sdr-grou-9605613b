@@ -114,7 +114,11 @@ export const upsertCadenceTask = createServerFn({ method: "POST" })
  * Fixa a agenda da semana: grava as tarefas que o kanban montou e ainda não
  * estão salvas (8 por dia por analista). Assim a semana não muda de lugar à
  * medida que os atendimentos são feitos, e a conclusão por evidência do canal
- * (e-mail, WhatsApp, reunião) já encontra a tarefa. O que já existe não muda.
+ * (e-mail, WhatsApp, reunião) já encontra a tarefa. O que já existe não muda
+ * de dia nem de conclusão. Cor, título e urgência de card aberto da semana
+ * corrente são atualizados pelo sync da sinaleira e na mescla de fichas —
+ * este upsert não regrava, para uma tela aberta com a cor antiga não passar
+ * por cima.
  */
 export const fixarSemanaCs = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
