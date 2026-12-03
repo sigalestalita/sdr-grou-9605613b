@@ -40,7 +40,7 @@ import {
   healthLabel,
   type CsSignal,
 } from "@/lib/cs-types";
-import { SignalStrip } from "@/components/cs/signal-strip";
+import { SinaleiraComMovimento } from "@/components/cs/sinaleira-movimentacao";
 import { CsMeetingsTab } from "@/components/cs/cs-meetings-tab";
 import { CsSalesTab } from "@/components/cs/cs-sales-tab";
 import { CsTasksPanel } from "@/components/cs/cs-tasks-panel";
@@ -357,8 +357,11 @@ function FichaDoCliente({ clientUid }: { clientUid: string }) {
                 style={{ width: `${Math.min(100, client.health_score ?? 0)}%` }}
               />
             </div>
-            <p className="section-label mt-4 mb-1.5">Sinaleira PDA · 8 semanas</p>
-            <SignalStrip history={history} weeks={data?.weeks ?? []} size="lg" />
+            <SinaleiraComMovimento
+              className="mt-4"
+              snapshots={data?.snapshots ?? []}
+              weeks={data?.weeks ?? []}
+            />
             <p className="mt-1.5 text-xs text-muted-foreground">
               Tendência: {TREND_LABEL[trend.kind]}
               {client.pda_consumo_pct != null &&
