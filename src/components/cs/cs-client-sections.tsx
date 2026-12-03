@@ -89,11 +89,32 @@ export function Field({ label, children }: { label: string; children: React.Reac
 }
 
 /** Linha "propriedade: valor" no painel lateral, no padrão de card de registro. */
-export function PropertyRow({ label, children }: { label: string; children: React.ReactNode }) {
+export function PropertyRow({
+  label,
+  children,
+  largo = false,
+}: {
+  label: string;
+  children: React.ReactNode;
+  /** Rótulo longo: usa a largura que precisar e alinha o valor à direita. */
+  largo?: boolean;
+}) {
   return (
-    <div className="grid grid-cols-[minmax(0,116px)_1fr] items-baseline gap-2 py-1.5 text-[13px]">
-      <span className="truncate text-muted-foreground">{label}</span>
-      <span className="min-w-0 truncate font-medium text-foreground">{children}</span>
+    <div
+      className={`grid items-baseline gap-2 py-1.5 text-[13px] ${
+        largo ? "grid-cols-[minmax(0,1fr)_auto]" : "grid-cols-[minmax(0,116px)_1fr]"
+      }`}
+    >
+      <span className={largo ? "text-muted-foreground" : "truncate text-muted-foreground"}>
+        {label}
+      </span>
+      <span
+        className={`font-medium text-foreground ${
+          largo ? "shrink-0 text-right tabular-nums" : "min-w-0 truncate"
+        }`}
+      >
+        {children}
+      </span>
     </div>
   );
 }
