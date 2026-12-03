@@ -93,6 +93,7 @@ import { FiltroPeriodo } from "@/components/filtro-periodo";
 import { EtapasVisiveis, useEtapasOcultas } from "@/components/kanban/etapas-ocultas";
 import { ptBR } from "date-fns/locale";
 import { rotuloDaOrigem, VINDO_DO_WHATSAPP } from "@/lib/leads/origem";
+import { comEsperandoNoTopo, tempoDeEspera } from "@/lib/leads/esperando-resposta";
 
 export const Route = createFileRoute("/_app/kanban")({
   head: () => ({ meta: [{ title: "Kanban — SDR GROU" }] }),
@@ -373,9 +374,12 @@ function KanbanPage() {
   if (isLoading) return <div className="p-8 text-sm text-muted-foreground">Carregando…</div>;
   if (!data) return null;
 
+  const esperando: Record<string, string> = data.esperando ?? {};
   const filtered = data.leads.filter((l) => {
     if (!leadInFunnel(l, funnel)) return false;
-    if (touchAlert !== "all") {
+    if (touchAlert === "esperando_resposta") {
+      if (!esperando[l.id]) return false;
+    } else if (touchAlert !== "all") {
       const rules = touchRulesData ?? DEFAULT_TOUCH_RULES;
       const stage = data.stages.find((s) => s.id === l.stage_id) ?? null;
       const sinceTouch = daysSince(l.last_touch_at);
@@ -444,11 +448,12 @@ function KanbanPage() {
       : l.converted_at
         ? new Date(l.converted_at).getTime()
         : new Date(l.created_at).getTime();
-    if (dateFrom) {
+    // Quem está esperando resposta aparece em qualquer período.
+    if (dateFrom && !esperando[l.id]) {
       const fromTs = new Date(dateFrom + "T00:00:00").getTime();
       if (convTs < fromTs) return false;
     }
-    if (dateTo) {
+    if (dateTo && !esperando[l.id]) {
       const toTs = new Date(dateTo + "T23:59:59").getTime();
       if (convTs > toTs) return false;
     }
@@ -836,6 +841,9 @@ function KanbanPage() {
               title="Alertas de cadência"
             >
               <option value="all">Alertas: todos</option>
+              <option value="esperando_resposta">
+                {`Esperando resposta no WhatsApp (${Object.keys(esperando).length})`}
+              </option>
               <option value="sem_touch">Sem nenhum touch</option>
               <option value="esquecido">Sem touch há X dias</option>
               <option value="parado">Parado na etapa há X dias</option>
@@ -885,6 +893,8 @@ function KanbanPage() {
                   return tb - ta;
                 });
               }
+              // Lead esperando resposta no WhatsApp sobe para o topo da coluna.
+              stageLeads = comEsperandoNoTopo(stageLeads, esperando);
               return (
                 <Column
                   key={s.id}
@@ -909,6 +919,7 @@ function KanbanPage() {
                       key={l.id}
                       lead={l}
                       conversa={data.conversas?.[l.id] ?? null}
+                      esperandoDesde={esperando[l.id] ?? null}
                       stageSlug={s.slug}
                       stages={data.stages}
                       profiles={data.profiles}
@@ -926,6 +937,7 @@ function KanbanPage() {
             <LeadCard
               lead={activeLead}
               conversa={data.conversas?.[activeLead.id] ?? null}
+              esperandoDesde={esperando[activeLead.id] ?? null}
               stageSlug={stageById.get(activeLead.stage_id ?? "")?.slug ?? ""}
               stages={data.stages}
               profiles={data.profiles}
@@ -1037,8 +1049,11 @@ function LeadCard({
   onMoveTo,
   onUpdate,
   overlay,
+  esperandoDesde = null,
 }: {
   lead: import("@/lib/lead-types").Lead;
+  /** Quando o lead começou a esperar resposta no WhatsApp (null: não espera). */
+  esperandoDesde?: string | null;
   conversa: {
     status: string | null;
     assumed_at: string | null;
@@ -1193,6 +1208,18 @@ function LeadCard({
          * ainda está conversando, ou já é comigo? Sem isso, o único jeito de
          * saber era abrir a conversa.
          */
+        if (esperandoDesde) {
+          chips.push(
+            <Badge
+              key="esperando"
+              variant="outline"
+              className="h-[18px] px-1.5 text-[10px] font-semibold border-red-500/60 bg-red-500/10 text-red-600 dark:text-red-400"
+              title={`A última mensagem no WhatsApp é do lead, desde ${new Date(esperandoDesde).toLocaleString("pt-BR")}. Ninguém respondeu ainda.`}
+            >
+              {`Esperando resposta · ${tempoDeEspera(esperandoDesde, Date.now())}`}
+            </Badge>,
+          );
+        }
         if (conversa) {
           const estado = quemAtende({
             status: conversa.status,
