@@ -142,6 +142,34 @@ export function weeksInColor(history: CsSignal[]): { color: CsSignal; weeks: num
   return { color, weeks };
 }
 
+/**
+ * Histórico semanal que o kanban e o card gravado usam. Semana sem snapshot
+ * entra como sem_dado; se não houver nenhum snapshot, a última semana recebe
+ * a cor atual da ficha.
+ */
+export function historicoDaCadencia(
+  weeks: string[],
+  snaps: Array<{ week_start: string; signal: string; consumo_pct?: number | null }>,
+  atual?: { signal: string; consumo_pct?: number | null } | null,
+): CadenceSnapshot[] {
+  const filled: CadenceSnapshot[] = weeks.map((w) => {
+    const hit = snaps.find((s) => s.week_start === w);
+    return {
+      week_start: w,
+      signal: (hit?.signal ?? "sem_dado") as CsSignal,
+      consumo_pct: hit?.consumo_pct ?? null,
+    };
+  });
+  if (snaps.length === 0 && atual?.signal && atual.signal !== "sem_dado" && filled.length > 0) {
+    filled[filled.length - 1] = {
+      week_start: weeks[weeks.length - 1],
+      signal: atual.signal as CsSignal,
+      consumo_pct: atual.consumo_pct ?? null,
+    };
+  }
+  return filled;
+}
+
 type Rule = {
   intervalDays: number | null;
   urgency: CadenceUrgency;
