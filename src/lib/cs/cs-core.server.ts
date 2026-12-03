@@ -2,7 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/integrations/supabase/types";
 import { DEFAULT_MASTERCLASS_CONFIG, type MasterclassConfig } from "@/lib/cs/masterclass";
 import { DEFAULT_JOURNEY_CONFIG, type JourneyConfig } from "@/lib/cs/journey";
-import { montarEntradaDeSaude, type EventoParaSaude } from "@/lib/cs/saude";
+import { montarEntradaDeSaude, sinalUsadoNaSaude, type EventoParaSaude } from "@/lib/cs/saude";
 import {
   CS_AGENDA_TAG,
   DEFAULT_HEALTH_WEIGHTS,
@@ -270,13 +270,18 @@ export async function recomputeHealth(db: DB, clientUid: string): Promise<number
 
   if (!clientRes.data) return 0;
   const c = clientRes.data as Record<string, unknown>;
-  // Consultoria é isolada das métricas gerenciais.
+  // Consultoria fica fora das métricas. temSinaleira também a exclui da sinaleira de créditos.
   if (c["tipo_lead"] === "consultoria") return 0;
 
-  const signal = (snapRes.data?.[0]?.signal ?? c["current_signal"] ?? "sem_dado") as CsSignal;
+  const signal = sinalUsadoNaSaude(
+    c["tipo_lead"] as string | null,
+    (c["current_signal"] ?? "sem_dado") as CsSignal,
+    (snapRes.data?.[0]?.signal ?? null) as CsSignal | null,
+  );
   const score = computeHealthScore(
     montarEntradaDeSaude({
       cliente: {
+        tipo_lead: c["tipo_lead"] as string | null,
         tipo_servico: c["tipo_servico"] as string | null,
         login_pda: c["login_pda"] as string | null,
       },
@@ -430,8 +435,12 @@ export async function recomputeHealthAll(
   const mudancas: Array<{ client_uid: string; health_score: number; current_signal: CsSignal }> =
     [];
   for (const c of clientes) {
-    const signal = (ultimoSinal.get(c.client_uid) ?? c.current_signal ?? "sem_dado") as CsSignal;
-    // Consultoria é isolada das métricas gerenciais.
+    const signal = sinalUsadoNaSaude(
+      c.tipo_lead,
+      (c.current_signal ?? "sem_dado") as CsSignal,
+      (ultimoSinal.get(c.client_uid) ?? null) as CsSignal | null,
+    );
+    // Consultoria é isolada das métricas gerenciais e não herda a cor da planilha.
     const score =
       c.tipo_lead === "consultoria"
         ? 0

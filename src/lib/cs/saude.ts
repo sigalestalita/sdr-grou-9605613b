@@ -14,16 +14,31 @@ export type EventoParaSaude = {
 const CORES: CsSignal[] = ["azul", "verde", "amarelo", "vermelho"];
 
 /**
- * A sinaleira vale para licença PDA (ou sem tipo de serviço) quando há login
- * PDA cadastrado ou quando a planilha já trouxe uma cor para a empresa. Antes
- * só o login contava, e um cliente verde sem login ficava com saúde zero.
+ * A sinaleira de créditos vale para licença PDA (ou sem tipo de serviço) quando
+ * há login PDA cadastrado ou quando a planilha já trouxe uma cor para a empresa.
+ * Consultoria (`tipo_lead` ou `tipo_servico`) fica de fora: a cor azul da conta
+ * ilimitada continua valendo para empresa.
  */
 export function temSinaleira(
-  c: { tipo_servico?: string | null; login_pda?: string | null },
+  c: { tipo_servico?: string | null; tipo_lead?: string | null; login_pda?: string | null },
   signal: CsSignal,
 ): boolean {
+  if (c.tipo_lead === "consultoria" || c.tipo_servico === "consultoria") return false;
   const licenca = c.tipo_servico == null || c.tipo_servico === "licenca_pda";
   return licenca && (!!c.login_pda?.trim() || CORES.includes(signal));
+}
+
+/**
+ * Cor usada no recálculo da carteira. Consultoria não herda o snapshot de
+ * créditos; empresa usa a semana mais recente da planilha quando existe.
+ */
+export function sinalUsadoNaSaude(
+  tipoLead: string | null | undefined,
+  atual: CsSignal,
+  snapshot?: CsSignal | null,
+): CsSignal {
+  if (tipoLead === "consultoria") return atual;
+  return snapshot ?? atual;
 }
 
 /** Agenda realizada: registro manual de agenda + reunião liquidada pela agenda vinculada. */
@@ -45,7 +60,7 @@ export function respondeuNoWhatsapp(eventos: EventoParaSaude[]): boolean {
 }
 
 export function montarEntradaDeSaude(d: {
-  cliente: { tipo_servico?: string | null; login_pda?: string | null };
+  cliente: { tipo_servico?: string | null; tipo_lead?: string | null; login_pda?: string | null };
   signal: CsSignal;
   eventos90d: EventoParaSaude[];
   propostaAberta: boolean;

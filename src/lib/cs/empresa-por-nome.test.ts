@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { acharEmpresaPorNome, chaveDeNome } from "./empresa-por-nome";
+import { acharEmpresaPorNome, chaveDeNome, resolverEmpresaPorNome } from "./empresa-por-nome";
 
 const empresas = [
   { id: "1", nome: "Bocchi Agrobios" },
@@ -24,5 +24,24 @@ describe("acharEmpresaPorNome", () => {
   it("não liga nomes diferentes", () => {
     expect(acharEmpresaPorNome("DAL MOBILE", empresas)).toBeNull();
     expect(acharEmpresaPorNome("Interblu", empresas)).toBeNull();
+  });
+
+  it("prefixo de uma palavra continua achando empresa", () => {
+    expect(acharEmpresaPorNome("Bocchi", empresas)?.id).toBe("1");
+  });
+
+  it("prefixo curto não cola em consultoria", () => {
+    const base = [
+      ...empresas,
+      { id: "9", nome: "RENATA MENEGHELO", tipo_lead: "consultoria" as const },
+    ];
+    expect(acharEmpresaPorNome("Renata", base)).toBeNull();
+    expect(acharEmpresaPorNome("RENATA MENEGHELO", base)?.id).toBe("9");
+    expect(resolverEmpresaPorNome("Renata", base)).toEqual({
+      empresa: null,
+      prefixoCurtoDeConsultoria: true,
+    });
+    // duas palavras ainda alcançam a consultoria; quem grava a sinaleira é que pula
+    expect(acharEmpresaPorNome("Renata Meneghelo Consultoria", base)?.id).toBe("9");
   });
 });
