@@ -106,8 +106,8 @@ function CadenceKanbanCard({
   const { row, done } = card;
   const p = row.plan;
   return (
-    <Card className={`p-3 ${done ? "opacity-60" : ""}`}>
-      <div className="flex items-start gap-2">
+    <Card className={`min-w-0 overflow-hidden p-3 ${done ? "opacity-60" : ""}`}>
+      <div className="flex min-w-0 items-start gap-2">
         <Checkbox
           checked={done}
           disabled={busy}
@@ -115,44 +115,57 @@ function CadenceKanbanCard({
           aria-label={`Marcar ação de ${row.clientName} como concluída`}
           className="mt-0.5"
         />
-        <div className="min-w-0 flex-1">
+        <div className="min-w-0 flex-1 overflow-hidden">
           <button
+            title={row.clientName}
             onClick={(e) => onOpen(e)}
             onAuxClick={(e) => e.button === 1 && onOpen(e)}
-            className={`block truncate text-left text-sm font-semibold hover:underline ${done ? "line-through" : ""}`}
+            className={`line-clamp-2 w-full break-words text-left text-sm font-semibold leading-snug hover:underline ${done ? "line-through" : ""}`}
           >
             {row.clientName}
           </button>
-          <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
+          <div className="mt-1 flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] text-muted-foreground">
             <span
-              className={`inline-flex h-2 w-2 rounded-full ${SIGNAL_DOT[p.color] ?? SIGNAL_DOT.sem_dado}`}
+              className={`inline-flex h-2 w-2 shrink-0 rounded-full ${SIGNAL_DOT[p.color] ?? SIGNAL_DOT.sem_dado}`}
             />
-            <span>{CS_SIGNAL_LABEL[p.color] ?? p.color}</span>
-            <span>· {CS_STAGE_LABEL[row.stage as keyof typeof CS_STAGE_LABEL] ?? row.stage}</span>
-            <span>· {row.ownerName}</span>
+            <span className="max-w-full break-words">{CS_SIGNAL_LABEL[p.color] ?? p.color}</span>
+            <span className="max-w-full break-words">
+              · {CS_STAGE_LABEL[row.stage as keyof typeof CS_STAGE_LABEL] ?? row.stage}
+            </span>
+            <span className="max-w-full break-words">· {row.ownerName}</span>
           </div>
-          <p className="mt-2 text-xs">{p.action}</p>
-          <div className="mt-2 flex flex-wrap items-center gap-1.5">
-            <Badge variant="outline" className={URGENCY_TONE[p.urgency]}>
+          <p className="mt-2 break-words text-xs">{p.action}</p>
+          <div className="mt-2 flex min-w-0 flex-wrap items-center gap-1.5">
+            <Badge
+              variant="outline"
+              className={`max-w-full whitespace-normal break-words ${URGENCY_TONE[p.urgency]}`}
+            >
               {CADENCE_URGENCY_LABEL[p.urgency]}
             </Badge>
             {p.overdueDays > 0 ? (
-              <Badge variant="outline" className="border-red-500/50 text-red-500">
+              <Badge
+                variant="outline"
+                className="max-w-full whitespace-normal break-words border-red-500/50 text-red-500"
+              >
                 Atrasado {p.overdueDays}d
               </Badge>
             ) : null}
-            {p.escalate ? <Badge variant="outline">Escalar: {p.escalate}</Badge> : null}
+            {p.escalate ? (
+              <Badge variant="outline" className="max-w-full whitespace-normal break-words">
+                Escalar: {p.escalate}
+              </Badge>
+            ) : null}
             {row.masterclass ? (
               <Badge
                 variant="outline"
-                className="border-primary/40 text-primary"
+                className="max-w-full whitespace-normal break-words border-primary/40 text-primary"
                 title={`${row.masterclass.moduleName} — ${row.masterclass.motivo}`}
               >
                 MC módulo {row.masterclass.moduleId}
               </Badge>
             ) : null}
           </div>
-          <div className="mt-2 flex flex-wrap gap-1">
+          <div className="mt-2 flex min-w-0 flex-wrap gap-1">
             {[1, 2, 3, 4, 5].map((d) => (
               <button
                 key={d}
@@ -403,7 +416,7 @@ function CsKanbanPage() {
   const loading = cadenceQ.isLoading || tasksQ.isLoading;
 
   return (
-    <div className="space-y-5 p-4 md:p-6">
+    <div className="min-w-0 space-y-5 p-4 md:p-6">
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-xl font-bold tracking-tight">Kanban de Cadência CS</h1>
@@ -493,22 +506,22 @@ function CsKanbanPage() {
           Nenhuma ação de cadência nesta carteira/semana.
         </Card>
       ) : (
-        <div className="grid gap-3 lg:grid-cols-5">
+        <div className="grid min-w-0 gap-3 lg:grid-cols-5">
           {[1, 2, 3, 4, 5].map((d) => (
-            <div key={d} className="space-y-2">
-              <div className="flex items-center justify-between rounded-lg border border-border bg-muted/30 px-3 py-2">
-                <div>
+            <div key={d} className="min-w-0 space-y-2">
+              <div className="flex min-w-0 items-center justify-between gap-2 overflow-hidden rounded-lg border border-border bg-muted/30 px-3 py-2">
+                <div className="min-w-0">
                   <div className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
                     {WEEKDAY_LABEL[d]}
                   </div>
                   <div className="text-xs text-muted-foreground">{dayLabel(weekStart, d)}</div>
                   {avisoDoDia(d) && (
-                    <div className="text-[10px] font-medium text-amber-600 dark:text-amber-400">
+                    <div className="break-words text-[10px] font-medium text-amber-600 dark:text-amber-400">
                       {avisoDoDia(d)}
                     </div>
                   )}
                 </div>
-                <div className="text-sm font-bold">
+                <div className="shrink-0 text-sm font-bold">
                   {(byDay[d] ?? []).filter((c) => c.done).length}/{byDay[d]?.length ?? 0}
                 </div>
               </div>
