@@ -2,6 +2,7 @@ import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { mondayOf, type CsSignal } from "@/lib/cs-types";
 import { recomputeHealth } from "./cs-core.server";
 import { acharEmpresaPorNome } from "./empresa-por-nome";
+import { camposDaSinaleira, tipoLeadDaPlanilha } from "./sinaleira-campos";
 
 const SPREADSHEET_ID = "191ZmqoIwCPrmtL2KxDMMSBpZ3_bSBuCp6_H6b8iRNmY";
 const GATEWAY = "https://connector-gateway.lovable.dev/google_sheets/v4";
@@ -209,12 +210,17 @@ export async function syncSignalFromSheet(opts?: {
         nome_empresa: string;
         login_pda: string | null;
         mesclado_em: string | null;
+        tipo_lead: string | null;
+        data_renovacao: string | null;
+        provenance: unknown;
       }> = [];
       const PAGE = 1000;
       for (let from = 0; ; from += PAGE) {
         const { data: page, error } = await supabaseAdmin
           .from("cs_clients")
-          .select("client_uid, nome_empresa, login_pda, mesclado_em")
+          .select(
+            "client_uid, nome_empresa, login_pda, mesclado_em, tipo_lead, data_renovacao, provenance",
+          )
           .order("client_uid")
           .range(from, from + PAGE - 1);
         if (error) throw new Error(error.message);
@@ -224,6 +230,11 @@ export async function syncSignalFromSheet(opts?: {
       const byName = new Map<string, string>();
       const byUid = new Map<string, string>();
       const byLogin = new Map<string, string>();
+      /** Ficha ativa: tipo e renovação atuais, para não reverter edição manual. */
+      const fichas = new Map<
+        string,
+        { tipo_lead: string | null; data_renovacao: string | null; provenance: unknown }
+      >();
       /*
        * Ficha mesclada segue para a que ficou (mesclado_em, em cadeia). A planilha
        * guarda o código da ficha antiga: sem isso a sinaleira continuaria indo para
@@ -245,10 +256,18 @@ export async function syncSignalFromSheet(opts?: {
         byName.set(norm(c.nome_empresa), final(c.client_uid));
         if (c.login_pda) byLogin.set(norm(c.login_pda), final(c.client_uid));
       }
-      return { byName, byUid, byLogin };
+      for (const c of data) {
+        if (c.mesclado_em) continue;
+        fichas.set(c.client_uid, {
+          tipo_lead: c.tipo_lead,
+          data_renovacao: c.data_renovacao,
+          provenance: c.provenance,
+        });
+      }
+      return { byName, byUid, byLogin, fichas };
     };
 
-    let { byName, byUid, byLogin } = await loadClients();
+    let { byName, byUid, byLogin, fichas } = await loadClients();
 
     const dataRows = values.slice(1).filter((row) => {
       if (colCiclo < 0) return true;
@@ -281,11 +300,11 @@ export async function syncSignalFromSheet(opts?: {
         const dedupe = norm(k.nome);
         if (seen.has(dedupe)) continue;
         seen.add(dedupe);
-        const tipoRaw = colTipo >= 0 ? norm(row[colTipo]) : "";
+        const tipoRaw = colTipo >= 0 ? String(row[colTipo] ?? "") : "";
         toCreate.push({
           nome_empresa: k.nome,
           login_pda: k.login || null,
-          tipo_lead: /consultoria/.test(tipoRaw) ? "consultoria" : "empresa",
+          tipo_lead: tipoLeadDaPlanilha(tipoRaw) ?? "empresa",
           origem: "marketing",
         });
       }
@@ -341,7 +360,7 @@ export async function syncSignalFromSheet(opts?: {
         if (error) throw new Error(`Falha ao criar clientes: ${error.message}`);
         created += chunk.length;
       }
-      if (created > 0) ({ byName, byUid, byLogin } = await loadClients());
+      if (created > 0) ({ byName, byUid, byLogin, fichas } = await loadClients());
       for (const [nome, uid] of apelidos) byName.set(nome, uid);
     }
 
@@ -385,15 +404,13 @@ export async function syncSignalFromSheet(opts?: {
       });
       const dominio = txt(row, colDominio);
       const expCred = parseDateBr(row[colExpCred]);
-      const tipoLeadRaw = norm(txt(row, colTipo) ?? "");
+      const tipoLead = tipoLeadDaPlanilha(txt(row, colTipo));
 
       clientUpdates.set(clientUid, {
         login_pda: login || null,
         ...(dominio ? { site_url: dominio } : {}),
         ...(expCred ? { data_renovacao: expCred } : {}),
-        ...(tipoLeadRaw
-          ? { tipo_lead: /consultoria/.test(tipoLeadRaw) ? "consultoria" : "empresa" }
-          : {}),
+        ...(tipoLead ? { tipo_lead: tipoLead } : {}),
         ...(colDesabilitada >= 0
           ? { dg_ativo: !/^sim$/i.test(txt(row, colDesabilitada) ?? "") }
           : {}),
@@ -454,12 +471,19 @@ export async function syncSignalFromSheet(opts?: {
       for (let i = 0; i < paraAtualizar.length; i += CONCURRENCY) {
         await Promise.all(
           paraAtualizar.slice(i, i + CONCURRENCY).map(async (r) => {
+            const proposto = clientUpdates.get(r.client_uid) ?? {};
+            const { tipo_lead: tipoProposto, data_renovacao: dataProposta, ...resto } = proposto;
+            const protegidos = camposDaSinaleira(fichas.get(r.client_uid), {
+              tipo_lead: typeof tipoProposto === "string" ? tipoProposto : null,
+              data_renovacao: typeof dataProposta === "string" ? dataProposta : null,
+            });
             await supabaseAdmin
               .from("cs_clients")
               .update({
                 current_signal: r.signal,
                 pda_consumo_pct: r.consumo_pct,
-                ...(clientUpdates.get(r.client_uid) ?? {}),
+                ...resto,
+                ...protegidos,
               } as never)
               .eq("client_uid", r.client_uid);
             await recomputeHealth(supabaseAdmin, r.client_uid);
