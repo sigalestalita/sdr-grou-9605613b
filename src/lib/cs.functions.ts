@@ -195,7 +195,10 @@ export const getCsClient = createServerFn({ method: "GET" })
   .handler(async ({ data, context }) => {
     const { supabase } = context;
     const { lastNWeeks } = await import("@/lib/cs-types");
-    const weeks = lastNWeeks(8);
+    const agora = new Date();
+    const weeks = lastNWeeks(8, agora);
+    // A semana anterior à primeira bolinha entra só para o delta de créditos.
+    const desde = lastNWeeks(9, agora)[0];
     const [client, contacts, tags, snaps, records, timeline, alerts, children, profiles] =
       await Promise.all([
         supabase.from("cs_clients").select("*").eq("client_uid", data.clientUid).maybeSingle(),
@@ -207,9 +210,9 @@ export const getCsClient = createServerFn({ method: "GET" })
           .order("data_criacao", { ascending: false }),
         supabase
           .from("cs_signal_snapshots")
-          .select("*")
+          .select("client_uid, week_start, signal, consumo_pct, health_score, source, metadata")
           .eq("client_uid", data.clientUid)
-          .gte("week_start", weeks[0])
+          .gte("week_start", desde)
           .order("week_start"),
         supabase
           .from("cs_records")
