@@ -58,7 +58,7 @@ import { CadenceJourney } from "@/components/leads/cadence-journey";
 import { BantPanel } from "@/components/leads/bant-panel";
 import { getTouchRules } from "@/lib/touches.functions";
 import { DEFAULT_TOUCH_RULES, TOUCH_STAGE_SLUGS } from "@/lib/touch-types";
-import { Cartao, ColunaDeCartoes } from "@/components/ui/cartoes";
+import { Cartao, ColunaDeCartoes, Recolhivel } from "@/components/ui/cartoes";
 
 type AbaDoLead = "historico" | "qualificacao";
 
@@ -423,7 +423,7 @@ function LeadDetailPage() {
               titulo="Pesquisa rápida para abordagem"
               vazio={!lead.linkedin_url && !lead.company_linkedin && !lead.company_website}
             >
-              <Card className="p-4">
+              <CardR titulo="Pesquisa" className="p-4">
                 <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                   <h2 className="flex items-center gap-2 text-[13px] font-semibold">
                     <Sparkles className="h-3.5 w-3.5 text-primary" />
@@ -459,11 +459,11 @@ function LeadDetailPage() {
                     url={lead.company_website}
                   />
                 </div>
-              </Card>
+              </CardR>
             </Cartao>
 
             <div className="grid md:grid-cols-2 gap-4">
-              <Card className="p-5 space-y-3">
+              <CardR titulo="Dados do lead" className="p-5 space-y-3">
                 <h2 className="font-semibold flex items-center gap-2">
                   <Sparkles className="h-4 w-4 text-primary" />
                   Dados do lead
@@ -613,9 +613,9 @@ function LeadDetailPage() {
                     })()}
                   </div>
                 )}
-              </Card>
+              </CardR>
 
-              <Card className="p-5 space-y-3">
+              <CardR titulo="Empresa" className="p-5 space-y-3">
                 <h2 className="font-semibold flex items-center gap-2">
                   <Building2 className="h-4 w-4 text-primary" />
                   Empresa
@@ -678,7 +678,7 @@ function LeadDetailPage() {
                     placeholder="Clique em Enriquecer com IA para gerar a análise."
                   />
                 </div>
-              </Card>
+              </CardR>
             </div>
 
             <Cartao
@@ -694,7 +694,7 @@ function LeadDetailPage() {
                 !lead.form_payload
               }
             >
-              <Card className="p-5 space-y-3">
+              <CardR titulo="Contexto de conversão" className="p-5 space-y-3">
                 <div className="flex items-center justify-between">
                   <h2 className="font-semibold">Contexto de conversão</h2>
                   <span className="text-xs text-muted-foreground">{lead.enrichment_status}</span>
@@ -708,7 +708,7 @@ function LeadDetailPage() {
                   <Info label="Conversão" value={lead.converted_at} />
                 </div>
                 <RespostasDoFormulario formPayload={lead.form_payload} />
-              </Card>
+              </CardR>
             </Cartao>
 
             <CadenceJourney leadId={lead.id} />
@@ -720,7 +720,7 @@ function LeadDetailPage() {
             {(TOUCH_STAGE_SLUGS.includes(currentStage?.slug ?? "") ||
               (lead.touch_count ?? 0) > 0) && <TouchSequence leadId={lead.id} />}
 
-            <Card className="p-5 space-y-3">
+            <CardR titulo="Linha do tempo do atendimento" className="p-5 space-y-3">
               <div className="flex items-center justify-between">
                 <h2 className="font-semibold">Linha do tempo do atendimento</h2>
                 <span className="text-xs text-muted-foreground">Horários exatos do card</span>
@@ -749,9 +749,9 @@ function LeadDetailPage() {
                   value={timeToFirstCardOpen}
                 />
               </div>
-            </Card>
+            </CardR>
 
-            <Card className="p-5 space-y-3">
+            <CardR titulo="Abordagem" className="p-5 space-y-3">
               <div className="flex items-center justify-between">
                 <h2 className="font-semibold">Abordagem</h2>
                 <div className="flex gap-2">
@@ -799,9 +799,9 @@ function LeadDetailPage() {
                   <p className="text-sm whitespace-pre-wrap">{suggestion}</p>
                 </div>
               )}
-            </Card>
+            </CardR>
 
-            <Card className="p-5 space-y-3">
+            <CardR titulo="WhatsApp" className="p-5 space-y-3">
               <div className="flex items-center justify-between">
                 <h2 className="font-semibold flex items-center gap-2">
                   <MessageSquare className="h-4 w-4" /> WhatsApp
@@ -809,10 +809,10 @@ function LeadDetailPage() {
                 {lead.phone && <span className="text-xs text-muted-foreground">{lead.phone}</span>}
               </div>
               <LeadWhatsappTab leadId={lead.id} leadHasPhone={!!lead.phone} />
-            </Card>
+            </CardR>
 
             <div className="grid md:grid-cols-2 gap-4">
-              <Card className="p-5 space-y-3">
+              <CardR titulo="Observações internas" className="p-5 space-y-3">
                 <h2 className="font-semibold">Observações internas</h2>
                 <div className="space-y-2">
                   <Textarea
@@ -838,9 +838,9 @@ function LeadDetailPage() {
                     <p className="text-xs text-muted-foreground">Nenhuma observação.</p>
                   )}
                 </div>
-              </Card>
+              </CardR>
 
-              <Card className="p-5 space-y-3">
+              <CardR titulo="Histórico de interações" className="p-5 space-y-3">
                 <h2 className="font-semibold">Histórico de interações</h2>
                 <div className="space-y-2 max-h-72 overflow-auto">
                   {visibleInteractions.map((i) => (
@@ -865,12 +865,12 @@ function LeadDetailPage() {
                     <p className="text-xs text-muted-foreground">Sem interações.</p>
                   )}
                 </div>
-              </Card>
+              </CardR>
             </div>
 
             {lead.contact_id ? <AnotacoesDoContato contactId={String(lead.contact_id)} /> : null}
 
-            <Card className="p-5">
+            <CardR titulo="Resultado da abordagem" className="p-5">
               <h2 className="font-semibold mb-2">Resultado da abordagem</h2>
               <Textarea
                 defaultValue={lead.approach_result ?? ""}
@@ -880,7 +880,7 @@ function LeadDetailPage() {
                 }}
                 rows={3}
               />
-            </Card>
+            </CardR>
           </>
         )}
       </ColunaDeCartoes>
@@ -1063,5 +1063,14 @@ function LostReasonDialog({
         </DialogFooter>
       </DialogContent>
     </Dialog>
+  );
+}
+
+/** Bloco da ficha do lead que recolhe (o estado fica guardado por pessoa). */
+function CardR({ titulo, ...props }: { titulo: string } & React.ComponentProps<typeof Card>) {
+  return (
+    <Recolhivel id={`lead:${titulo}`} titulo={titulo}>
+      <Card {...props} />
+    </Recolhivel>
   );
 }

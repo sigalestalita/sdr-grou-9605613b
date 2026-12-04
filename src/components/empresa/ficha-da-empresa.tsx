@@ -36,7 +36,7 @@ import { ResumoDaConta } from "@/components/empresa/resumo-da-conta";
 import { ReunioesAnalisadas } from "@/components/reunioes-analisadas";
 import { PoliticaFaturamentoCard } from "@/components/faturamento/politica-card";
 import { FichaCadastralCard } from "@/components/fichas/ficha-cadastral";
-import { Cartao, ColunaDeCartoes } from "@/components/ui/cartoes";
+import { Cartao, ColunaDeCartoes, Recolhivel } from "@/components/ui/cartoes";
 import { NovoNegocioButton } from "@/components/comercial/novo-negocio";
 
 /*
@@ -105,14 +105,17 @@ function Panel({
   action?: React.ReactNode;
   children: React.ReactNode;
 }) {
+  // Todo painel da ficha recolhe (o id ignora a contagem entre parênteses).
   return (
-    <section className="surface-panel p-4">
-      <div className="mb-2 flex items-center justify-between gap-2">
-        <h2 className="section-label">{title}</h2>
-        {action}
-      </div>
-      {children}
-    </section>
+    <Recolhivel id={`painel:${title.replace(/\s*\(\d+\)$/, "")}`} titulo={title}>
+      <section className="surface-panel p-4">
+        <div className="mb-2 flex items-center justify-between gap-2">
+          <h2 className="section-label">{title}</h2>
+          {action}
+        </div>
+        {children}
+      </section>
+    </Recolhivel>
   );
 }
 
