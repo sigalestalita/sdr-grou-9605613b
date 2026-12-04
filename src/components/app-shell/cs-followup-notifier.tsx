@@ -79,7 +79,7 @@ export function CsFollowUpNotifier() {
         duration: 20000,
         action: {
           label: "Abrir agenda",
-          onClick: () => navigate({ to: "/cs-follow-ups" }),
+          onClick: () => navigate({ to: "/tarefas" }),
         },
       });
     }
@@ -89,11 +89,9 @@ export function CsFollowUpNotifier() {
 
   return (
     <button
-      onClick={() => navigate({ to: "/cs-follow-ups" })}
+      onClick={() => navigate({ to: "/tarefas" })}
       title={
-        count > 0
-          ? `${count} follow-up(s) de CS na hora ou atrasado(s)`
-          : "Follow-ups de CS em dia"
+        count > 0 ? `${count} follow-up(s) de CS na hora ou atrasado(s)` : "Follow-ups de CS em dia"
       }
       className={`relative flex h-8 items-center gap-1.5 rounded-md border px-2 text-[12px] transition-colors ${
         count > 0

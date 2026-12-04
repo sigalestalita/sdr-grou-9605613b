@@ -65,6 +65,7 @@ import { Route as AppPropostasRouteImport } from './routes/_app.propostas'
 import { Route as AppRelatoriosRouteImport } from './routes/_app.relatorios'
 import { Route as AppRequerimentosRouteImport } from './routes/_app.requerimentos'
 import { Route as AppRevisaoValoresRouteImport } from './routes/_app.revisao-valores'
+import { Route as AppTarefasRouteImport } from './routes/_app.tarefas'
 import { Route as AppTurmasRouteImport } from './routes/_app.turmas'
 import { Route as AppUsoRouteImport } from './routes/_app.uso'
 import { Route as AppUsuariosRouteImport } from './routes/_app.usuarios'
@@ -420,6 +421,11 @@ const AppRequerimentosRoute = AppRequerimentosRouteImport.update({
 const AppRevisaoValoresRoute = AppRevisaoValoresRouteImport.update({
   id: '/revisao-valores',
   path: '/revisao-valores',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppTarefasRoute = AppTarefasRouteImport.update({
+  id: '/tarefas',
+  path: '/tarefas',
   getParentRoute: () => AppRoute,
 } as any)
 const AppTurmasRoute = AppTurmasRouteImport.update({
@@ -899,6 +905,7 @@ export interface FileRoutesByFullPath {
   '/relatorios': typeof AppRelatoriosRoute
   '/requerimentos': typeof AppRequerimentosRoute
   '/revisao-valores': typeof AppRevisaoValoresRoute
+  '/tarefas': typeof AppTarefasRoute
   '/turmas': typeof AppTurmasRoute
   '/uso': typeof AppUsoRoute
   '/usuarios': typeof AppUsuariosRoute
@@ -1032,6 +1039,7 @@ export interface FileRoutesByTo {
   '/relatorios': typeof AppRelatoriosRoute
   '/requerimentos': typeof AppRequerimentosRoute
   '/revisao-valores': typeof AppRevisaoValoresRoute
+  '/tarefas': typeof AppTarefasRoute
   '/turmas': typeof AppTurmasRoute
   '/uso': typeof AppUsoRoute
   '/usuarios': typeof AppUsuariosRoute
@@ -1167,6 +1175,7 @@ export interface FileRoutesById {
   '/_app/relatorios': typeof AppRelatoriosRoute
   '/_app/requerimentos': typeof AppRequerimentosRoute
   '/_app/revisao-valores': typeof AppRevisaoValoresRoute
+  '/_app/tarefas': typeof AppTarefasRoute
   '/_app/turmas': typeof AppTurmasRoute
   '/_app/uso': typeof AppUsoRoute
   '/_app/usuarios': typeof AppUsuariosRoute
@@ -1303,6 +1312,7 @@ export interface FileRouteTypes {
     | '/relatorios'
     | '/requerimentos'
     | '/revisao-valores'
+    | '/tarefas'
     | '/turmas'
     | '/uso'
     | '/usuarios'
@@ -1436,6 +1446,7 @@ export interface FileRouteTypes {
     | '/relatorios'
     | '/requerimentos'
     | '/revisao-valores'
+    | '/tarefas'
     | '/turmas'
     | '/uso'
     | '/usuarios'
@@ -1570,6 +1581,7 @@ export interface FileRouteTypes {
     | '/_app/relatorios'
     | '/_app/requerimentos'
     | '/_app/revisao-valores'
+    | '/_app/tarefas'
     | '/_app/turmas'
     | '/_app/uso'
     | '/_app/usuarios'
@@ -2099,6 +2111,13 @@ declare module '@tanstack/react-router' {
       path: '/revisao-valores'
       fullPath: '/revisao-valores'
       preLoaderRoute: typeof AppRevisaoValoresRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/tarefas': {
+      id: '/_app/tarefas'
+      path: '/tarefas'
+      fullPath: '/tarefas'
+      preLoaderRoute: typeof AppTarefasRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/turmas': {
@@ -2766,6 +2785,7 @@ interface AppRouteChildren {
   AppRelatoriosRoute: typeof AppRelatoriosRoute
   AppRequerimentosRoute: typeof AppRequerimentosRoute
   AppRevisaoValoresRoute: typeof AppRevisaoValoresRoute
+  AppTarefasRoute: typeof AppTarefasRoute
   AppTurmasRoute: typeof AppTurmasRoute
   AppUsoRoute: typeof AppUsoRoute
   AppUsuariosRoute: typeof AppUsuariosRoute
@@ -2829,6 +2849,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppRelatoriosRoute: AppRelatoriosRoute,
   AppRequerimentosRoute: AppRequerimentosRoute,
   AppRevisaoValoresRoute: AppRevisaoValoresRoute,
+  AppTarefasRoute: AppTarefasRoute,
   AppTurmasRoute: AppTurmasRoute,
   AppUsoRoute: AppUsoRoute,
   AppUsuariosRoute: AppUsuariosRoute,

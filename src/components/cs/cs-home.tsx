@@ -118,7 +118,7 @@ export function CsHomeSections() {
       <div className="grid gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <div className="space-y-4">
           {/* Tarefas */}
-          <Section icon={CalendarCheck} title="Tarefas" to="/cs-follow-ups" toLabel="Ver agenda">
+          <Section icon={CalendarCheck} title="Tarefas" to="/tarefas" toLabel="Ver agenda">
             {agenda.isLoading ? (
               <Empty>Carregando…</Empty>
             ) : tasks.length === 0 ? (

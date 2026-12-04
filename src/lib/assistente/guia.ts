@@ -187,10 +187,10 @@ export const TELAS: TelaDoGuia[] = [
     texto: `Registro completo de um cliente. À esquerda, "Sobre esta empresa" com etapa, responsável CS, executivo, tipo, uso do PDA, CNPJ, contrato, aporte, renovação e último contato ("Editar"), mais contatos, tags, empresas atendidas e alertas. No topo, "Registrar contato" e a "Sinaleira PDA · 8 semanas". Abas: Atividades, Reuniões ("Nova reunião"), Vendas ("Nova venda") e Registros. Há também "Saúde do cliente", "Oportunidade comercial" ("Sinalizar oportunidade", que vira card no funil do executivo), Masterclasses ("Oferecer agora", "Registrar"), Jornadas Reais (e-mails por marco), Tarefas e a política de faturamento. Abas do centro: Atividades, Reuniões ("Agendar reunião" com um contato, várias por dia; "Registrar reunião feita"; "Oferecer horários": reserva 2 a 6 horários na agenda e copia um link para o cliente escolher — ele escolhe pelo link, ou você confirma no ✓ do horário que ele respondeu; os outros são liberados. Os reservados aparecem na Agenda do CS como "reservado · aguardando o cliente"), Vendas, "Analistas PDA" (os analistas certificados ligados à empresa, importados nas Configurações CS ou marcados no contato) e Registros. Contatos sem e-mail ficam ocultos na ficha; cada contato tem "+ tag".`,
   },
   {
-    rota: "/cs-follow-ups",
-    nome: "Tarefas",
-    area: "CS",
-    texto: `Tarefas e follow-ups do CS. Alterne entre "Minha agenda" e "Todo o time"; os indicadores mostram atrasados, pendentes e concluídos na semana. "Nova tarefa" escolhe empresa, tipo, título, prazo e responsável; algumas se concluem sozinhas pela evidência do canal (e-mail, WhatsApp, reunião aceita). Em cada item: "Concluído" (registra resultado e próximo follow-up) ou "Reagendar"; a gestão pode concluir sem o registro do canal, com justificativa. Usado pelo CS e por executivos.`,
+    rota: "/tarefas",
+    nome: "Minhas tarefas",
+    area: "Todos",
+    texto: `Lista única do que é da pessoa, de todos os times: tarefas e próximos passos de clientes (CS), alertas com follow-up, follow-ups de leads (SDR) e próximos passos dos negócios em que ela é a responsável. Agrupada em Atrasadas, Hoje, Amanhã, Próximos 7 dias e Mais adiante (15 dias). Itens de cliente têm "Feito" (registra o resultado) e "Reagendar"; tarefas de e-mail/WhatsApp concluem sozinhas pelo registro do canal (a gestão pode concluir com justificativa). Os lembretes calculados da jornada e de "sem contato" ficam recolhidos no fim (são os mesmos do Kanban da semana do CS). "Nova tarefa" cria tarefa num cliente. A gestão escolhe ver as tarefas de outra pessoa. O endereço antigo /cs-follow-ups abre esta tela.`,
   },
   {
     rota: "/cs-emails",
