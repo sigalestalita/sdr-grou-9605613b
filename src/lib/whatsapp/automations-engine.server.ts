@@ -40,6 +40,9 @@ type LeadLite = {
   meeting_at: string | null;
 };
 
+/** Lead alvo de uma regra; reconvertidoEm quando a abertura é por reconversão. */
+type Alvo = LeadLite & { reconvertidoEm?: string };
+
 function passesCommonFilters(lead: LeadLite, cfg: Record<string, unknown> | null): boolean {
   if (!cfg) return true;
   const priorities = (cfg.priorities as string[] | undefined) ?? [];
@@ -49,15 +52,16 @@ function passesCommonFilters(lead: LeadLite, cfg: Record<string, unknown> | null
   return true;
 }
 
-async function alreadyExecuted(ruleId: string, leadId: string): Promise<boolean> {
-  const { data } = await supabaseAdmin
+async function alreadyExecuted(ruleId: string, leadId: string, desde?: string): Promise<boolean> {
+  let q = supabaseAdmin
     .from("whatsapp_automation_logs")
     .select("id")
     .eq("rule_id", ruleId)
     .eq("lead_id", leadId)
-    .eq("status", "sent")
-    .limit(1)
-    .maybeSingle();
+    .eq("status", "sent");
+  // Reconversão: só conta o envio feito depois dela.
+  if (desde) q = q.gte("executed_at", desde);
+  const { data } = await q.limit(1).maybeSingle();
   return !!data;
 }
 
@@ -649,7 +653,7 @@ async function executeAiInitialOutreachForLead(
   }
 }
 
-async function evalNewLead(rule: RuleRow): Promise<LeadLite[]> {
+async function evalNewLead(rule: RuleRow): Promise<Alvo[]> {
   // Leads criados nas últimas 24h ainda não processados; o dedupe via logs cobre o resto.
   const since = new Date(Date.now() - 24 * 3600 * 1000).toISOString();
   const { data } = await supabaseAdmin
@@ -680,7 +684,68 @@ async function evalNewLead(rule: RuleRow): Promise<LeadLite[]> {
    */
   const jaEscreveram = await leadsComMensagemDoLead(candidatos.map((l) => l.id));
   const deCampanha = await leadsDeCampanha(candidatos);
-  return candidatos.filter((l) => !jaEscreveram.has(l.id) && !deCampanha.has(l.id));
+  const novos = candidatos.filter((l) => !jaEscreveram.has(l.id) && !deCampanha.has(l.id));
+  const reconvertidos = await reconvertidosParaReabrir(rule, since, cutoff);
+  const jaNaLista = new Set(novos.map((l) => l.id));
+  return [...novos, ...reconvertidos.filter((l) => !jaNaLista.has(l.id))];
+}
+
+/*
+ * Quem já tinha card e converteu de novo nas últimas 24h recebe a abertura
+ * outra vez, desde que esteja numa etapa de início de funil e a conversa
+ * esteja parada (nenhuma mensagem, de nenhum lado, em 30 dias). Ver
+ * src/lib/whatsapp/reconversao.ts.
+ */
+async function reconvertidosParaReabrir(
+  rule: RuleRow,
+  since: string,
+  cutoff: number,
+): Promise<Alvo[]> {
+  const { ETAPAS_QUE_REABREM, DIAS_DE_CONVERSA_PARADA, reconversaoNaJanela } =
+    await import("./reconversao");
+  const { data: etapas } = await supabaseAdmin
+    .from("stages")
+    .select("id")
+    .in("slug", [...ETAPAS_QUE_REABREM]);
+  const idsDasEtapas = ((etapas ?? []) as Array<{ id: string }>).map((e) => e.id);
+  if (idsDasEtapas.length === 0) return [];
+  const { data } = await supabaseAdmin
+    .from("leads")
+    .select(
+      "id,name,company_name,phone,priority,lead_type,assigned_to,stage_id,created_at,meeting_at,form_payload",
+    )
+    .eq("oculto_sdr", false)
+    .eq("sem_ia_automatica", false)
+    .gte("updated_at", since)
+    .lt("created_at", since)
+    .in("stage_id", idsDasEtapas)
+    .not("phone", "is", null)
+    .not("form_payload->reconversoes", "is", null)
+    .limit(500);
+  const candidatos: Alvo[] = [];
+  for (const l of (data ?? []) as Array<LeadLite & { form_payload?: unknown }>) {
+    if (!passesCommonFilters(l, rule.trigger_config)) continue;
+    const em = reconversaoNaJanela(l.form_payload, Date.parse(since), cutoff);
+    if (em) candidatos.push({ ...l, reconvertidoEm: em });
+  }
+  if (candidatos.length === 0) return [];
+
+  // Conversa viva (qualquer mensagem em 30 dias): a SDR/IA já está falando.
+  const desdeParada = new Date(Date.now() - DIAS_DE_CONVERSA_PARADA * 86400000).toISOString();
+  const { data: convs } = await supabaseAdmin
+    .from("whatsapp_conversations")
+    .select("lead_id, last_message_at")
+    .in(
+      "lead_id",
+      candidatos.map((l) => l.id),
+    );
+  const vivas = new Set(
+    ((convs ?? []) as Array<{ lead_id: string | null; last_message_at: string | null }>)
+      .filter((c) => c.lead_id && c.last_message_at && c.last_message_at >= desdeParada)
+      .map((c) => c.lead_id as string),
+  );
+  const deCampanha = await leadsDeCampanha(candidatos);
+  return candidatos.filter((l) => !vivas.has(l.id) && !deCampanha.has(l.id));
 }
 
 /*
@@ -855,7 +920,7 @@ export async function runAutomationsTick(): Promise<{
   let skipped = 0;
 
   for (const r of (rules ?? []) as RuleRow[]) {
-    let targets: LeadLite[] = [];
+    let targets: Alvo[] = [];
     try {
       if (r.trigger_type === "new_lead") targets = await evalNewLead(r);
       else if (r.trigger_type === "stage_change") targets = await evalStageChange(r);
@@ -865,7 +930,7 @@ export async function runAutomationsTick(): Promise<{
       continue;
     }
     for (const lead of targets) {
-      if (await alreadyExecuted(r.id, lead.id)) {
+      if (await alreadyExecuted(r.id, lead.id, lead.reconvertidoEm)) {
         skipped++;
         continue;
       }
