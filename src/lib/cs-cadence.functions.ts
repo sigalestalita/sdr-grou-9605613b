@@ -68,7 +68,7 @@ export const getCsCadence = createServerFn({ method: "GET" })
 
     const { getMasterclassConfig } = await import("@/lib/cs/cs-core.server");
     const { suggestMasterclasses } = await import("@/lib/cs/masterclass");
-    const [clients, snapshots, timeline, tags, profilesRes, mcParts, mcCfg, analysts] =
+    const [todosOsClientes, snapshots, timeline, tags, profilesRes, mcParts, mcCfg, analysts] =
       await Promise.all([
         fetchAllRows<Record<string, unknown>>((f, t) => {
           let q = supabase
@@ -77,10 +77,8 @@ export const getCsCadence = createServerFn({ method: "GET" })
               "client_uid, nome_empresa, tipo_lead, journey_stage, health_score, aporte_valor, cs_responsavel_id, comercial_responsavel_id, data_inicio_contrato, data_renovacao, last_contact_at, current_signal, pda_consumo_pct, ativo, tag_uso, diagnostico_causa",
             )
             .eq("ativo", true);
-          // "all" quer dizer toda a carteira de atendimento, e consultoria não
-          // faz parte dela: é acompanhada só pela renovação, em aba separada.
-          if (data.tipo !== "all") q = q.eq("tipo_lead", data.tipo);
-          else q = q.neq("tipo_lead", "consultoria");
+          // O tipo (empresa/consultoria) é filtrado depois, olhando também a
+          // empresa: ver tipoEfetivo abaixo.
           if (data.ownerId) q = q.eq("cs_responsavel_id", data.ownerId);
           return q.range(f, t);
         }),
@@ -119,6 +117,34 @@ export const getCsCadence = createServerFn({ method: "GET" })
             .range(f, t),
         ),
       ]);
+    /*
+     * Consultoria é quem está marcado como consultoria na ficha do CS OU na
+     * empresa (companies.tipo_lead): 44 consultorias tinham "empresa" na ficha
+     * e entravam no Kanban semanal (04/12/2026). "all" quer dizer toda a
+     * carteira de atendimento, e consultoria não faz parte dela: é acompanhada
+     * só pela renovação, em aba separada.
+     */
+    const consultoriasPelaEmpresa = new Set(
+      (
+        await fetchAllRows<Record<string, unknown>>((f, t) =>
+          supabase
+            .from("companies")
+            .select("uid")
+            .eq("tipo_lead", "consultoria" as never)
+            .not("uid", "is", null)
+            .range(f, t),
+        )
+      ).map((c) => String(c["uid"])),
+    );
+    const tipoEfetivo = (c: Record<string, unknown>) =>
+      c["tipo_lead"] === "consultoria" || consultoriasPelaEmpresa.has(String(c["client_uid"]))
+        ? "consultoria"
+        : (c["tipo_lead"] as string | null);
+    const clients = todosOsClientes.filter((c) => {
+      const tipo = tipoEfetivo(c);
+      if (data.tipo === "all") return tipo !== "consultoria";
+      return tipo === data.tipo;
+    });
     const newestAnalyst = new Map<string, number>();
     for (const a of analysts) {
       const uid = String(a["client_uid"]);
