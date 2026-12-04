@@ -96,10 +96,10 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { property: "og:type", content: "website" },
       { property: "og:site_name", content: "Grou" },
       { property: "og:locale", content: "pt_BR" },
-      { property: "og:image", content: `${URL_PUBLICA}/og-compass.jpg` },
+      { property: "og:image", content: `${URL_PUBLICA}/og-compass.jpg?v=2` },
       { property: "og:image:width", content: "1200" },
       { property: "og:image:height", content: "630" },
-      { name: "twitter:image", content: `${URL_PUBLICA}/og-compass.jpg` },
+      { name: "twitter:image", content: `${URL_PUBLICA}/og-compass.jpg?v=2` },
       { name: "twitter:card", content: "summary_large_image" },
       { name: "twitter:title", content: "Grou Compass — CRM da Grou" },
       {

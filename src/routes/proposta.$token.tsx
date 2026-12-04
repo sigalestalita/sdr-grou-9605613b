@@ -45,10 +45,10 @@ export const Route = createFileRoute("/proposta/$token")({
         { name: "description", content: descricao },
         { property: "og:title", content: titulo },
         { property: "og:description", content: descricao },
-        { property: "og:image", content: `${URL_PUBLICA}/og-proposta.jpg` },
+        { property: "og:image", content: `${URL_PUBLICA}/og-proposta.jpg?v=2` },
         { name: "twitter:title", content: titulo },
         { name: "twitter:description", content: descricao },
-        { name: "twitter:image", content: `${URL_PUBLICA}/og-proposta.jpg` },
+        { name: "twitter:image", content: `${URL_PUBLICA}/og-proposta.jpg?v=2` },
       ],
     };
   },
