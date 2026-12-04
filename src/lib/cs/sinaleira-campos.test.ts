@@ -109,3 +109,33 @@ describe("sinaleira ainda preenche o que não está protegido", () => {
     expect(patch.data_renovacao).toBe("2026-11-01");
   });
 });
+
+describe("data do Compass já vencida", () => {
+  it("data do RD vencida dá lugar à data mais nova da planilha", () => {
+    const r = camposDaSinaleira(
+      { data_renovacao: "2025-12-15", provenance: { data_renovacao: "rd" } },
+      { data_renovacao: "2026-12-11" },
+      "2026-12-04",
+    );
+    expect(r.data_renovacao).toBe("2026-12-11");
+    expect(r.provenance?.data_renovacao).toBe("planilha");
+  });
+  it("vencida mas planilha com data mais antiga: fica a do Compass", () => {
+    expect(
+      camposDaSinaleira(
+        { data_renovacao: "2026-10-02", provenance: { data_renovacao: "rd" } },
+        { data_renovacao: "2026-03-30" },
+        "2026-12-04",
+      ).data_renovacao,
+    ).toBeUndefined();
+  });
+  it("manual nunca é trocada, mesmo vencida", () => {
+    expect(
+      camposDaSinaleira(
+        { data_renovacao: "2025-12-15", provenance: { data_renovacao: "manual" } },
+        { data_renovacao: "2026-12-11" },
+        "2026-12-04",
+      ).data_renovacao,
+    ).toBeUndefined();
+  });
+});

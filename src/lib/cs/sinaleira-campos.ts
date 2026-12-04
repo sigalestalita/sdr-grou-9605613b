@@ -74,6 +74,7 @@ const TIPO_PROTEGIDO = new Set(["consultoria", "pessoa_fisica"]);
 export function camposDaSinaleira(
   atual: FichaNaSinaleira | null | undefined,
   proposta: PropostaDaPlanilha,
+  hoje: string = new Date().toISOString().slice(0, 10),
 ): PatchDaSinaleira {
   const prov = objetoProvenance(atual?.provenance);
   let mudouProv = false;
@@ -110,8 +111,15 @@ export function camposDaSinaleira(
       }
     } else if (origem === "planilha") {
       out.data_renovacao = novaData;
+    } else if (atualData < hoje && novaData > atualData) {
+      // A data do Compass (rd/sem marca) já venceu e a planilha mostra uma
+      // renovação mais nova: vale a planilha. Ex.: 136 consultorias com
+      // 15/12/2025 vindo do RD enquanto a sinaleira já mostrava 2026/2027.
+      out.data_renovacao = novaData;
+      prov.data_renovacao = "planilha";
+      mudouProv = true;
     }
-    // data diferente, origem rd/vazia/outra: mantém a do Compass
+    // data diferente e ainda vigente, origem rd/vazia/outra: mantém a do Compass
   }
 
   if (mudouProv) out.provenance = prov;

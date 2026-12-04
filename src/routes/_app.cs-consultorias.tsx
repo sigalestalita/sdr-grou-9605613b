@@ -4,9 +4,11 @@ import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
-import { CalendarClock, Handshake } from "lucide-react";
+import { Handshake } from "lucide-react";
 import { listCsConsultorias } from "@/lib/cs.functions";
 import { Badge } from "@/components/ui/badge";
+import { Input } from "@/components/ui/input";
+import { FAIXAS_DA_CONSULTORIA, type FaixaDaConsultoria } from "@/lib/cs/consultorias";
 import {
   Select,
   SelectContent,
@@ -22,7 +24,8 @@ export const Route = createFileRoute("/_app/cs-consultorias")({
       { title: "Consultorias | Grou Compass" },
       {
         name: "description",
-        content: "Consultorias por vencimento: o que venceu e o que vence na janela escolhida.",
+        content:
+          "Consultorias por vencimento da conta: o que venceu, o que vence em 30 e 90 dias e o que está sem data.",
       },
     ],
   }),
@@ -31,61 +34,97 @@ export const Route = createFileRoute("/_app/cs-consultorias")({
 const moeda = (v: number) =>
   v.toLocaleString("pt-BR", { style: "currency", currency: "BRL", maximumFractionDigits: 0 });
 
-type Linha = {
-  clientUid: string;
-  nome: string;
-  dataRenovacao: string | null;
-  diasParaVencer: number | null;
-  aporte: number;
-  responsavel: string | null;
-  comercial: string | null;
-  ultimoContato: string | null;
+type Dados = Awaited<ReturnType<typeof listCsConsultorias>>;
+type Linha = Dados["linhas"][number];
+
+const COR_DOT: Record<string, string> = {
+  azul: "bg-blue-600",
+  verde: "bg-emerald-500",
+  amarelo: "bg-amber-400",
+  vermelho: "bg-red-500",
+  preto: "bg-zinc-700",
+  sem_dado: "bg-muted-foreground/30",
+};
+const ORIGEM: Record<string, string> = {
+  manual: "ficha (manual)",
+  sinaleira: "Sinaleira",
+  ficha: "ficha",
 };
 
+type Filtro = "acao" | FaixaDaConsultoria | "todas";
+
 /**
- * Consultorias. Elas não entram na carteira de atendimento nem na sinaleira:
- * o acompanhamento é pelo vencimento. A janela padrão pega 15 dias para trás,
- * para não deixar passar o que já venceu, e 15 para frente, para agir antes.
+ * Consultorias. Não entram na carteira de atendimento nem na sinaleira de
+ * cadência: o acompanhamento é pelo vencimento da conta (regra da data em
+ * src/lib/cs/consultorias.ts). Padrão: o que precisa de ação (venceu nos
+ * últimos 90 dias ou vence em até 30).
  */
 function ConsultoriasPage() {
   const fn = useServerFn(listCsConsultorias);
-  // "todas": visão geral de todas as consultorias ativas, com ou sem data.
-  const [janela, setJanela] = useState("15");
-  const todas = janela === "todas";
-  const dias = todas ? 15 : Number(janela);
-
   const q = useQuery({
-    queryKey: ["cs-consultorias", dias],
-    queryFn: () => fn({ data: { diasAntes: dias, diasDepois: dias } }),
+    queryKey: ["cs-consultorias-v2"],
+    queryFn: () => fn(),
     staleTime: 60_000,
   });
-  const d = q.data;
+  const [filtro, setFiltro] = useState<Filtro>("acao");
+  const [busca, setBusca] = useState("");
+  const [cs, setCs] = useState("todos");
+  const [executivo, setExecutivo] = useState("todos");
+
+  const linhas = q.data?.linhas ?? [];
+  const pessoas = (campo: "cs" | "executivo") =>
+    [...new Set(linhas.map((l) => l[campo]).filter(Boolean) as string[])].sort((a, b) =>
+      a.localeCompare(b, "pt-BR"),
+    );
+  const base = linhas.filter(
+    (l) =>
+      (cs === "todos" || (cs === "sem" ? !l.cs : l.cs === cs)) &&
+      (executivo === "todos" || (executivo === "sem" ? !l.executivo : l.executivo === executivo)) &&
+      (!busca.trim() || l.nome.toLowerCase().includes(busca.trim().toLowerCase())),
+  );
+  const conta = (f: Filtro) =>
+    base.filter((l) =>
+      f === "todas"
+        ? true
+        : f === "acao"
+          ? l.faixa === "vencida" || l.faixa === "ate30"
+          : l.faixa === f,
+    ).length;
+  const visiveis = base.filter((l) =>
+    filtro === "todas"
+      ? true
+      : filtro === "acao"
+        ? l.faixa === "vencida" || l.faixa === "ate30"
+        : l.faixa === filtro,
+  );
+  const grupos = FAIXAS_DA_CONSULTORIA.map((f) => ({
+    ...f,
+    linhas: visiveis.filter((l) => l.faixa === f.id),
+  })).filter((g) => g.linhas.length > 0);
+
+  const CHIPS: Array<{ id: Filtro; rotulo: string }> = [
+    { id: "acao", rotulo: "Precisam de ação" },
+    { id: "vencida", rotulo: "Venceram (90 dias)" },
+    { id: "ate30", rotulo: "Até 30 dias" },
+    { id: "ate90", rotulo: "31 a 90 dias" },
+    { id: "depois", rotulo: "Depois de 90 dias" },
+    { id: "vencida_antiga", rotulo: "Vencidas há mais de 90 dias" },
+    { id: "sem_data", rotulo: "Sem data" },
+    { id: "todas", rotulo: "Todas" },
+  ];
 
   return (
-    <div className="mx-auto max-w-[900px] space-y-5 p-4 lg:p-8">
-      <header className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="flex items-center gap-2 text-2xl font-semibold">
-            <Handshake className="h-5 w-5 text-muted-foreground" strokeWidth={1.75} />
-            Consultorias
-          </h1>
-          <p className="mt-1 max-w-2xl text-[13px] text-muted-foreground">
-            Aqui o que se acompanha é a renovação. Consultoria não entra na carteira de atendimento
-            nem na sinaleira.
-          </p>
-        </div>
-        <Select value={janela} onValueChange={setJanela}>
-          <SelectTrigger className="h-8 w-48 text-xs">
-            <CalendarClock className="mr-1 h-3.5 w-3.5 text-muted-foreground" />
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="15">15 dias para cada lado</SelectItem>
-            <SelectItem value="30">30 dias para cada lado</SelectItem>
-            <SelectItem value="60">60 dias para cada lado</SelectItem>
-            <SelectItem value="todas">Todas as consultorias</SelectItem>
-          </SelectContent>
-        </Select>
+    <div className="mx-auto max-w-[1100px] space-y-5 p-4 lg:p-8">
+      <header>
+        <h1 className="flex items-center gap-2 text-2xl font-semibold">
+          <Handshake className="h-5 w-5 text-muted-foreground" strokeWidth={1.75} />
+          Consultorias
+        </h1>
+        <p className="mt-1 max-w-2xl text-[13px] text-muted-foreground">
+          Acompanhamento pelo vencimento da conta. A data vem da ficha (quando editada à mão) ou da
+          Sinaleira mais recente: expiração dos créditos ou, em conta de créditos avulsos, expiração
+          da conta.
+        </p>
       </header>
 
       {q.isLoading && <p className="text-[13px] text-muted-foreground">Carregando…</p>}
@@ -95,59 +134,79 @@ function ConsultoriasPage() {
         </p>
       )}
 
-      {d && (
+      {q.data && (
         <>
-          <p className="text-[12px] text-muted-foreground">
-            {!todas && (
-              <>
-                Janela de {format(new Date(`${d.janela.de}T12:00:00`), "dd/MM", { locale: ptBR })} a{" "}
-                {format(new Date(`${d.janela.ate}T12:00:00`), "dd/MM", { locale: ptBR })} ·{" "}
-              </>
-            )}
-            {d.totalConsultorias} consultorias ativas
-            {d.semDataRenovacao > 0 && (
-              <span className="text-amber-600 dark:text-amber-400">
-                {" "}
-                · {d.semDataRenovacao} sem data de renovação
-              </span>
-            )}
-          </p>
+          <div className="flex flex-wrap gap-2">
+            {CHIPS.map((c) => (
+              <button
+                key={c.id}
+                type="button"
+                onClick={() => setFiltro(c.id)}
+                className={`rounded-full border px-3 py-1 text-xs transition-colors ${
+                  filtro === c.id
+                    ? "border-primary bg-primary/10 font-medium text-primary"
+                    : "border-border text-muted-foreground hover:bg-muted"
+                }`}
+              >
+                {c.rotulo} <span className="tabular-nums">{conta(c.id)}</span>
+              </button>
+            ))}
+          </div>
 
-          {todas ? (
-            <Secao
-              titulo="Todas as consultorias"
-              sub="Ativas, pela data de renovação; as sem data ficam no fim (cadastre na ficha da empresa)."
-              linhas={d.todas}
-              tom="todas"
+          <div className="grid gap-2 sm:grid-cols-3">
+            <Input
+              placeholder="Buscar consultoria..."
+              value={busca}
+              onChange={(e) => setBusca(e.target.value)}
+              className="h-9"
             />
+            <Select value={cs} onValueChange={setCs}>
+              <SelectTrigger className="h-9 text-xs">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="todos">Todos os CS</SelectItem>
+                <SelectItem value="sem">Sem CS</SelectItem>
+                {pessoas("cs").map((p) => (
+                  <SelectItem key={p} value={p}>
+                    CS: {p}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <Select value={executivo} onValueChange={setExecutivo}>
+              <SelectTrigger className="h-9 text-xs">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="todos">Todos os executivos</SelectItem>
+                <SelectItem value="sem">Sem executivo</SelectItem>
+                {pessoas("executivo").map((p) => (
+                  <SelectItem key={p} value={p}>
+                    Executivo: {p}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+
+          {grupos.length === 0 ? (
+            <p className="text-[13px] text-muted-foreground">Nenhuma consultoria neste filtro.</p>
           ) : (
-            <>
-              <Secao
-                titulo="Venceram"
-                sub="Passaram da data e continuam ativas."
-                linhas={d.vencidas}
-                tom="vencida"
-              />
-              <Secao
-                titulo="A vencer"
-                sub="Dá tempo de agir antes do prazo."
-                linhas={d.aVencer}
-                tom="aVencer"
-              />
-              {d.vencidas.length + d.aVencer.length === 0 && (
-                <p className="text-[12px] text-muted-foreground">
-                  Nenhuma renovação nesta janela. Para ver todas,{" "}
-                  <button
-                    type="button"
-                    className="text-primary hover:underline"
-                    onClick={() => setJanela("todas")}
-                  >
-                    mostrar todas as consultorias
-                  </button>
-                  .
-                </p>
-              )}
-            </>
+            grupos.map((g) => (
+              <section key={g.id} className="surface-panel p-4">
+                <div className="mb-1 flex items-baseline gap-2">
+                  <h2 className="text-[13px] font-semibold">{g.rotulo}</h2>
+                  <span className="text-[11px] text-muted-foreground">{g.linhas.length}</span>
+                </div>
+                <p className="mb-2 text-[11px] text-muted-foreground">{g.sub}</p>
+                <ul className="divide-y">
+                  {g.linhas.map((l) => (
+                    <LinhaDaConsultoria key={l.clientUid} l={l} />
+                  ))}
+                </ul>
+              </section>
+            ))
           )}
         </>
       )}
@@ -155,79 +214,57 @@ function ConsultoriasPage() {
   );
 }
 
-function Secao({
-  titulo,
-  sub,
-  linhas,
-  tom,
-}: {
-  titulo: string;
-  sub: string;
-  linhas: Linha[];
-  tom: "vencida" | "aVencer" | "todas";
-}) {
+function LinhaDaConsultoria({ l }: { l: Linha }) {
+  const tom =
+    l.dias === null
+      ? "text-[10px]"
+      : l.dias < 0
+        ? "border-red-500/40 bg-red-500/10 text-[10px] text-red-600 dark:text-red-400"
+        : l.dias <= 30
+          ? "border-amber-500/40 bg-amber-500/10 text-[10px] text-amber-600 dark:text-amber-400"
+          : "text-[10px]";
   return (
-    <section className="surface-panel p-4">
-      <div className="mb-2 flex items-baseline gap-2">
-        <h2 className="text-[13px] font-semibold">{titulo}</h2>
-        <span className="text-[11px] text-muted-foreground">{linhas.length}</span>
+    <li className="flex flex-wrap items-center gap-x-4 gap-y-1 py-2.5">
+      <div className="min-w-0 flex-1 basis-60">
+        <Link
+          to="/empresas/$uid"
+          params={{ uid: l.clientUid }}
+          className="text-[13px] font-medium hover:underline"
+        >
+          {l.nome}
+        </Link>
+        <p className="truncate text-[11px] text-muted-foreground">
+          {[l.cs ? `CS ${l.cs}` : "Sem CS", l.executivo ? `Executivo ${l.executivo}` : null]
+            .filter(Boolean)
+            .join(" · ")}
+          {l.ultimoContato &&
+            ` · último contato ${format(new Date(l.ultimoContato), "dd/MM/yy", { locale: ptBR })}`}
+        </p>
       </div>
-      <p className="mb-3 text-[11px] text-muted-foreground">{sub}</p>
-      {linhas.length === 0 ? (
-        <p className="py-2 text-[12px] text-muted-foreground">Nada nesta janela.</p>
-      ) : (
-        <ul className="divide-y">
-          {linhas.map((l) => (
-            <li key={l.clientUid} className="flex flex-wrap items-center gap-3 py-2.5">
-              <div className="min-w-0 flex-1">
-                <Link
-                  to="/empresas/$uid"
-                  params={{ uid: l.clientUid }}
-                  className="text-[13px] font-medium hover:underline"
-                >
-                  {l.nome}
-                </Link>
-                <p className="truncate text-[11px] text-muted-foreground">
-                  {[
-                    l.responsavel ? `CS ${l.responsavel}` : null,
-                    l.comercial ? `Comercial ${l.comercial}` : null,
-                  ]
-                    .filter(Boolean)
-                    .join(" · ") || "Sem responsável"}
-                </p>
-              </div>
-              {l.aporte > 0 && (
-                <span className="text-[12px] tabular-nums text-muted-foreground">
-                  {moeda(l.aporte)}
-                </span>
-              )}
-              <span className="text-[12px] tabular-nums">
-                {l.dataRenovacao
-                  ? format(new Date(`${l.dataRenovacao}T12:00:00`), "dd/MM/yyyy")
-                  : "—"}
-              </span>
-              <Badge
-                variant="outline"
-                className={
-                  tom === "vencida" || (l.diasParaVencer ?? 0) < 0
-                    ? "border-red-500/40 bg-red-500/10 text-[10px] text-red-600 dark:text-red-400"
-                    : l.diasParaVencer !== null && l.diasParaVencer <= 7
-                      ? "border-amber-500/40 bg-amber-500/10 text-[10px] text-amber-600 dark:text-amber-400"
-                      : "text-[10px]"
-                }
-              >
-                {l.diasParaVencer === null
-                  ? "sem data"
-                  : l.diasParaVencer < 0
-                    ? `venceu há ${Math.abs(l.diasParaVencer)} d`
-                    : l.diasParaVencer === 0
-                      ? "vence hoje"
-                      : `faltam ${l.diasParaVencer} d`}
-              </Badge>
-            </li>
-          ))}
-        </ul>
+      <span className="inline-flex items-center gap-1.5 text-[11px] text-muted-foreground">
+        <span className={`h-2 w-2 rounded-full ${COR_DOT[l.cor] ?? COR_DOT.sem_dado}`} />
+        {l.saldo !== null ? `saldo ${l.saldo}` : "sem leitura"}
+      </span>
+      {l.aporte > 0 && (
+        <span className="text-[12px] tabular-nums text-muted-foreground">{moeda(l.aporte)}</span>
       )}
-    </section>
+      <span className="w-28 text-right">
+        <span className="block text-[12px] tabular-nums">
+          {l.vencimento ? format(new Date(`${l.vencimento}T12:00:00`), "dd/MM/yyyy") : "—"}
+        </span>
+        {l.origem && (
+          <span className="block text-[10px] text-muted-foreground">{ORIGEM[l.origem]}</span>
+        )}
+      </span>
+      <Badge variant="outline" className={tom}>
+        {l.dias === null
+          ? "sem data"
+          : l.dias < 0
+            ? `venceu há ${Math.abs(l.dias)} d`
+            : l.dias === 0
+              ? "vence hoje"
+              : `faltam ${l.dias} d`}
+      </Badge>
+    </li>
   );
 }

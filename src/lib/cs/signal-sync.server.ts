@@ -370,6 +370,31 @@ export async function syncSignalFromSheet(opts?: {
     }
 
     const paraAtualizar = opts?.fatia ? rows.slice(opts.fatia.inicio, opts.fatia.fim) : rows;
+    /*
+     * Consultoria compra créditos avulsos ("Credits"): não tem "Data de
+     * expiração dos créditos", e a renovação é a "Data Expiracao da Conta".
+     * Sem isto, 73 consultorias ficavam sem data (04/12/2026).
+     */
+    const consultorias = new Set<string>();
+    if (paraAtualizar.length > 0 && ehAMaisRecente) {
+      for (const [uid, f] of fichas) if (f.tipo_lead === "consultoria") consultorias.add(uid);
+      for (let from = 0; ; from += 1000) {
+        const { data: page } = await supabaseAdmin
+          .from("companies")
+          .select("uid")
+          .eq("tipo_lead", "consultoria")
+          .range(from, from + 999);
+        for (const c of (page ?? []) as Array<{ uid: string | null }>)
+          if (c.uid) consultorias.add(c.uid);
+        if (!page || page.length < 1000) break;
+      }
+    }
+    const expiracaoDaConta = (r: { client_uid: string; metadata?: unknown }): string | null => {
+      if (!consultorias.has(r.client_uid)) return null;
+      const bruto = (r.metadata as { data_expiracao_conta?: unknown } | null)?.data_expiracao_conta;
+      return parseDateBr(bruto) ?? null;
+    };
+
     if (paraAtualizar.length > 0 && ehAMaisRecente) {
       // Atualiza em lotes paralelos para não estourar o tempo da requisição.
       // 40 por vez: com ~1.500 fichas, 12 por vez passava de 5 minutos.
@@ -381,7 +406,7 @@ export async function syncSignalFromSheet(opts?: {
             const { tipo_lead: tipoProposto, data_renovacao: dataProposta, ...resto } = proposto;
             const protegidos = camposDaSinaleira(fichas.get(r.client_uid), {
               tipo_lead: typeof tipoProposto === "string" ? tipoProposto : null,
-              data_renovacao: typeof dataProposta === "string" ? dataProposta : null,
+              data_renovacao: typeof dataProposta === "string" ? dataProposta : expiracaoDaConta(r),
             });
             await supabaseAdmin
               .from("cs_clients")
