@@ -26,6 +26,7 @@ import {
   type Plano,
   type Checagem,
 } from "./marketing/modelo";
+import { disparosParaAgendar, type SituacaoDoDisparo } from "./marketing/agenda";
 export {
   SalvarPlanoSchema,
   StatusSchema,
@@ -446,9 +447,99 @@ export async function gerarPlanoNucleo(ctx: CtxNucleo, data: z.infer<typeof Gera
   const produtosValidos = new Set(citados.map((p) => p.id));
   if (r.briefing.produtos.some((id) => !produtosValidos.has(id)))
     throw new Error("A IA citou um produto fora do catálogo informado. Revise a demanda.");
-  return r;
+  // Sem "perguntas em aberto": o que a IA ainda quiser confirmar vira risco.
+  const confirmar = r.perguntas.map((q) => (/^confirmar:/i.test(q) ? q : `Confirmar: ${q}`));
+  return {
+    ...r,
+    perguntas: [],
+    plano: { ...r.plano, riscos: [...r.plano.riscos, ...confirmar].slice(0, 40) },
+  };
 }
 export const gerarPlano = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d) => GerarPlanoSchema.parse(d))
   .handler(({ context, data }) => gerarPlanoNucleo(context, data));
+const CriadosSchema = z.object({
+  campanhas: z.record(z.string()).default({}),
+  whatsapp: z.record(z.string()).default({}),
+});
+/** Situação das campanhas criadas pelo plano e o que a régua agendaria. */
+export async function disparosDoPlanoNucleo(ctx: CtxNucleo, data: z.infer<typeof IdSchema>) {
+  const r = ok(
+    await ctx.supabase.from("mkt_planos").select("plano,criados,status").eq("id", data.id).single(),
+  );
+  const plano = PlanoSchema.parse(r.plano);
+  const criados = CriadosSchema.parse(r.criados ?? {});
+  const emails = Object.values(criados.campanhas);
+  const zaps = Object.values(criados.whatsapp);
+  const situacoes: Record<string, SituacaoDoDisparo> = {};
+  if (emails.length)
+    for (const c of ok(
+      await ctx.supabase.from("email_campanhas").select("id,status,agendada_para").in("id", emails),
+    ))
+      situacoes[c.id] = { id: c.id, status: c.status, agendada_para: c.agendada_para };
+  if (zaps.length)
+    for (const c of ok(
+      await ctx.supabase
+        .from("whatsapp_campaigns")
+        .select("id,status,scheduled_at,whatsapp_templates:template_id(status)")
+        .in("id", zaps),
+    ))
+      situacoes[c.id] = {
+        id: c.id,
+        status: c.status,
+        agendada_para: c.scheduled_at,
+        template: (c.whatsapp_templates as { status: string | null } | null)?.status ?? null,
+      };
+  return {
+    status: r.status,
+    disparos: disparosParaAgendar(plano, criados, situacoes, new Date()),
+  };
+}
+export const disparosDoPlano = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => IdSchema.parse(d))
+  .handler(({ context, data }) => disparosDoPlanoNucleo(context, data));
+/**
+ * Agenda as campanhas publicadas no dia e hora de cada peça da régua, nos
+ * motores que já existem: e-mail marketing (status "agendada") e campanhas de
+ * WhatsApp (status "scheduled", que a rotina de cada minuto dispara quando o
+ * template estiver aprovado). Só gestão, só plano publicado.
+ */
+export async function agendarDisparosNucleo(ctx: CtxNucleo, data: z.infer<typeof IdSchema>) {
+  await exigirGestor(ctx);
+  const { status, disparos } = await disparosDoPlanoNucleo(ctx, data);
+  if (status !== "publicado") throw new Error("Publique o plano antes de agendar os disparos.");
+  const agendados: string[] = [];
+  for (const d of disparos) {
+    if (!d.id || (d.acao !== "agendar" && d.acao !== "reagendar")) continue;
+    if (d.canal === "email")
+      ok(
+        await ctx.supabase
+          .from("email_campanhas")
+          .update({
+            status: "agendada",
+            agendada_para: d.quando,
+            updated_at: new Date().toISOString(),
+          })
+          .eq("id", d.id)
+          .in("status", ["rascunho", "agendada"])
+          .select("id"),
+      );
+    else
+      ok(
+        await ctx.supabase
+          .from("whatsapp_campaigns")
+          .update({ status: "scheduled", scheduled_at: d.quando })
+          .eq("id", d.id)
+          .in("status", ["draft", "scheduled"])
+          .select("id"),
+      );
+    agendados.push(d.chave);
+  }
+  return { agendados, pulados: disparos.filter((d) => d.acao === "pular") };
+}
+export const agendarDisparos = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => IdSchema.parse(d))
+  .handler(({ context, data }) => agendarDisparosNucleo(context, data));
