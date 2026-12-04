@@ -22,6 +22,7 @@ import { MAX_AVISOS_EMAILS, normalizarEmails } from "@/lib/propostas/avisos-emai
 import { valoresDosSlidesZ } from "@/lib/propostas/campo-valor-z";
 import { remetenteDaProposta } from "@/lib/propostas/remetente";
 import type { EtapaDoFunil } from "@/lib/comercial/etapa-proposta";
+import { desfechoDaProposta, tituloDaProposta, type Desfecho } from "@/lib/propostas/titulo";
 
 /*
  * Propostas comerciais e seus modelos (lado logado). O cliente entra pela
@@ -741,6 +742,10 @@ export type PropostaLista = {
   criadaEm: string;
   autor: string | null;
   modelos: string[];
+  /** O que foi proposto (os itens): o nome da proposta nas listas. */
+  titulo: string;
+  /** Ganha/perdida (a versão que valia quando o negócio fechou) e o motivo da perda. */
+  desfecho: Desfecho;
   conteudo: ConteudoProposta;
   /** Preenchido quando a proposta veio do RD Station CRM. */
   rdProposalId: string | null;
@@ -799,7 +804,9 @@ export const listarPropostas = createServerFn({ method: "GET" })
     const db = solto(context.supabase);
     let q = db
       .from("propostas")
-      .select(`${COLS_PROPOSTA}, deals:deal_id(nome, companies:company_id(nome))`)
+      .select(
+        `${COLS_PROPOSTA}, deals:deal_id(nome, status, lost_reason, companies:company_id(nome))`,
+      )
       .order("created_at", { ascending: false })
       .limit(data.dealId ? 50 : 400);
     if (data.dealId) q = q.eq("deal_id", data.dealId);
@@ -825,7 +832,12 @@ export const listarPropostas = createServerFn({ method: "GET" })
       !!data.dealId,
     );
     return lista.map((r): PropostaLista => {
-      const deal = r.deals as { nome: string | null; companies: { nome: string } | null } | null;
+      const deal = r.deals as {
+        nome: string | null;
+        status: string | null;
+        lost_reason: string | null;
+        companies: { nome: string } | null;
+      } | null;
       const conteudo = r.conteudo as ConteudoProposta;
       const total = conteudo?.apresentacao?.slides?.length ?? 0;
       const vs = visitas.get(r.id as string) ?? [];
@@ -854,6 +866,11 @@ export const listarPropostas = createServerFn({ method: "GET" })
         criadaEm: String(r.created_at),
         autor: nome.get(r.created_by as string) ?? null,
         modelos: (conteudo?.modelos ?? []).map((m) => m.nome),
+        titulo: tituloDaProposta(
+          conteudo?.itens,
+          (conteudo?.modelos ?? []).map((m) => m.nome).join(" + ") || "Proposta",
+        ),
+        desfecho: desfechoDaProposta(String(r.status), deal),
         conteudo,
         rdProposalId:
           (r.rd_proposal_id as string | null) ??

@@ -196,7 +196,17 @@ export function TudoDaEmpresaPanel({ companyId }: { companyId: string }) {
             const corpo = (
               <>
                 <span className="min-w-0">
-                  <span className="block font-medium">Proposta {p.numero ?? ""}</span>
+                  <span className="block font-medium">{p.titulo}</span>
+                  <span className="block text-muted-foreground">
+                    nº {p.numero ?? ""}
+                    {p.versao ? ` · v${p.versao}` : ""}
+                    {p.negocio ? ` · ${p.negocio}` : ""}
+                  </span>
+                  {p.desfecho?.tipo === "perdida" && (
+                    <span className="block text-red-600 dark:text-red-400">
+                      Perda: {p.desfecho.motivo ?? "motivo não informado"}
+                    </span>
+                  )}
                   <span className="block text-muted-foreground">
                     {p.aceita_em
                       ? `aceita em ${data(p.aceita_em)}`
@@ -206,9 +216,18 @@ export function TudoDaEmpresaPanel({ companyId }: { companyId: string }) {
                   </span>
                 </span>
                 <span className="shrink-0 text-right">
-                  <Badge variant="outline" className="text-[10px] capitalize">
-                    {p.status}
-                  </Badge>
+                  {p.desfecho ? (
+                    <Badge
+                      variant="outline"
+                      className={`text-[10px] ${p.desfecho.tipo === "ganha" ? "border-emerald-500/40 text-emerald-700 dark:text-emerald-400" : "border-red-500/40 text-red-700 dark:text-red-400"}`}
+                    >
+                      {p.desfecho.tipo === "ganha" ? "Ganha" : "Perdida"}
+                    </Badge>
+                  ) : (
+                    <Badge variant="outline" className="text-[10px] capitalize">
+                      {p.status}
+                    </Badge>
+                  )}
                   <span className="mt-0.5 block text-muted-foreground">{brl(p.valor_final)}</span>
                 </span>
               </>
