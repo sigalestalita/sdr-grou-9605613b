@@ -14,8 +14,8 @@ import { URGENCY_ORDER, type CadencePlan } from "./cadence";
  *  2. Os demais clientes da carteira entram por prioridade: primeiro os que
  *     estão devidos pela cadência (urgência, dias de atraso), depois os que
  *     vencem antes — assim um dia nunca fica com menos de 8 enquanto houver
- *     cliente na carteira. Cada um vai para o dia sugerido pela cadência ou,
- *     se ele estiver cheio, para o dia livre mais perto.
+ *     cliente na carteira. Cada um vai para o dia com menos atendimentos
+ *     (Playbook CS v4: espalhar pelos 5 dias úteis, sem dia fixo por cor).
  *  3. Com os 5 dias cheios (40 atendimentos), o resto fica para a semana
  *     seguinte. Quem teve contato há menos de 7 dias e não está devido não
  *     entra só para completar o dia.
@@ -124,6 +124,21 @@ function diaComVaga(
   return null;
 }
 
+/** Dia permitido com menos atendimentos (empate: o mais cedo), ou null se todos cheios. */
+function diaMenosOcupado(
+  ocupacao: Record<number, number>,
+  porDia: number,
+  minimo: number,
+  permitidos: readonly number[],
+): number | null {
+  let melhor: number | null = null;
+  for (const d of DIAS_UTEIS) {
+    if (d < minimo || !permitidos.includes(d) || (ocupacao[d] ?? 0) >= porDia) continue;
+    if (melhor === null || (ocupacao[d] ?? 0) < (ocupacao[melhor] ?? 0)) melhor = d;
+  }
+  return melhor;
+}
+
 /** Dias e capacidade de cada analista vindos da agenda de tarefas do CS. */
 export type AgendaDaSemana = {
   diasDoDono?: (ownerId: string) => readonly number[];
@@ -214,7 +229,9 @@ export function montarSemana(
       )
       .sort((a, b) => compararPrioridade(a.plan, b.plan));
     for (const l of fila) {
-      const d = diaComVaga(l.plan.suggestedWeekday, ocupacao, cap, primeiroDia, permitidos);
+      // Playbook CS v4: os gatilhos da semana se espalham pelos 5 dias úteis
+      // (o dia com menos atendimentos; empate, o mais cedo), em vez de dia fixo por cor.
+      const d = diaMenosOcupado(ocupacao, cap, primeiroDia, permitidos);
       if (d === null) break;
       ocupacao[d]++;
       saida.push({ clientUid: l.clientUid, ownerId: dono, weekday: d, done: false, salvo: false });

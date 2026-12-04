@@ -20,6 +20,8 @@ export type CsCadenceRow = {
   history: string[];
   weeks: string[];
   tags: string[];
+  /** Área de foco do cliente (recrutamento, desenvolvimento, ambos). */
+  tagUso: string | null;
   plan: CadencePlan;
   /** Masterclass a oferecer agora (regra de cor/tempo), se houver. */
   masterclass: { moduleId: number; moduleName: string; motivo: string } | null;
@@ -285,6 +287,7 @@ export const getCsCadence = createServerFn({ method: "GET" })
         history: filled.map((f) => f.signal as string),
         weeks,
         tags: tagsByClient.get(uid) ?? [],
+        tagUso: (c["tag_uso"] as string | null) ?? null,
         plan,
         masterclass: (() => {
           const s = suggestMasterclasses(
@@ -367,6 +370,14 @@ export type CsPlaybookBlock = {
 export const listCsPlaybook = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }): Promise<CsPlaybookBlock[]> => {
+    // Playbook CS v4: entra uma vez, na primeira abertura depois da publicação.
+    try {
+      const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+      const { importarPlaybookV4SeFaltar } = await import("@/lib/cs/playbook-v4.server");
+      await importarPlaybookV4SeFaltar(supabaseAdmin as never);
+    } catch (e) {
+      console.error("playbook v4", e);
+    }
     const { data, error } = await context.supabase
       .from("cs_playbook_blocks")
       .select("id, tipo, titulo, corpo, cor, ordem, ativo")

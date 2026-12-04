@@ -328,3 +328,28 @@ export const registrarContatoDoCard = createServerFn({ method: "POST" })
     }
     return { concluiu: ehContato };
   });
+
+/** Contatos do cliente para mandar um modelo do playbook pelo card (analista PDA primeiro). */
+export const contatosParaModelo = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => z.object({ clientUid: z.string().min(1) }).parse(d))
+  .handler(async ({ data, context }) => {
+    const { data: rows, error } = await context.supabase
+      .from("cs_contacts")
+      .select("id, nome, email, whatsapp, cargo, analista_pda, ativo_no_cliente")
+      .eq("client_uid", data.clientUid);
+    if (error) throw new Error(error.message);
+    return ((rows ?? []) as Array<Record<string, unknown>>)
+      .filter((r) => r.ativo_no_cliente !== false)
+      .map((r) => ({
+        id: String(r.id),
+        nome: (r.nome as string) || "Sem nome",
+        email: (r.email as string) || null,
+        whatsapp: (r.whatsapp as string) || null,
+        cargo: (r.cargo as string) || null,
+        analistaPda: r.analista_pda === true,
+      }))
+      .sort(
+        (a, b) => Number(b.analistaPda) - Number(a.analistaPda) || a.nome.localeCompare(b.nome),
+      );
+  });

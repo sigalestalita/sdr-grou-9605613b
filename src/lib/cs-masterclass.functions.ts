@@ -222,7 +222,7 @@ export const saveCsMasterclassParticipation = createServerFn({ method: "POST" })
         author_id: userId,
         event_type: "masterclass",
         channel: "masterclass",
-        title: `Masterclass — Módulo ${data.moduleId}${mod ? `: ${mod.nome}` : ""}`,
+        title: `Masterclass — ${mod ? mod.nome : `#${data.moduleId}`}`,
         description: row.participantes ? `Participantes: ${row.participantes}` : null,
         occurred_at: new Date(`${row.held_at}T12:00:00`).toISOString(),
         metadata: { module_id: data.moduleId },

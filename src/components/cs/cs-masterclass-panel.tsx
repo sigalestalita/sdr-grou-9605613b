@@ -69,7 +69,8 @@ export function CsMasterclassPanel({ clientUid }: { clientUid: string }) {
     onError: (e) => toast.error(e instanceof Error ? e.message : "Erro"),
   });
 
-  const modName = (id: number) => q.data?.modules.find((m) => m.id === id)?.nome ?? `Módulo ${id}`;
+  const modName = (id: number) =>
+    q.data?.modules.find((m) => m.id === id)?.nome ?? `Masterclass ${id}`;
   const openNew = (moduleId?: number) =>
     setForm({
       moduleId: moduleId ?? q.data?.modules[0]?.id ?? 1,
@@ -124,7 +125,7 @@ export function CsMasterclassPanel({ clientUid }: { clientUid: string }) {
             <div key={s.moduleId} className="flex items-start justify-between gap-2">
               <div className="min-w-0">
                 <p className="truncate">
-                  <span className="font-medium">Módulo {s.moduleId}</span> · {s.moduleName}
+                  <span className="font-medium">{s.moduleName}</span>
                 </p>
                 <p className="text-[11px] text-muted-foreground">{s.motivo}</p>
               </div>
@@ -157,7 +158,7 @@ export function CsMasterclassPanel({ clientUid }: { clientUid: string }) {
           >
             {d.modules.map((m) => (
               <option key={m.id} value={m.id}>
-                Módulo {m.id} — {m.nome}
+                {m.nome}
               </option>
             ))}
           </select>
@@ -227,7 +228,7 @@ export function CsMasterclassPanel({ clientUid }: { clientUid: string }) {
               >
                 <p className="truncate">
                   <GraduationCap className="mr-1 inline h-3 w-3 text-muted-foreground" />
-                  <span className="font-medium">Módulo {p.moduleId}</span> · {modName(p.moduleId)}
+                  <span className="font-medium">{modName(p.moduleId)}</span>
                 </p>
                 <p className="text-[11px] text-muted-foreground">
                   {fmt(p.heldAt)}

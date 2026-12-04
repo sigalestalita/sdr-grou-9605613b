@@ -25,6 +25,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
+import { ModelosDoCard } from "@/components/cs/modelos-do-card";
 import { ATENDIMENTOS_POR_DIA, montarSemana, primeiroDiaComVagaNova } from "@/lib/cs/semana-cs";
 import { lerAgendaTarefas } from "@/lib/cs-agenda-tarefas.functions";
 import {
@@ -44,6 +45,7 @@ import {
   ChevronRight,
   ListChecks,
   MessageSquarePlus,
+  ScrollText,
   Users,
 } from "lucide-react";
 
@@ -114,6 +116,7 @@ function CadenceKanbanCard({
   onToggle,
   onMove,
   onRegistrar,
+  onModelos,
   busy,
   diasCheios,
 }: {
@@ -123,6 +126,7 @@ function CadenceKanbanCard({
   onToggle: (done: boolean) => void;
   onMove: (weekday: number) => void;
   onRegistrar: () => void;
+  onModelos: () => void;
   busy: boolean;
   /** Dias que já têm os 8 atendimentos deste analista. */
   diasCheios: Set<number>;
@@ -190,19 +194,31 @@ function CadenceKanbanCard({
                 className="max-w-full whitespace-normal break-words border-primary/40 text-primary"
                 title={`${row.masterclass.moduleName} — ${row.masterclass.motivo}`}
               >
-                MC módulo {row.masterclass.moduleId}
+                MC {row.masterclass.moduleName}
               </Badge>
             ) : null}
           </div>
-          <button
-            type="button"
-            onClick={onRegistrar}
-            disabled={busy}
-            className="mt-2 inline-flex items-center gap-1 text-[11px] font-medium text-primary hover:underline disabled:opacity-50"
-          >
-            <MessageSquarePlus className="h-3.5 w-3.5" />
-            {done ? "Anotar observação" : "Registrar contato"}
-          </button>
+          <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1">
+            {!done && (
+              <button
+                type="button"
+                onClick={onModelos}
+                className="inline-flex items-center gap-1 text-[11px] font-medium text-primary hover:underline"
+              >
+                <ScrollText className="h-3.5 w-3.5" />
+                Modelos do playbook
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={onRegistrar}
+              disabled={busy}
+              className="inline-flex items-center gap-1 text-[11px] font-medium text-primary hover:underline disabled:opacity-50"
+            >
+              <MessageSquarePlus className="h-3.5 w-3.5" />
+              {done ? "Anotar observação" : "Registrar contato"}
+            </button>
+          </div>
           <div className="mt-2 flex min-w-0 flex-wrap gap-1">
             {[1, 2, 3, 4, 5].map((d) => (
               <button
@@ -240,6 +256,7 @@ function CsKanbanPage() {
   const fixarFn = useServerFn(fixarSemanaCs);
   const registrarFn = useServerFn(registrarContatoDoCard);
   const [registrando, setRegistrando] = useState<TaskCard | null>(null);
+  const [comModelos, setComModelos] = useState<TaskCard | null>(null);
   const [canal, setCanal] = useState<CanalDoRegistro>("ligacao");
   const [texto, setTexto] = useState("");
   const registrar = useMutation({
@@ -600,6 +617,7 @@ function CsKanbanPage() {
                   onOpen={(e) => setOpenUid(c.row.clientUid, e)}
                   onToggle={(done) => toggle(c, done)}
                   onMove={(wd) => move(c, wd)}
+                  onModelos={() => setComModelos(c)}
                   onRegistrar={() => {
                     setCanal(c.done ? "observacao" : "ligacao");
                     setTexto(c.notes ?? "");
@@ -617,6 +635,14 @@ function CsKanbanPage() {
           ))}
         </div>
       )}
+
+      <ModelosDoCard
+        row={comModelos?.row ?? null}
+        weekStart={weekStart}
+        weekday={comModelos?.weekday ?? 1}
+        aberto={!!comModelos}
+        onFechar={() => setComModelos(null)}
+      />
 
       <Dialog open={!!registrando} onOpenChange={(o) => !o && setRegistrando(null)}>
         <DialogContent className="sm:max-w-md">

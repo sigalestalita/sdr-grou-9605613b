@@ -247,57 +247,36 @@ function redRule(weeks: number, trend: CadenceTrend): Rule {
   };
 }
 
-function yellowRule(weeks: number, trend: CadenceTrend): Rule {
+/*
+ * Tom do contato pela oscilação (Playbook CS v4, Bloco 1): a tendência muda o
+ * argumento, não o intervalo.
+ */
+function tomDaTendencia(trend: CadenceTrend): string {
+  if (trend === "subindo") return "Tom de reforço: o uso está crescendo — o que está funcionando?";
   if (trend === "descendo")
-    return {
-      intervalDays: 14,
-      urgency: "urgente",
-      reason: "Desceu do verde para o amarelo — sinal de desaceleração.",
-      action: "Contato já na 2ª semana amarela: algum projeto pausou?",
-    };
-  if (trend === "subindo")
-    return {
-      intervalDays: 30,
-      urgency: "normal",
-      reason: "Subiu do vermelho para o amarelo — cliente em recuperação.",
-      action: "Contato a cada 30 dias com tom de reforço: o que reativou o uso?",
-    };
-  if (trend === "oscilando")
-    return {
-      intervalDays: 45,
-      urgency: "baixa",
-      reason: "Alternando entre amarelo e verde — provável sazonalidade saudável.",
-      action: "Contato a cada 45 dias para confirmar e documentar o padrão sazonal.",
-    };
-  if (weeks > 8)
+    return "Tom de investigação: o consumo caiu — tem projeto travado que dá para destravar?";
+  if (trend === "oscilando") return "Tom de diagnóstico: o que explica as variações de uso?";
+  return "Tom de aprofundamento: uso consistente — pronto para um novo recurso?";
+}
+
+/** Amarelo (Playbook CS v4, Bloco 5): a cada 21 dias até a 4ª semana; depois, a cada 30. */
+function yellowRule(weeks: number, trend: CadenceTrend): Rule {
+  if (weeks > 4)
     return {
       intervalDays: 30,
       urgency: "normal",
-      reason: `${weeks} semanas em amarelo (2+ meses).`,
-      action: "Contato mensal com revisão de uso mais profunda — sazonal ou estrutural?",
-    };
-  if (weeks >= 4)
-    return {
-      intervalDays: 30,
-      urgency: "normal",
-      reason: `${weeks}ª semana em amarelo.`,
-      action: "Contato a cada 30 dias com proposta concreta (Masterclass, agenda técnica).",
-    };
-  if (weeks === 3)
-    return {
-      intervalDays: 21,
-      urgency: "normal",
-      reason: "3ª semana consecutiva em amarelo.",
-      action: "Primeiro contato: investigar causa e propor próximo passo.",
+      reason: `${weeks} semanas em amarelo (1+ mês).`,
+      action: `Contato a cada 30 dias: entender o projeto atual e oferecer apoio prático. ${tomDaTendencia(trend)}`,
     };
   return {
-    intervalDays: null,
-    urgency: "nenhuma",
-    reason: `${weeks}ª semana em amarelo — sem contato ativo, apenas observar.`,
-    action: "Observar a próxima leitura da sinaleira.",
+    intervalDays: 21,
+    urgency: "normal",
+    reason: `${weeks}ª semana em amarelo.`,
+    action: `Contato a cada 21 dias: diagnosticar o projeto antes de oferecer (masterclass do tag_uso). ${tomDaTendencia(trend)}`,
   };
 }
 
+/** Verde (Playbook CS v4, Bloco 5): a cada 45 dias; após 8 semanas, a cada 60. */
 function greenRule(weeks: number, trend: CadenceTrend, consumo: number | null): Rule {
   if (consumo !== null && consumo >= 140)
     return {
@@ -307,42 +286,18 @@ function greenRule(weeks: number, trend: CadenceTrend, consumo: number | null): 
       action: "Contato imediato e acionar Executivo — janela de expansão aberta.",
       escalate: "executivo",
     };
-  if (trend === "oscilando")
-    return {
-      intervalDays: 45,
-      urgency: "baixa",
-      reason: "Alternando verde e amarelo sem cair em vermelho — padrão sazonal positivo.",
-      action: "Contato a cada 45 dias — documentar o padrão para usar na renovação.",
-    };
   if (weeks > 8)
     return {
       intervalDays: 60,
       urgency: "baixa",
-      reason: `${weeks} semanas em verde — cliente consolidado.`,
-      action: "Contato a cada 60 dias, tom estratégico sobre o próximo ciclo.",
-    };
-  if (weeks >= 4)
-    return {
-      intervalDays: 45,
-      urgency: "normal",
-      reason: `${weeks}ª semana em verde.`,
-      action: "Contato a cada 45 dias — aprofundar caso de uso e criar gancho de expansão.",
-    };
-  if (weeks === 3)
-    return {
-      intervalDays: 21,
-      urgency: "normal",
-      reason:
-        trend === "subindo"
-          ? "3ª semana verde após subida do amarelo."
-          : "3ª semana verde consecutiva.",
-      action: "Check-in de sucesso: o que está puxando o crescimento de uso?",
+      reason: `${weeks} semanas em verde — sustentação.`,
+      action: `Contato a cada 60 dias: expansão e relatórios avançados, cases como inspiração. ${tomDaTendencia(trend)}`,
     };
   return {
-    intervalDays: null,
-    urgency: "nenhuma",
-    reason: `${weeks}ª semana em verde — confirmar que não é pico pontual.`,
-    action: "Observar a próxima leitura da sinaleira.",
+    intervalDays: 45,
+    urgency: "normal",
+    reason: `${weeks}ª semana em verde.`,
+    action: `Contato a cada 45 dias: reconhecer o bom uso e propor aprofundamento. ${tomDaTendencia(trend)}`,
   };
 }
 
@@ -396,11 +351,13 @@ export function computeCadence(input: CadenceInput): CadencePlan {
       action: "Fila de reativação: tratar como recompra com o Executivo, não como uso baixo.",
     };
   else
+    // Playbook CS v4, Bloco 5: N/D depois da carência = contato de diagnóstico, urgente.
     rule = {
-      intervalDays: null,
-      urgency: "nenhuma",
-      reason: "Sem leitura de sinaleira nas últimas semanas.",
-      action: "Verificar sincronização da sinaleira antes de agir.",
+      intervalDays: 5,
+      urgency: "urgente",
+      reason: "Sem dado de uso depois dos 60 dias de carência.",
+      action:
+        "Contato de diagnóstico: o cliente está acessando? Pesquisa dos 4 motivos (certificação, responsável saiu, não resolveu, dificuldade de uso).",
     };
 
   /*
