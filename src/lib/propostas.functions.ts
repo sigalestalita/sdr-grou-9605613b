@@ -21,6 +21,7 @@ import {
 import { MAX_AVISOS_EMAILS, normalizarEmails } from "@/lib/propostas/avisos-email";
 import { valoresDosSlidesZ } from "@/lib/propostas/campo-valor-z";
 import { remetenteDaProposta } from "@/lib/propostas/remetente";
+import type { EtapaDoFunil } from "@/lib/comercial/etapa-proposta";
 
 /*
  * Propostas comerciais e seus modelos (lado logado). O cliente entra pela
@@ -967,6 +968,54 @@ export const salvarAvisosEmails = createServerFn({ method: "POST" })
     return { ok: true, emails };
   });
 
+/**
+ * Envio da proposta no negócio: registra no histórico e, quando o envio é de
+ * verdade (e-mail; WhatsApp quando sair pelo Compass), leva o negócio para a
+ * etapa de envio de proposta — só para frente, e a etapa segue mudável à mão.
+ */
+async function registrarEnvioNoNegocio(
+  db: SupabaseClient,
+  userId: string,
+  propostaId: string,
+  envio: { canal: string; para: string | null; avancarEtapa: boolean },
+) {
+  const { data: p } = await db
+    .from("propostas")
+    .select("deal_id, numero, versao")
+    .eq("id", propostaId)
+    .maybeSingle();
+  const prop = p as { deal_id: string | null; numero: number; versao: number } | null;
+  if (!prop?.deal_id) return;
+  await db.from("deal_activities").insert({
+    deal_id: prop.deal_id,
+    tipo: "proposta",
+    descricao: `Proposta nº ${prop.numero} · v${prop.versao} enviada por ${envio.canal}${envio.para ? ` para ${envio.para}` : ""}.`,
+    author_id: userId,
+    occurred_at: new Date().toISOString(),
+  });
+  if (!envio.avancarEtapa) return;
+  const { data: deal } = await db
+    .from("deals")
+    .select("pipeline_id, stage_id, status")
+    .eq("id", prop.deal_id)
+    .maybeSingle();
+  const d = deal as { pipeline_id: string | null; stage_id: string | null; status: string } | null;
+  if (!d?.pipeline_id || d.status !== "open") return;
+  const { data: etapas } = await db
+    .from("pipeline_stages")
+    .select("id, slug, nome, kind")
+    .eq("pipeline_id", d.pipeline_id);
+  const { etapaAoEnviarProposta } = await import("@/lib/comercial/etapa-proposta");
+  const alvo = etapaAoEnviarProposta((etapas ?? []) as EtapaDoFunil[], d.stage_id);
+  // A mudança de etapa vira atividade sozinha, pelo gatilho do banco.
+  if (alvo)
+    await db
+      .from("deals")
+      .update({ stage_id: alvo, updated_at: new Date().toISOString() })
+      .eq("id", prop.deal_id)
+      .eq("status", "open");
+}
+
 /** Marca como enviada (quando o executivo manda o link por fora: WhatsApp, cópia). */
 export const marcarPropostaEnviada = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
@@ -993,6 +1042,13 @@ export const marcarPropostaEnviada = createServerFn({ method: "POST" })
     if (data.para) patch.enviada_para = data.para;
     const { error } = await db.from("propostas").update(patch).eq("id", data.id);
     if (error) throw new Error(error.message);
+    // Link aberto no WhatsApp (wa.me) ou copiado: fica no histórico, mas não
+    // confirma o envio, então a etapa não muda sozinha.
+    await registrarEnvioNoNegocio(db, context.userId, data.id, {
+      canal: data.para === "WhatsApp" ? "WhatsApp (link aberto)" : "link copiado",
+      para: null,
+      avancarEtapa: false,
+    }).catch(() => undefined);
     return { ok: true };
   });
 
@@ -1078,6 +1134,11 @@ ${esc(data.mensagem).replace(/\n/g, "<br>")}
       patch.enviada_por = context.userId;
     }
     await db.from("propostas").update(patch).eq("id", data.id);
+    await registrarEnvioNoNegocio(db, context.userId, data.id, {
+      canal: "e-mail",
+      para: data.para,
+      avancarEtapa: true,
+    }).catch((e) => console.error("[proposta] histórico/etapa do envio:", e));
     return { ok: true, link };
   });
 

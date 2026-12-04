@@ -135,7 +135,11 @@ function LinhaProposta({
   const link = linkDaProposta(p.token);
   const doRd = !!(p.rdProposalId || p.rdPublicUrl);
   const ativa = !doRd && !["substituida", "cancelada"].includes(p.status);
-  const atualizar = () => qc.invalidateQueries({ queryKey: ["propostas", dealId] });
+  const atualizar = () => {
+    qc.invalidateQueries({ queryKey: ["propostas", dealId] });
+    // O envio entra no histórico do negócio (e pode mudar a etapa).
+    qc.invalidateQueries({ queryKey: ["negocio", dealId] });
+  };
   const [apresentando, setApresentando] = useState(false);
   const [historico, setHistorico] = useState(false);
   const nSlides = p.conteudo.apresentacao?.slides?.length ?? 0;
@@ -1015,8 +1019,10 @@ function EmailDialog({
   const enviar = useMutation({
     mutationFn: () => fn({ data: { id: p.id, para, assunto, mensagem: msg } }),
     onSuccess: () => {
-      toast.success("Proposta enviada");
+      toast.success("Proposta enviada · registrada no histórico do negócio");
       qc.invalidateQueries({ queryKey: ["propostas", dealId] });
+      qc.invalidateQueries({ queryKey: ["negocio", dealId] });
+      qc.invalidateQueries({ queryKey: ["comercial-pipeline"] });
       onClose();
     },
     onError: (e) => toast.error(e instanceof Error ? e.message : "Erro"),
