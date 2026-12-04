@@ -2,7 +2,7 @@
  * Masterclasses — principal entrega proativa do CS (45 min, gratuitas,
  * conduzidas pelos analistas). Catálogo, regra de oferta por cor/tempo e
  * marcos de sucesso vêm de cs_settings.masterclass; aqui ficam os padrões
- * do playbook da Marcela e a lógica pura (sugestão + marcos), testável.
+ * do Playbook CS v4 e a lógica pura (sugestão + marcos), testável.
  */
 import type { CsSignal } from "@/lib/cs-types";
 
@@ -49,105 +49,114 @@ export type MasterclassConfig = {
   sucesso: { primeiro: SuccessRule; segundo: SuccessRule };
 };
 
+/*
+ * Portfólio do Playbook CS v4 (Bloco 8) e matriz de oferta (Blocos 2 e 4).
+ * Trocou os 6 módulos numerados em 04/12/2026; não havia participação
+ * registrada com os ids antigos.
+ */
 export const DEFAULT_MASTERCLASS_CONFIG: MasterclassConfig = {
   modulos: [
     {
       id: 1,
-      nome: "Fundamentos do PDA e Autoconhecimento",
+      nome: "Construção de Cargos",
       descricao:
-        "Clientes novos, com analista recém-certificado ou que voltaram após período de baixo uso.",
-    },
-    {
-      id: 2,
-      nome: "Seleção e Onboarding Inteligente",
-      descricao:
-        "Clientes com tag_uso = recrutamento que ainda não exploram o PDA no processo seletivo de forma estruturada.",
+        "Clientes em recrutamento, amarelo ou vermelho: recrutar mais rápido e com mais assertividade.",
       tag_uso: "recrutamento",
     },
     {
+      id: 2,
+      nome: "Refresh PDA",
+      descricao: "Certificação antiga ou retomada depois de pausa, sem projeto ativo.",
+    },
+    {
       id: 3,
-      nome: "Desenvolvimento e Engajamento",
+      nome: "PDI com PDA",
       descricao:
-        "Clientes com tag_uso = desenvolvimento que querem usar o PDA para PDI e planos de crescimento.",
+        "Clientes em desenvolvimento, verde ou amarelo: PDI baseado em dados comportamentais.",
       tag_uso: "desenvolvimento",
     },
     {
       id: 4,
-      nome: "Demanda de Equipes e Cultura Organizacional",
-      descricao:
-        "Clientes com equipes maiores ou projetos de cultura que já têm volume de dados na plataforma.",
+      nome: "Feedback 360",
+      descricao: "Clientes verdes com projeto de liderança.",
     },
     {
       id: 5,
-      nome: "Liderança e Sucessão",
-      descricao: "Clientes com programas formais de liderança ou planejamento de sucessão.",
+      nome: "Relatórios PDA",
+      descricao: "Vermelho (não está usando) ou amarelo (não explorou os relatórios).",
     },
     {
       id: 6,
-      nome: "RH como Consultor Interno",
-      descricao:
-        "Clientes maduros — geralmente acima de 6 meses de uso — que querem o PDA como ferramenta estratégica.",
+      nome: "Tendências Grupais",
+      descricao: "Verde consolidado, com o time mapeado.",
+    },
+    {
+      id: 7,
+      nome: "TOV (Orientação Vocacional)",
+      descricao: "Jovens aprendizes ou transição de carreira.",
+    },
+    {
+      id: 8,
+      nome: "Devolutiva em Grupo",
+      descricao: "Muitos colaboradores mapeados: devolutiva para várias pessoas ao mesmo tempo.",
+    },
+    {
+      id: 9,
+      nome: "Refresh DG",
+      descricao: "Quem já fez a Devolutiva em Grupo e precisa revisar a metodologia.",
     },
   ],
   regras: [
     {
-      id: "verde-3-4",
-      cor: "verde",
-      semanas_min: 3,
-      semanas_max: 4,
-      modulos: [4, 5],
-      motivo: "Cliente em alta — conversa estratégica",
-    },
-    {
-      id: "verde-8",
-      cor: "verde",
-      semanas_min: 8,
-      modulos: [6],
-      motivo: "Cliente consolidado — aprofundar uso",
-    },
-    {
-      id: "amarelo-3",
-      cor: "amarelo",
-      semanas_min: 3,
-      semanas_max: 7,
-      modulos: [],
-      usar_tag_uso: true,
-      motivo: "Reativar uso com conteúdo relevante (primeira abordagem)",
-    },
-    {
-      id: "amarelo-8",
-      cor: "amarelo",
-      semanas_min: 8,
-      modulos: [4],
-      motivo: "Ampliar perspectiva do uso",
+      id: "vermelho",
+      cor: "vermelho",
+      semanas_min: 1,
+      modulos: [5],
+      motivo: "Vermelho: mostrar o que a plataforma realmente resolve",
     },
     {
       id: "vermelho-analista",
       cor: "vermelho",
       causa: "analista_novo",
-      modulos: [1],
-      motivo: "Capacitar o novo analista",
+      modulos: [2],
+      motivo: "Responsável novo: retomar os conceitos",
     },
     {
       id: "vermelho-projeto",
       cor: "vermelho",
       causa: "falta_projeto",
-      modulos: [2, 3],
-      motivo: "Criar novo caso de uso concreto",
+      modulos: [],
+      usar_tag_uso: true,
+      motivo: "Criar caso de uso concreto",
     },
     {
-      id: "vermelho-valor",
-      cor: "vermelho",
-      causa: "nao_ve_valor",
-      modulos: [6],
-      motivo: "Elevar a conversa para estratégia",
+      id: "amarelo",
+      cor: "amarelo",
+      semanas_min: 1,
+      modulos: [],
+      usar_tag_uso: true,
+      motivo: "Amarelo: masterclass do foco do cliente depois do diagnóstico",
+    },
+    {
+      id: "amarelo-relatorios",
+      cor: "amarelo",
+      semanas_min: 5,
+      modulos: [5],
+      motivo: "Amarelo: relatórios que o cliente ainda não explorou",
+    },
+    {
+      id: "verde",
+      cor: "verde",
+      semanas_min: 1,
+      modulos: [6, 4],
+      motivo: "Verde: aprofundamento (relatórios avançados, liderança)",
     },
     {
       id: "analista-novo",
       cor: "qualquer",
       analista_novo_dias: 60,
-      modulos: [1],
-      motivo: "Analista PDA novo registrado — capacitar o novo analista",
+      modulos: [2],
+      motivo: "Analista PDA novo — Refresh PDA",
     },
     {
       id: "mes-3",
@@ -161,13 +170,15 @@ export const DEFAULT_MASTERCLASS_CONFIG: MasterclassConfig = {
       id: "mes-6",
       cor: "qualquer",
       mes_contrato: 6,
-      modulos: [4, 5],
+      modulos: [6, 4],
       motivo: "Marco de maturidade (mês 6 do contrato)",
     },
   ],
   sucesso: {
-    primeiro: { modulos: [1, 2, 3], participacoes: 2, usos: 1 },
-    segundo: { modulos: [5], participacoes: 1, usos: 1 },
+    // 1º sucesso: 2 masterclasses de base (Cargos, PDI, Relatórios) + uso em projeto real.
+    primeiro: { modulos: [1, 3, 5], participacoes: 2, usos: 1 },
+    // 2º sucesso: liderança (Feedback 360) com uso comprovado.
+    segundo: { modulos: [4], participacoes: 1, usos: 1 },
   },
 };
 

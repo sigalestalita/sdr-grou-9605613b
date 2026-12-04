@@ -402,7 +402,7 @@ describe("gravar a atualização do sync", () => {
     expect(db.updates.map((u) => u.id)).toEqual(["aberto"]);
     expect(tarefas.find((t) => t.id === "aberto")).toMatchObject({
       color: "verde",
-      urgency: "nenhuma",
+      urgency: "normal", // v4: verde tem contato desde a 1ª semana (45 dias)
     });
     expect(tarefas.find((t) => t.id === "aberto")?.title).not.toContain("vermelho");
     expect(tarefas.find((t) => t.id === "concluido")).toMatchObject({

@@ -6,63 +6,47 @@ import {
   weeksInColor,
 } from "./masterclass";
 
+/* Portfólio do Playbook CS v4: 1 Construção de Cargos · 2 Refresh PDA · 3 PDI ·
+ * 4 Feedback 360 · 5 Relatórios · 6 Tendências Grupais · 7 TOV · 8 DG · 9 Refresh DG */
 const now = new Date("2026-09-09T12:00:00Z");
 const ids = (s: ReturnType<typeof suggestMasterclasses>) => s.map((x) => x.moduleId);
+const semMarco = { diagCause: null, contractStart: null, now };
 
-describe("regra de oferta por cor e tempo", () => {
-  it("verde 3–4 semanas → 4 ou 5; verde 8+ → 6", () => {
+describe("regra de oferta por cor (Playbook v4)", () => {
+  it("verde → Tendências Grupais e Feedback 360", () => {
+    expect(
+      ids(suggestMasterclasses({ ...semMarco, history: ["verde", "verde"], tagUso: null }, [])),
+    ).toEqual([6, 4]);
+  });
+  it("amarelo → masterclass do foco; depois de 1 mês, Relatórios", () => {
+    const h = ["verde", "amarelo", "amarelo"];
+    expect(
+      ids(suggestMasterclasses({ ...semMarco, history: h, tagUso: "recrutamento" }, [])),
+    ).toEqual([1]);
+    expect(ids(suggestMasterclasses({ ...semMarco, history: h, tagUso: "ambos" }, []))).toEqual([
+      1, 3,
+    ]);
     expect(
       ids(
         suggestMasterclasses(
-          {
-            history: ["amarelo", "verde", "verde", "verde"],
-            tagUso: null,
-            diagCause: null,
-            contractStart: null,
-            now,
-          },
+          { ...semMarco, history: Array(6).fill("amarelo"), tagUso: "desenvolvimento" },
           [],
         ),
       ),
-    ).toEqual([4, 5]);
-    expect(
-      ids(
-        suggestMasterclasses(
-          {
-            history: Array(8).fill("verde"),
-            tagUso: null,
-            diagCause: null,
-            contractStart: null,
-            now,
-          },
-          [],
-        ),
-      ),
-    ).toEqual([6]);
+    ).toEqual([3, 5]);
   });
-  it("amarelo 3 semanas → módulo da tag_uso; ambos → 2 e 3; sem tag → nada", () => {
-    const base = {
-      history: ["verde", "amarelo", "amarelo", "amarelo"],
-      diagCause: null,
-      contractStart: null,
-      now,
-    };
-    expect(ids(suggestMasterclasses({ ...base, tagUso: "recrutamento" }, []))).toEqual([2]);
-    expect(ids(suggestMasterclasses({ ...base, tagUso: "ambos" }, []))).toEqual([2, 3]);
-    expect(ids(suggestMasterclasses({ ...base, tagUso: null }, []))).toEqual([]);
-  });
-  it("vermelho depende da causa do diagnóstico", () => {
+  it("vermelho → Relatórios; causa muda o complemento", () => {
     const base = {
       history: ["vermelho", "vermelho"],
       tagUso: "desenvolvimento",
       contractStart: null,
       now,
     };
-    expect(ids(suggestMasterclasses({ ...base, diagCause: "analista_novo" }, []))).toEqual([1]);
-    expect(ids(suggestMasterclasses({ ...base, diagCause: "falta_projeto" }, []))).toEqual([2, 3]);
-    expect(ids(suggestMasterclasses({ ...base, diagCause: null }, []))).toEqual([]);
+    expect(ids(suggestMasterclasses({ ...base, diagCause: null }, []))).toEqual([5]);
+    expect(ids(suggestMasterclasses({ ...base, diagCause: "analista_novo" }, []))).toEqual([5, 2]);
+    expect(ids(suggestMasterclasses({ ...base, diagCause: "falta_projeto" }, []))).toEqual([5, 3]);
   });
-  it("marcos de contrato valem para qualquer cor e tiram módulos já feitos", () => {
+  it("marcos de contrato e masterclass já feita", () => {
     const mes3 = suggestMasterclasses(
       {
         history: ["verde"],
@@ -71,14 +55,17 @@ describe("regra de oferta por cor e tempo", () => {
         contractStart: "2026-06-25",
         now,
       },
-      [{ module_id: 2, held_at: "2026-08-01", used_in_project: false }],
+      [
+        { module_id: 1, held_at: "2026-08-01", used_in_project: false },
+        { module_id: 6, held_at: "2026-08-01", used_in_project: false },
+      ],
     );
-    expect(ids(mes3)).toEqual([]); // módulo 2 já feito
+    expect(ids(mes3)).toEqual([4]);
     const mes6 = suggestMasterclasses(
-      { history: ["amarelo"], tagUso: null, diagCause: null, contractStart: "2026-03-20", now },
+      { history: ["preto"], tagUso: null, diagCause: null, contractStart: "2026-03-20", now },
       [],
     );
-    expect(ids(mes6)).toEqual([4, 5]);
+    expect(ids(mes6)).toEqual([6, 4]);
     expect(mes6[0].motivo).toMatch(/maturidade/);
   });
   it("helpers", () => {
@@ -92,23 +79,23 @@ describe("regra de oferta por cor e tempo", () => {
 });
 
 describe("marcos de sucesso", () => {
-  it("1º Sucesso: 2 dos módulos 1–3 e um uso real; 2º: módulo 5 usado", () => {
+  it("1º: 2 entre Cargos, PDI e Relatórios + uso real; 2º: Feedback 360 usado", () => {
     const p = [
       { module_id: 1, held_at: "2026-05-10", used_in_project: false },
       { module_id: 1, held_at: "2026-05-20", used_in_project: false }, // repetido não conta
     ];
     expect(computeMilestones(p)).toEqual({ primeiro: null, segundo: null });
     p.push({
-      module_id: 2,
+      module_id: 3,
       held_at: "2026-06-01",
       used_in_project: true,
       used_at: "2026-06-15",
     } as never);
     expect(computeMilestones(p).primeiro).toBe("2026-06-15");
-    p.push({ module_id: 5, held_at: "2026-07-01", used_in_project: false });
+    p.push({ module_id: 4, held_at: "2026-07-01", used_in_project: false });
     expect(computeMilestones(p).segundo).toBeNull();
     p[p.length - 1] = {
-      module_id: 5,
+      module_id: 4,
       held_at: "2026-07-01",
       used_in_project: true,
       used_at: "2026-08-01",

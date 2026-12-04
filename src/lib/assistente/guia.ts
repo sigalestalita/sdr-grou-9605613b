@@ -208,7 +208,7 @@ export const TELAS: TelaDoGuia[] = [
     rota: "/cs-kanban",
     nome: "Kanban semanal (CS)",
     area: "CS",
-    texto: `Kanban da cadência do CS: o que fazer com cada cliente em cada dia da semana, segundo o Playbook, com check por ação. Filtre por "Minha carteira" ou "Todos os analistas", por funil e por Empresas ou Consultorias, navegue entre semanas e busque cliente. Marcar o check conclui a ação.`,
+    texto: `Kanban da cadência do CS (Playbook CS v4): o que fazer com cada cliente na semana, com os atendimentos espalhados pelos 5 dias úteis. Filtre por "Minha carteira" ou "Todos os analistas", navegue entre semanas e busque cliente. Em cada card, "Modelos do playbook" mostra as mensagens indicadas para o momento do cliente (cor, semanas, carência, foco), com o contato, o texto preenchido e botões para abrir no WhatsApp/e-mail ou copiar; "Marcar como enviado" registra na ficha e conclui o card. "Registrar contato" conclui com o canal escolhido; "Só observação" anota sem concluir. O check também conta como contato.`,
   },
   {
     rota: "/cs-sinaleira",
