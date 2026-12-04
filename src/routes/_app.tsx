@@ -116,6 +116,8 @@ const NAV_OBJECTS: NavItem[] = [
   { to: "/comercial-pipeline", label: "Negócios", icon: BriefcaseBusiness, also: ["/negocio"] },
   // Tarefas de cada pessoa, de todos os times (CS, SDR e negócios numa lista só).
   { to: "/tarefas", label: "Tarefas", icon: ListChecks, also: ["/cs-follow-ups"] },
+  // Sinaleira de Créditos PDA: todos os times enxergam (antes só o CS).
+  { to: "/cs-sinaleira", label: "Sinaleira PDA", icon: Gauge },
   // "Jornada do cliente" saiu do menu a pedido da gestão (a tela /jornada
   // continua existindo para links antigos).
 ];
@@ -207,7 +209,6 @@ const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
     items: [
       { to: "/cs-kanban", label: "Kanban semanal", icon: KanbanIcon, team: "cs" },
       { to: "/cs-cadencia", label: "Cadência e sinaleira", icon: Activity, team: "cs" },
-      { to: "/cs-sinaleira", label: "Sinaleira PDA", icon: Gauge, team: "cs" },
       { to: "/cs-consultorias", label: "Consultorias", icon: Handshake, team: "cs" },
       {
         to: "/empresas-parecidas",

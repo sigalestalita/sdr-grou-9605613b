@@ -207,7 +207,6 @@ const ROUTE_ACCESS: RouteAccess[] = [
   { prefix: "/cs-configuracoes", teams: ["cs"] },
   { prefix: "/cs-dashboard", teams: ["cs"] },
   { prefix: "/cs-cadencia", teams: ["cs"] },
-  { prefix: "/cs-sinaleira", teams: ["cs"] },
   { prefix: "/cs-kanban", teams: ["cs"] },
   { prefix: "/cs-playbook", teams: ["cs"] },
   { prefix: "/cs-agenda", teams: ["cs"] },
