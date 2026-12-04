@@ -300,10 +300,26 @@ export const painelDeTickets = createServerFn({ method: "GET" })
       .order("created_at", { ascending: false })
       .limit(2000);
     if (error) throw new Error(error.message);
-    const [{ data: perfis }, { data: gestor }] = await Promise.all([
+    const conversas = [
+      ...new Set(
+        ((rows ?? []) as Array<{ conversation_id: string | null }>)
+          .map((r) => r.conversation_id)
+          .filter((c): c is string => !!c),
+      ),
+    ];
+    const [{ data: perfis }, { data: gestor }, { data: contasDasConversas }] = await Promise.all([
       supabase.from("profiles").select("id, full_name, email"),
       supabase.rpc("is_manager", { _user_id: userId }),
+      conversas.length
+        ? supabase.from("whatsapp_conversations").select("id, account_id").in("id", conversas)
+        : Promise.resolve({ data: [] as Array<{ id: string; account_id: string | null }> }),
     ]);
+    const contaDa = new Map(
+      ((contasDasConversas ?? []) as Array<{ id: string; account_id: string | null }>).map((c) => [
+        c.id,
+        c.account_id,
+      ]),
+    );
     const nomeDe = new Map(
       (perfis ?? []).map((p) => [p.id as string, (p.full_name || p.email || p.id) as string]),
     );
@@ -316,6 +332,9 @@ export const painelDeTickets = createServerFn({ method: "GET" })
         clientUid: t.client_uid as string,
         empresa: cliente?.nome_empresa ?? (t.client_uid as string),
         conversationId: (t.conversation_id as string | null) ?? null,
+        contaDaConversa: t.conversation_id
+          ? (contaDa.get(t.conversation_id as string) ?? null)
+          : null,
         canal: t.canal as string,
         titulo: t.titulo as string,
         descricao: (t.descricao as string | null) ?? null,

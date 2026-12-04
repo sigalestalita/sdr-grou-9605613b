@@ -564,7 +564,13 @@ function TicketsPage() {
                   </Button>
                   {ticket.conversationId && (
                     <Button asChild variant="outline" size="sm">
-                      <Link to="/whatsapp" search={{ c: ticket.conversationId }}>
+                      <Link
+                        to="/whatsapp"
+                        search={{
+                          c: ticket.conversationId,
+                          ...(ticket.contaDaConversa ? { conta: ticket.contaDaConversa } : {}),
+                        }}
+                      >
                         <MessageCircle className="mr-1.5 h-4 w-4" /> Abrir conversa
                       </Link>
                     </Button>
