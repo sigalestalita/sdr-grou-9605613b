@@ -695,6 +695,11 @@ function GerarPropostaDialog({
   const [obs, setObs] = useState("");
   const [pdf, setPdf] = useState<File | null>(null);
   const { anexar, progresso } = useAnexarApresentacao();
+  // Apresentação: da apresentação comercial (acervo, com valores editáveis) ou PDF próprio.
+  const [modoAp, setModoAp] = useState<"acervo" | "pdf">("acervo");
+  const [apAcervo, setApAcervo] = useState<Apresentacao | null>(null);
+  const [vendoValores, setVendoValores] = useState(false);
+  const salvarApFn = useServerFn(salvarApresentacao);
 
   useEffect(() => {
     if (!data) return;
@@ -734,7 +739,27 @@ function GerarPropostaDialog({
     },
     onSuccess: async (r) => {
       qc.invalidateQueries({ queryKey: ["propostas", dealId] });
-      if (!pdf) {
+      if (modoAp === "acervo" && apAcervo) {
+        try {
+          await salvarApFn({ data: { id: r.id, apresentacao: apAcervo } });
+          // Saindo de um PDF próprio da versão anterior: os arquivos dele saem.
+          const { apagarArquivosDaProposta } =
+            await import("@/lib/propostas/apresentacao-arquivos");
+          await apagarArquivosDaProposta(r.id).catch(() => undefined);
+          toast.success(
+            `Proposta nº ${r.numero} ${editar ? "atualizada" : "gerada"} com ${apAcervo.slides.length} slides`,
+          );
+        } catch (e) {
+          toast.error(
+            `Proposta nº ${r.numero} gerada, mas a apresentação falhou: ${e instanceof Error ? e.message : "erro"}. Tente de novo em “Anexar apresentação”.`,
+          );
+        }
+        qc.invalidateQueries({ queryKey: ["propostas", dealId] });
+        window.open(`${linkDaProposta(r.token)}?previa=1`, "_blank");
+        onClose();
+        return;
+      }
+      if (modoAp === "acervo" || !pdf) {
         toast.success(`Proposta nº ${r.numero} ${editar ? "atualizada" : "gerada"}`);
         window.open(`${linkDaProposta(r.token)}?previa=1`, "_blank");
         onClose();
@@ -764,7 +789,9 @@ function GerarPropostaDialog({
 
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
+      <DialogContent
+        className={`max-h-[90vh] overflow-y-auto ${modoAp === "acervo" ? "sm:max-w-2xl" : "sm:max-w-lg"}`}
+      >
         <DialogHeader>
           <DialogTitle>
             {editar ? `Editar proposta nº ${editar.numero}` : "Gerar proposta"}
@@ -845,12 +872,90 @@ function GerarPropostaDialog({
               <Textarea rows={3} value={obs} onChange={(e) => setObs(e.target.value)} />
             </div>
             {(!editar || editar.status === "rascunho") && (
-              <div className="space-y-1">
+              <div className="space-y-2">
                 <Label className="text-[11px]">
-                  Apresentação em slides (opcional; sem PDF, mantém a da versão anterior, se houver)
+                  Apresentação em slides (opcional; sem escolher, mantém a da versão anterior, se
+                  houver)
                 </Label>
-                <EscolherPdf arquivo={pdf} onArquivo={setPdf} desabilitado={gerar.isPending} />
-                {progresso && <p className="text-[12px] text-muted-foreground">{progresso}</p>}
+                <div className="flex rounded-full bg-muted p-1 text-[12.5px]">
+                  {(
+                    [
+                      ["acervo", "Da apresentação comercial"],
+                      ["pdf", "PDF próprio"],
+                    ] as const
+                  ).map(([m, rotulo]) => (
+                    <button
+                      key={m}
+                      type="button"
+                      disabled={gerar.isPending}
+                      onClick={() => setModoAp(m)}
+                      className={`flex-1 rounded-full px-3 py-1 ${modoAp === m ? "bg-card font-semibold shadow-sm" : "text-muted-foreground"}`}
+                    >
+                      {rotulo}
+                    </button>
+                  ))}
+                </div>
+                {modoAp === "pdf" ? (
+                  <>
+                    <EscolherPdf arquivo={pdf} onArquivo={setPdf} desabilitado={gerar.isPending} />
+                    {progresso && <p className="text-[12px] text-muted-foreground">{progresso}</p>}
+                  </>
+                ) : apAcervo ? (
+                  <div className="space-y-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-md bg-muted/60 px-3 py-2 text-[12.5px]">
+                      <span>
+                        <strong>{apAcervo.titulo}</strong> · {apAcervo.slides.length} slides
+                        {Object.keys(apAcervo.valores ?? {}).length
+                          ? ` · ${Object.keys(apAcervo.valores ?? {}).length} com valores`
+                          : ""}
+                      </span>
+                      <span className="flex gap-1">
+                        {Object.keys(apAcervo.valores ?? {}).length > 0 && (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            className="h-7"
+                            onClick={() => setVendoValores((v) => !v)}
+                          >
+                            {vendoValores ? "Fechar valores" : "Editar valores"}
+                          </Button>
+                        )}
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          className="h-7"
+                          onClick={() => {
+                            setApAcervo(null);
+                            setVendoValores(false);
+                          }}
+                        >
+                          Trocar slides
+                        </Button>
+                      </span>
+                    </div>
+                    {vendoValores && (
+                      <EditarValoresDosSlides
+                        apresentacao={apAcervo}
+                        ocupado={false}
+                        rotulo="Usar estes valores"
+                        onSalvar={(ap) => {
+                          setApAcervo(ap);
+                          setVendoValores(false);
+                          toast.success("Valores prontos: entram quando você gerar a proposta");
+                        }}
+                      />
+                    )}
+                  </div>
+                ) : (
+                  <EscolherDoAcervo
+                    itens={data.itensNomes ?? []}
+                    ocupado={gerar.isPending}
+                    onUsar={(ap) => {
+                      setApAcervo(ap);
+                      setVendoValores(Object.keys(ap.valores ?? {}).length > 0);
+                    }}
+                  />
+                )}
               </div>
             )}
           </div>

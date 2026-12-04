@@ -600,6 +600,8 @@ export const dadosParaProposta = createServerFn({ method: "GET" })
       negocio: String(d.nome ?? ""),
       empresa: emp?.nome ?? null,
       temItens: linhas.length > 0,
+      /** Nomes dos itens: sugerem os programas da apresentação comercial. */
+      itensNomes: linhas.map((l) => l.nome),
       contatos: [...contatos.values()].sort((a, b) => Number(b.principal) - Number(a.principal)),
       modelos: ms,
       sugeridos,

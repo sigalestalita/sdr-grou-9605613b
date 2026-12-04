@@ -12,10 +12,12 @@ export function EditarValoresDosSlides({
   apresentacao,
   ocupado,
   onSalvar,
+  rotulo = "Salvar valores",
 }: {
   apresentacao: Apresentacao;
   ocupado: boolean;
   onSalvar: (ap: Apresentacao) => void;
+  rotulo?: string;
 }) {
   const miniaturas = useMiniaturasDoAcervo();
   const [valores, setValores] = useState<Record<string, CampoDeValor[]>>(() =>
@@ -73,7 +75,7 @@ export function EditarValoresDosSlides({
           disabled={ocupado || !mudou}
           onClick={() => onSalvar({ ...apresentacao, valores })}
         >
-          {ocupado ? "Salvando…" : "Salvar valores"}
+          {ocupado ? "Salvando…" : rotulo}
         </Button>
       </div>
     </div>
