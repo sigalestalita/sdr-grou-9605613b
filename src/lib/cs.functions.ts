@@ -240,10 +240,6 @@ export const getCsClient = createServerFn({ method: "GET" })
     if (!client.data) throw new Error("Cliente não encontrado");
 
     // Canais de atendimento: e-mails redirecionados, agenda (Calendly) e WhatsApp.
-    const digits = (v?: string | null) => (v ?? "").replace(/\D/g, "");
-    const phones = Array.from(
-      new Set((contacts.data ?? []).map((c) => digits(c.whatsapp)).filter((p) => p.length >= 8)),
-    );
 
     const [emailsRes, agendaRes] = await Promise.all([
       supabase
@@ -264,6 +260,13 @@ export const getCsClient = createServerFn({ method: "GET" })
         .limit(200),
     ]);
 
+    /*
+     * WhatsApp da empresa: as mesmas conversas da aba "WhatsApp" da ficha
+     * (src/lib/empresa/conversas-da-empresa.ts) — ligadas ao cliente, com
+     * leads da empresa ou com o telefone de qualquer contato dela, em todos
+     * os números da Grou. Antes só entrava quem tinha o telefone exato no
+     * contato do CS e conversa com lead.
+     */
     let waMessages: {
       id: string;
       body: string | null;
@@ -271,41 +274,65 @@ export const getCsClient = createServerFn({ method: "GET" })
       sender_user_id: string | null;
       message_type: string;
       created_at: string;
-      lead_id: string;
+      lead_id: string | null;
       phone?: string | null;
       contact_name?: string | null;
     }[] = [];
-    if (phones.length > 0) {
-      const { data: waContacts } = await supabase
-        .from("whatsapp_contacts")
-        .select("lead_id, phone, name")
-        .in("phone", phones);
-      const byLead = new Map<string, { phone: string; name: string | null }>();
-      for (const c of waContacts ?? []) {
-        if (c.lead_id) byLead.set(c.lead_id, { phone: c.phone, name: c.name ?? null });
-      }
-      const leadIds = Array.from(byLead.keys());
-      if (leadIds.length > 0) {
+    {
+      const { conversasDaEmpresa } = await import("@/lib/empresa/conversas-da-empresa");
+      const { phoneKey } = await import("@/lib/whatsapp/phone");
+      const { ids, pessoaPorChave } = await conversasDaEmpresa(supabase, {
+        clientUid: data.clientUid,
+      });
+      if (ids.length > 0) {
+        const { data: convs } = await supabase
+          .from("whatsapp_conversations")
+          .select("id, contato:contact_id(name, phone), leads:lead_id(name)")
+          .in("id", ids.slice(0, 200));
+        const quem = new Map(
+          (
+            (convs ?? []) as unknown as Array<{
+              id: string;
+              contato: { name: string | null; phone: string | null } | null;
+              leads: { name: string | null } | null;
+            }>
+          ).map((c) => [
+            c.id,
+            {
+              phone: c.contato?.phone ?? null,
+              nome:
+                pessoaPorChave.get(phoneKey(c.contato?.phone) ?? "")?.nome ??
+                c.leads?.name ??
+                c.contato?.name ??
+                null,
+            },
+          ]),
+        );
         const { data: msgs } = await supabase
           .from("whatsapp_messages")
-          .select("id, body, sender_type, sender_user_id, message_type, created_at, lead_id")
-          .in("lead_id", leadIds)
+          .select(
+            "id, body, sender_type, sender_user_id, message_type, created_at, lead_id, conversation_id, metadata",
+          )
+          .in("conversation_id", ids.slice(0, 200))
           .order("created_at", { ascending: false })
-          .limit(300);
-        const nameByPhone = new Map(
-          (contacts.data ?? [])
-            .filter((c) => digits(c.whatsapp).length >= 8)
-            .map((c) => [digits(c.whatsapp), c.nome] as const),
-        );
+          .limit(400);
         waMessages = (msgs ?? [])
-          .filter((m): m is typeof m & { lead_id: string } => Boolean(m.lead_id))
+          .filter(
+            (m) =>
+              (m as { metadata?: { oculta_no_crm?: boolean } }).metadata?.oculta_no_crm !== true,
+          )
           .map((m) => {
-            const info = byLead.get(m.lead_id);
+            const info = quem.get(m.conversation_id);
             return {
-              ...m,
+              id: m.id,
+              body: m.body,
+              sender_type: m.sender_type,
+              sender_user_id: m.sender_user_id,
+              message_type: m.message_type,
+              created_at: m.created_at,
+              lead_id: m.lead_id,
               phone: info?.phone ?? null,
-              contact_name:
-                (info?.phone ? nameByPhone.get(info.phone) : null) ?? info?.name ?? null,
+              contact_name: info?.nome ?? null,
             };
           });
       }
