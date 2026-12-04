@@ -31,6 +31,20 @@ function useAcervo() {
   });
 }
 
+/** URL gravada → URL assinada da miniatura (o bucket é privado). */
+export function useMiniaturasDoAcervo(): Map<string, string> {
+  const { data } = useAcervo();
+  return useMemo(
+    () =>
+      new Map(
+        ((data?.slides ?? []) as SlideComMiniatura[])
+          .filter((s) => s.miniatura)
+          .map((s) => [s.imagemUrl, s.miniatura as string]),
+      ),
+    [data],
+  );
+}
+
 function Miniatura({ s, apagado }: { s: SlideComMiniatura; apagado?: boolean }) {
   return s.miniatura ? (
     <img
@@ -138,9 +152,11 @@ export function GerirAcervo() {
             <Presentation className="h-4 w-4" /> Apresentação comercial (acervo de slides)
           </p>
           <p className="text-[12.5px] text-muted-foreground">
-            A apresentação da Grou separada por serviço/produto. Na proposta, o comercial escolhe
-            daqui o que vai para o prospect. Para atualizar, importe o PDF da apresentação inteira:
-            com os mesmos {MAPA_DA_APRESENTACAO.length} slides, cada página já entra na seção certa.
+            A apresentação da Grou (apresentacao.grougp.com) separada por serviço/produto. Na
+            proposta, o comercial escolhe daqui o que vai para o prospect, e os slides de preço
+            ganham os valores daquela proposta. Quando a apresentação mudar, peça para atualizar o
+            acervo a partir do site. Também dá para importar um PDF da apresentação inteira (com os
+            mesmos {MAPA_DA_APRESENTACAO.length} slides, cada página já entra na seção certa).
           </p>
           {slides.length > 0 && (
             <p className="text-[12px] text-muted-foreground">
@@ -255,6 +271,11 @@ export function GerirAcervo() {
                           {s.ordem}. {s.titulo ?? ""}
                           {!s.ativo ? " · escondido" : ""}
                         </p>
+                        {s.campos?.length ? (
+                          <span className="absolute right-1.5 top-1.5 rounded bg-amber-500/90 px-1 text-[9.5px] font-semibold text-white">
+                            R$ editável
+                          </span>
+                        ) : null}
                       </label>
                     ))}
                   </div>

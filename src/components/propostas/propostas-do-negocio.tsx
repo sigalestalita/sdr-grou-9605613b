@@ -51,6 +51,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { useCartaoVazio } from "@/components/ui/cartoes";
+import { EditarValoresDosSlides } from "@/components/propostas/editar-valores";
 
 export const linkDaProposta = (token: string) => `${PUBLIC_SITE_URL}/proposta/${token}`;
 
@@ -472,8 +473,24 @@ function ApresentacaoDialog({
   const [arquivo, setArquivo] = useState<File | null>(null);
   const [ocupado, setOcupado] = useState(false);
   // Padrão: escolher do acervo da apresentação comercial; PDF próprio é a exceção.
-  const [modo, setModo] = useState<"acervo" | "pdf">("acervo");
-  const atual = p.conteudo.apresentacao;
+  // "valores": os preços dos slides, editáveis (só quando a apresentação tem).
+  const [atual, setAtual] = useState(p.conteudo.apresentacao);
+  const temValores = Object.keys(atual?.valores ?? {}).length > 0;
+  const [modo, setModo] = useState<"acervo" | "pdf" | "valores">(temValores ? "valores" : "acervo");
+
+  const salvarValores = async (ap: Apresentacao) => {
+    setOcupado(true);
+    try {
+      await salvarFn({ data: { id: p.id, apresentacao: ap } });
+      setAtual(ap);
+      toast.success("Valores salvos");
+      onFeito();
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Erro ao salvar");
+    } finally {
+      setOcupado(false);
+    }
+  };
 
   const usarDoAcervo = async (ap: Apresentacao) => {
     setOcupado(true);
@@ -482,8 +499,15 @@ function ApresentacaoDialog({
       // Saindo de um PDF próprio: apaga os arquivos dele (o acervo fica em outra pasta).
       const { apagarArquivosDaProposta } = await import("@/lib/propostas/apresentacao-arquivos");
       await apagarArquivosDaProposta(p.id).catch(() => undefined);
-      toast.success(`Apresentação montada · ${ap.slides.length} slides`);
       onFeito();
+      if (Object.keys(ap.valores ?? {}).length) {
+        // Tem slide de preço: segue para os valores desta proposta.
+        setAtual(ap);
+        setModo("valores");
+        toast.success(`Apresentação montada · ${ap.slides.length} slides. Agora, os valores.`);
+        return;
+      }
+      toast.success(`Apresentação montada · ${ap.slides.length} slides`);
       onClose();
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Erro ao salvar");
@@ -525,7 +549,7 @@ function ApresentacaoDialog({
 
   return (
     <Dialog open onOpenChange={(o) => !o && !ocupado && onClose()}>
-      <DialogContent className={modo === "acervo" ? "sm:max-w-2xl" : "sm:max-w-md"}>
+      <DialogContent className={modo === "pdf" ? "sm:max-w-md" : "sm:max-w-2xl"}>
         <DialogHeader>
           <DialogTitle>Apresentação em slides</DialogTitle>
           <DialogDescription>
@@ -542,6 +566,7 @@ function ApresentacaoDialog({
           {(
             [
               ["acervo", "Da apresentação comercial"],
+              ...(temValores ? ([["valores", "Valores nos slides"]] as const) : []),
               ["pdf", "PDF próprio"],
             ] as const
           ).map(([m, rotulo]) => (
@@ -556,7 +581,14 @@ function ApresentacaoDialog({
             </button>
           ))}
         </div>
-        {modo === "acervo" ? (
+        {modo === "valores" && atual ? (
+          <EditarValoresDosSlides
+            key={JSON.stringify(atual.slides)}
+            apresentacao={atual}
+            ocupado={ocupado}
+            onSalvar={salvarValores}
+          />
+        ) : modo === "acervo" ? (
           <EscolherDoAcervo
             itens={(p.conteudo.itens ?? []).map((i) => i.nome)}
             ocupado={ocupado}

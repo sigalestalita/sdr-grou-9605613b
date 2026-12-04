@@ -19,6 +19,7 @@ import {
   type VisitaBruta,
 } from "@/lib/propostas/visitas";
 import { MAX_AVISOS_EMAILS, normalizarEmails } from "@/lib/propostas/avisos-email";
+import { valoresDosSlidesZ } from "@/lib/propostas/campo-valor-z";
 
 /*
  * Propostas comerciais e seus modelos (lado logado). O cliente entra pela
@@ -889,6 +890,7 @@ const apresentacaoZ = z.object({
     .min(1)
     .max(120),
   fonte: z.string().trim().max(500).optional(),
+  valores: valoresDosSlidesZ.optional(),
 });
 
 async function rascunhoParaEditar(db: SupabaseClient, id: string) {

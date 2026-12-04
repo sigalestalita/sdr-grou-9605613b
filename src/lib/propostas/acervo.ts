@@ -3,7 +3,7 @@
  * serviço/produto, sugerir as seções pelos itens da proposta, montar a
  * apresentação escolhida e dar seção às páginas de um PDF importado.
  */
-import type { Apresentacao } from "@/lib/propostas/render";
+import type { Apresentacao, CampoDeValor } from "@/lib/propostas/render";
 import { MAPA_DA_APRESENTACAO, SECOES_DA_APRESENTACAO } from "@/lib/propostas/apresentacao-grou";
 
 export type SlideDoAcervo = {
@@ -14,6 +14,8 @@ export type SlideDoAcervo = {
   titulo: string | null;
   imagemUrl: string;
   ativo: boolean;
+  /** Preços do slide (vindos do site da apresentação): viram valores editáveis na proposta. */
+  campos?: CampoDeValor[];
 };
 
 export type SecaoDoAcervo = { programa: string; secao: string; slides: SlideDoAcervo[] };
@@ -112,7 +114,16 @@ export function montarApresentacao(acervo: SlideDoAcervo[], escolhidos: Set<stri
       : secoes.length <= 3
         ? `Grou · ${secoes.join(", ")}`
         : `Grou · ${secoes.slice(0, 3).join(", ")} e mais ${secoes.length - 3}`;
-  return { titulo: titulo.slice(0, 200), slides: slides.map((s) => s.imagemUrl), fonte: "acervo" };
+  const valores: Record<string, CampoDeValor[]> = {};
+  slides.forEach((s, i) => {
+    if (s.campos?.length) valores[String(i)] = s.campos.map((c) => ({ ...c }));
+  });
+  return {
+    titulo: titulo.slice(0, 200),
+    slides: slides.map((s) => s.imagemUrl),
+    fonte: "acervo",
+    ...(Object.keys(valores).length ? { valores } : {}),
+  };
 }
 
 /**
@@ -130,4 +141,23 @@ export function secoesDasPaginas(
     const [programa, titulo] = MAPA_DA_APRESENTACAO[i];
     return { programa, secao: nomeDe.get(programa) ?? programa, titulo, mapeado };
   });
+}
+
+const normalSecao = (t: string) => normal(t).replace(/ servicos$/, "");
+
+/**
+ * Programa (slug) de uma seção do site da apresentação pelo nome dela. As
+ * seções conhecidas mantêm o slug de sempre (as sugestões pelos itens da
+ * proposta dependem dele); seção nova ganha um slug do próprio nome.
+ */
+export function programaDaSecao(nome: string): { programa: string; secao: string } {
+  const alvo = normalSecao(nome);
+  const conhecida = SECOES_DA_APRESENTACAO.find((s) => normalSecao(s.secao) === alvo);
+  if (conhecida) return conhecida;
+  const parecida = SECOES_DA_APRESENTACAO.find(
+    (s) => alvo.startsWith(normalSecao(s.secao)) || normalSecao(s.secao).startsWith(alvo),
+  );
+  if (parecida) return parecida;
+  const slug = alvo.replace(/ +/g, "-").slice(0, 60) || "sem-secao";
+  return { programa: slug, secao: nome.trim().slice(0, 120) || "Sem seção" };
 }

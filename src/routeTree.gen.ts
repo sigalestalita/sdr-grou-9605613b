@@ -103,6 +103,7 @@ import { Route as ApiPublicCsEmailInboundRouteImport } from './routes/api/public
 import { Route as ApiPublicEmailDescadastroRouteImport } from './routes/api/public/email/descadastro'
 import { Route as ApiPublicFichasWebhookRouteImport } from './routes/api/public/fichas/webhook'
 import { Route as ApiPublicGoogleCallbackRouteImport } from './routes/api/public/google/callback'
+import { Route as ApiPublicHooksAcervoSiteRouteImport } from './routes/api/public/hooks/acervo-site'
 import { Route as ApiPublicHooksAutomacoesRouteImport } from './routes/api/public/hooks/automacoes'
 import { Route as ApiPublicHooksAvisosWhatsappRouteImport } from './routes/api/public/hooks/avisos-whatsapp'
 import { Route as ApiPublicHooksCampanhasAgendadasRouteImport } from './routes/api/public/hooks/campanhas-agendadas'
@@ -616,6 +617,12 @@ const ApiPublicGoogleCallbackRoute = ApiPublicGoogleCallbackRouteImport.update({
   path: '/api/public/google/callback',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiPublicHooksAcervoSiteRoute =
+  ApiPublicHooksAcervoSiteRouteImport.update({
+    id: '/api/public/hooks/acervo-site',
+    path: '/api/public/hooks/acervo-site',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiPublicHooksAutomacoesRoute =
   ApiPublicHooksAutomacoesRouteImport.update({
     id: '/api/public/hooks/automacoes',
@@ -923,6 +930,7 @@ export interface FileRoutesByFullPath {
   '/api/public/email/descadastro': typeof ApiPublicEmailDescadastroRoute
   '/api/public/fichas/webhook': typeof ApiPublicFichasWebhookRoute
   '/api/public/google/callback': typeof ApiPublicGoogleCallbackRoute
+  '/api/public/hooks/acervo-site': typeof ApiPublicHooksAcervoSiteRoute
   '/api/public/hooks/automacoes': typeof ApiPublicHooksAutomacoesRoute
   '/api/public/hooks/avisos-whatsapp': typeof ApiPublicHooksAvisosWhatsappRoute
   '/api/public/hooks/campanhas-agendadas': typeof ApiPublicHooksCampanhasAgendadasRoute
@@ -1053,6 +1061,7 @@ export interface FileRoutesByTo {
   '/api/public/email/descadastro': typeof ApiPublicEmailDescadastroRoute
   '/api/public/fichas/webhook': typeof ApiPublicFichasWebhookRoute
   '/api/public/google/callback': typeof ApiPublicGoogleCallbackRoute
+  '/api/public/hooks/acervo-site': typeof ApiPublicHooksAcervoSiteRoute
   '/api/public/hooks/automacoes': typeof ApiPublicHooksAutomacoesRoute
   '/api/public/hooks/avisos-whatsapp': typeof ApiPublicHooksAvisosWhatsappRoute
   '/api/public/hooks/campanhas-agendadas': typeof ApiPublicHooksCampanhasAgendadasRoute
@@ -1187,6 +1196,7 @@ export interface FileRoutesById {
   '/api/public/email/descadastro': typeof ApiPublicEmailDescadastroRoute
   '/api/public/fichas/webhook': typeof ApiPublicFichasWebhookRoute
   '/api/public/google/callback': typeof ApiPublicGoogleCallbackRoute
+  '/api/public/hooks/acervo-site': typeof ApiPublicHooksAcervoSiteRoute
   '/api/public/hooks/automacoes': typeof ApiPublicHooksAutomacoesRoute
   '/api/public/hooks/avisos-whatsapp': typeof ApiPublicHooksAvisosWhatsappRoute
   '/api/public/hooks/campanhas-agendadas': typeof ApiPublicHooksCampanhasAgendadasRoute
@@ -1321,6 +1331,7 @@ export interface FileRouteTypes {
     | '/api/public/email/descadastro'
     | '/api/public/fichas/webhook'
     | '/api/public/google/callback'
+    | '/api/public/hooks/acervo-site'
     | '/api/public/hooks/automacoes'
     | '/api/public/hooks/avisos-whatsapp'
     | '/api/public/hooks/campanhas-agendadas'
@@ -1451,6 +1462,7 @@ export interface FileRouteTypes {
     | '/api/public/email/descadastro'
     | '/api/public/fichas/webhook'
     | '/api/public/google/callback'
+    | '/api/public/hooks/acervo-site'
     | '/api/public/hooks/automacoes'
     | '/api/public/hooks/avisos-whatsapp'
     | '/api/public/hooks/campanhas-agendadas'
@@ -1584,6 +1596,7 @@ export interface FileRouteTypes {
     | '/api/public/email/descadastro'
     | '/api/public/fichas/webhook'
     | '/api/public/google/callback'
+    | '/api/public/hooks/acervo-site'
     | '/api/public/hooks/automacoes'
     | '/api/public/hooks/avisos-whatsapp'
     | '/api/public/hooks/campanhas-agendadas'
@@ -1641,6 +1654,7 @@ export interface RootRouteChildren {
   ApiPublicEmailDescadastroRoute: typeof ApiPublicEmailDescadastroRoute
   ApiPublicFichasWebhookRoute: typeof ApiPublicFichasWebhookRoute
   ApiPublicGoogleCallbackRoute: typeof ApiPublicGoogleCallbackRoute
+  ApiPublicHooksAcervoSiteRoute: typeof ApiPublicHooksAcervoSiteRoute
   ApiPublicHooksAutomacoesRoute: typeof ApiPublicHooksAutomacoesRoute
   ApiPublicHooksAvisosWhatsappRoute: typeof ApiPublicHooksAvisosWhatsappRoute
   ApiPublicHooksCampanhasAgendadasRoute: typeof ApiPublicHooksCampanhasAgendadasRoute
@@ -2340,6 +2354,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPublicGoogleCallbackRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/public/hooks/acervo-site': {
+      id: '/api/public/hooks/acervo-site'
+      path: '/api/public/hooks/acervo-site'
+      fullPath: '/api/public/hooks/acervo-site'
+      preLoaderRoute: typeof ApiPublicHooksAcervoSiteRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/hooks/automacoes': {
       id: '/api/public/hooks/automacoes'
       path: '/api/public/hooks/automacoes'
@@ -2819,6 +2840,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiPublicEmailDescadastroRoute: ApiPublicEmailDescadastroRoute,
   ApiPublicFichasWebhookRoute: ApiPublicFichasWebhookRoute,
   ApiPublicGoogleCallbackRoute: ApiPublicGoogleCallbackRoute,
+  ApiPublicHooksAcervoSiteRoute: ApiPublicHooksAcervoSiteRoute,
   ApiPublicHooksAutomacoesRoute: ApiPublicHooksAutomacoesRoute,
   ApiPublicHooksAvisosWhatsappRoute: ApiPublicHooksAvisosWhatsappRoute,
   ApiPublicHooksCampanhasAgendadasRoute: ApiPublicHooksCampanhasAgendadasRoute,

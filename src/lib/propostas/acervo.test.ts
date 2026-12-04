@@ -81,3 +81,55 @@ describe("secoesDasPaginas", () => {
     expect(secoesDasPaginas(10).every((x) => x.programa === "sem-secao" && !x.mapeado)).toBe(true);
   });
 });
+
+describe("programaDaSecao (site da apresentação)", () => {
+  it("seção conhecida mantém o slug de sempre", async () => {
+    const { programaDaSecao } = await import("./acervo");
+    expect(programaDaSecao("PDA Assessment").programa).toBe("pda");
+    expect(programaDaSecao("Consulting · Serviços").programa).toBe("consulting");
+    expect(programaDaSecao("Líder 360°").programa).toBe("lider-360");
+    expect(programaDaSecao("Assessment 5.0").programa).toBe("assessment-40");
+  });
+  it("seção nova ganha slug do nome", async () => {
+    const { programaDaSecao } = await import("./acervo");
+    expect(programaDaSecao("Programa Novo de Teste")).toEqual({
+      programa: "programa-novo-de-teste",
+      secao: "Programa Novo de Teste",
+    });
+  });
+});
+
+describe("montarApresentacao com preços", () => {
+  it("leva os campos de valor pelo índice do slide na proposta", async () => {
+    const { montarApresentacao } = await import("./acervo");
+    const campo = {
+      x: 1,
+      y: 2,
+      w: 3,
+      h: 4,
+      texto: "R$ 1,00",
+      fonte: 2,
+      peso: 600,
+      cor: "#fff",
+      alinhar: "left" as const,
+    };
+    const base = { secao: "S", titulo: null, ativo: true };
+    const ap = montarApresentacao(
+      [
+        { ...base, id: "a", ordem: 1, programa: "grou", imagemUrl: "https://x/1.jpg" },
+        { ...base, id: "b", ordem: 2, programa: "pda", imagemUrl: "https://x/2.jpg" },
+        {
+          ...base,
+          id: "c",
+          ordem: 3,
+          programa: "pda",
+          imagemUrl: "https://x/3.jpg",
+          campos: [campo],
+        },
+      ],
+      new Set(["a", "c"]),
+    );
+    expect(ap.slides).toEqual(["https://x/1.jpg", "https://x/3.jpg"]);
+    expect(ap.valores).toEqual({ "1": [campo] });
+  });
+});

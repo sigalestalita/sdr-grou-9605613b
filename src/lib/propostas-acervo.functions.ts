@@ -3,6 +3,10 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import type { SlideDoAcervo } from "@/lib/propostas/acervo";
+import type { CampoDeValor } from "@/lib/propostas/render";
+
+/** app_settings: preços dos slides do acervo, por URL da imagem. */
+export const CHAVE_VALORES_DO_ACERVO = "acervo_valores";
 
 /*
  * Acervo de slides da apresentação comercial: a gestão importa a apresentação
@@ -43,6 +47,16 @@ export const listarAcervo = createServerFn({ method: "GET" })
       .order("ordem");
     if (error) throw new Error(error.message);
     const linhas = (data ?? []) as Linha[];
+    // Preços dos slides vindos do site (campos editáveis na proposta), por imagem.
+    const { data: valores } = await solto(context.supabase)
+      .from("app_settings")
+      .select("value")
+      .eq("key", CHAVE_VALORES_DO_ACERVO)
+      .maybeSingle();
+    const camposPorImagem = ((valores as { value?: unknown } | null)?.value ?? {}) as Record<
+      string,
+      CampoDeValor[]
+    >;
     // O bucket é privado: as miniaturas da tela usam URL assinada (12 h).
     const caminhos = linhas.map((r) => r.imagem_url.split("/propostas-slides/")[1] ?? "");
     const assinadas = new Map<string, string>();
@@ -56,6 +70,7 @@ export const listarAcervo = createServerFn({ method: "GET" })
     return {
       slides: linhas.map((r, i) => ({
         ...paraSlide(r),
+        campos: camposPorImagem[r.imagem_url] ?? [],
         miniatura: assinadas.get(caminhos[i]) ?? null,
       })),
       importadoEm: linhas.reduce<string | null>(

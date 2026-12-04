@@ -35,7 +35,30 @@ export type ItemProposta = {
 };
 
 /** Apresentação em slides (imagens 16:9, na ordem) que aparece no topo da página do cliente. */
-export type Apresentacao = { titulo: string; slides: string[]; fonte?: string };
+/**
+ * Um valor editável em cima de um slide (preço da apresentação comercial).
+ * Posição e tamanho em % do slide; `fonte` em % da largura do slide.
+ */
+export type CampoDeValor = {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  texto: string;
+  fonte: number;
+  peso: number;
+  cor: string;
+  alinhar: "left" | "center" | "right";
+  familia?: string | null;
+};
+
+export type Apresentacao = {
+  titulo: string;
+  slides: string[];
+  fonte?: string;
+  /** Valores por slide (índice na lista, em texto): o que o comercial edita na proposta. */
+  valores?: Record<string, CampoDeValor[]>;
+};
 
 export type ConteudoProposta = {
   cor: string;
@@ -258,7 +281,9 @@ export function modelosDosItens(
 // Markdown simples → blocos (para a página e para o PDF)
 // ---------------------------------------------------------------------------
 export type Bloco =
-  { t: "h"; texto: string } | { t: "p"; linhas: string[] } | { t: "ul"; itens: string[] };
+  | { t: "h"; texto: string }
+  | { t: "p"; linhas: string[] }
+  | { t: "ul"; itens: string[] };
 
 export function blocos(texto: string): Bloco[] {
   const out: Bloco[] = [];

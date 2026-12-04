@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, Maximize2, Minimize2 } from "lucide-react";
+import type { CampoDeValor } from "@/lib/propostas/render";
+import { SlideComValores } from "@/components/propostas/slide-com-valores";
 
 /**
  * Visualizador da apresentação da proposta: cartão 16:9, anterior/próximo,
@@ -9,10 +11,13 @@ import { ChevronLeft, ChevronRight, Maximize2, Minimize2 } from "lucide-react";
 export function ApresentacaoSlides({
   titulo,
   slides,
+  valores,
   onSlide,
 }: {
   titulo: string;
   slides: string[];
+  /** Valores da proposta escritos sobre os slides de preço (índice → campos). */
+  valores?: Record<string, CampoDeValor[]>;
   onSlide?: (n: number) => void;
 }) {
   const total = slides.length;
@@ -22,10 +27,7 @@ export function ApresentacaoSlides({
   const caixa = useRef<HTMLDivElement>(null);
   const toque = useRef<{ x: number; y: number } | null>(null);
 
-  const ir = useCallback(
-    (n: number) => setI(() => Math.min(Math.max(n, 0), total - 1)),
-    [total],
-  );
+  const ir = useCallback((n: number) => setI(() => Math.min(Math.max(n, 0), total - 1)), [total]);
   const anterior = useCallback(() => setI((x) => Math.max(x - 1, 0)), []);
   const proximo = useCallback(() => setI((x) => Math.min(x + 1, total - 1)), [total]);
 
@@ -125,13 +127,12 @@ export function ApresentacaoSlides({
           onTouchEnd={onTouchEnd}
         >
           {!carregado[i] && <div className="absolute inset-0 animate-pulse bg-[#e6e8ec]" />}
-          <img
+          <SlideComValores
             key={slides[i]}
             src={slides[i]}
             alt={`Slide ${i + 1}`}
-            draggable={false}
-            onLoad={() => setCarregado((c) => ({ ...c, [i]: true }))}
-            className="absolute inset-0 h-full w-full object-contain"
+            campos={valores?.[String(i)]}
+            onCarregou={() => setCarregado((c) => ({ ...c, [i]: true }))}
           />
           <div className="absolute inset-y-0 left-2 flex items-center sm:left-3">
             <button
