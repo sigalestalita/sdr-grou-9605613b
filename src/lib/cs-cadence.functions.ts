@@ -189,6 +189,33 @@ export const getCsCadence = createServerFn({ method: "GET" })
       snapsByClient.set(uid, arr);
     }
 
+    /*
+     * Card do Kanban concluído também é contato: vale o mais recente entre o
+     * último contato da ficha e o último check (clientes concluídos antes
+     * desta regra não voltam ao quadro na semana seguinte).
+     */
+    const ultimoCheck = new Map<string, string>();
+    for (const t of await fetchAllRows<Record<string, unknown>>((f, t) =>
+      supabase
+        .from("cs_cadence_tasks")
+        .select("client_uid, done_at")
+        .eq("done", true)
+        .gte("done_at", since240)
+        .range(f, t),
+    )) {
+      const uid = t["client_uid"] as string;
+      const em = t["done_at"] as string | null;
+      if (em && em <= new Date().toISOString() && em > (ultimoCheck.get(uid) ?? ""))
+        ultimoCheck.set(uid, em);
+    }
+    const ultimoContato = (c: Record<string, unknown>): string | null => {
+      const ficha = (c["last_contact_at"] as string) ?? null;
+      const check = ultimoCheck.get(c["client_uid"] as string) ?? null;
+      if (!ficha) return check;
+      if (!check) return ficha;
+      return new Date(check).getTime() > new Date(ficha).getTime() ? check : ficha;
+    };
+
     const responsesByClient = new Map<string, number>();
     for (const e of timeline) {
       const uid = e["client_uid"] as string;
@@ -235,7 +262,7 @@ export const getCsCadence = createServerFn({ method: "GET" })
         contractStart: (c["data_inicio_contrato"] as string) ?? null,
         renewal: (c["data_renovacao"] as string) ?? null,
         // Dia 1 do CS: a cadência conta a partir do início da operação.
-        lastContactAt: ancorar((c["last_contact_at"] as string) ?? null, inicioOperacao),
+        lastContactAt: ancorar(ultimoContato(c), inicioOperacao),
         contactsWithResponse: responsesByClient.get(uid) ?? 0,
         now,
       });
@@ -254,7 +281,7 @@ export const getCsCadence = createServerFn({ method: "GET" })
         execName: execId ? (nameById.get(execId) ?? "—") : "—",
         renewal: (c["data_renovacao"] as string) ?? null,
         contractStart: (c["data_inicio_contrato"] as string) ?? null,
-        lastContactAt: (c["last_contact_at"] as string) ?? null,
+        lastContactAt: ultimoContato(c),
         history: filled.map((f) => f.signal as string),
         weeks,
         tags: tagsByClient.get(uid) ?? [],

@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { montarSemana, primeiroDiaComVagaNova, type LinhaDaCarteira } from "./semana-cs";
+import {
+  montarSemana,
+  primeiroDiaComVagaNova,
+  semanaDoContato,
+  type LinhaDaCarteira,
+} from "./semana-cs";
 
 function linha(i: number, dono: string | null, extra: Partial<LinhaDaCarteira["plan"]> = {}) {
   return {
@@ -151,5 +156,37 @@ describe("fase de renovação (10º mês) fica com o comercial", () => {
     ];
     const s = montarSemana(linhas, tarefas, 8, 1);
     expect(s.map((i) => i.clientUid).sort()).toEqual(["c2", "c3"]);
+  });
+});
+
+describe("sem repetir quem acabou de ser atendido", () => {
+  it("quem teve contato há menos de 7 dias e não está devido não completa o dia", () => {
+    const linhas = [
+      linha(1, "ana", { due: false, daysSinceContact: 2 }),
+      linha(2, "ana", { due: false, daysSinceContact: 9 }),
+      linha(3, "ana", { due: true, daysSinceContact: 3 }),
+      linha(4, "ana", { due: false, daysSinceContact: null }),
+    ];
+    const uids = montarSemana(linhas, []).map((i) => i.clientUid);
+    expect(uids).not.toContain(linhas[0].clientUid);
+    expect(uids).toEqual(
+      expect.arrayContaining([linhas[1].clientUid, linhas[2].clientUid, linhas[3].clientUid]),
+    );
+  });
+
+  it("card já salvo na semana continua, mesmo com contato recente", () => {
+    const linhas = [linha(1, "ana", { due: false, daysSinceContact: 0 })];
+    const s = montarSemana(linhas, [
+      { clientUid: linhas[0].clientUid, weekday: 2, done: true, ownerId: "ana" },
+    ]);
+    expect(s).toHaveLength(1);
+    expect(s[0].done).toBe(true);
+  });
+
+  it("semana do contato no fuso de São Paulo", () => {
+    expect(semanaDoContato("2026-12-04T15:00:00Z")).toBe("2026-11-30");
+    // domingo 23h em SP = segunda 02h UTC: ainda é a semana anterior
+    expect(semanaDoContato("2026-12-07T02:00:00Z")).toBe("2026-11-30");
+    expect(semanaDoContato("2026-12-07T12:00:00Z")).toBe("2026-12-07");
   });
 });
