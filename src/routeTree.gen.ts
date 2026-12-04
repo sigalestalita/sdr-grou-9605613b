@@ -75,6 +75,7 @@ import { Route as ReuniaoTokenRouteImport } from './routes/reuniao.$token'
 import { Route as RevisaoTokenRouteImport } from './routes/revisao.$token'
 import { Route as AppAnalyticsChatThreadIdRouteImport } from './routes/_app.analytics-chat.$threadId'
 import { Route as AppEmailMarketingIndexRouteImport } from './routes/_app.email-marketing.index'
+import { Route as AppEmailMarketingCronogramaRouteImport } from './routes/_app.email-marketing.cronograma'
 import { Route as AppEmailMarketingDescadastrosRouteImport } from './routes/_app.email-marketing.descadastros'
 import { Route as AppEmailMarketingSegmentosRouteImport } from './routes/_app.email-marketing.segmentos'
 import { Route as AppEmpresasUidRouteImport } from './routes/_app.empresas.$uid'
@@ -472,6 +473,12 @@ const AppEmailMarketingIndexRoute = AppEmailMarketingIndexRouteImport.update({
   path: '/',
   getParentRoute: () => AppEmailMarketingRoute,
 } as any)
+const AppEmailMarketingCronogramaRoute =
+  AppEmailMarketingCronogramaRouteImport.update({
+    id: '/cronograma',
+    path: '/cronograma',
+    getParentRoute: () => AppEmailMarketingRoute,
+  } as any)
 const AppEmailMarketingDescadastrosRoute =
   AppEmailMarketingDescadastrosRouteImport.update({
     id: '/descadastros',
@@ -901,6 +908,7 @@ export interface FileRoutesByFullPath {
   '/reuniao/$token': typeof ReuniaoTokenRoute
   '/revisao/$token': typeof RevisaoTokenRoute
   '/analytics-chat/$threadId': typeof AppAnalyticsChatThreadIdRoute
+  '/email-marketing/cronograma': typeof AppEmailMarketingCronogramaRoute
   '/email-marketing/descadastros': typeof AppEmailMarketingDescadastrosRoute
   '/email-marketing/segmentos': typeof AppEmailMarketingSegmentosRoute
   '/empresas/$uid': typeof AppEmpresasUidRoute
@@ -1032,6 +1040,7 @@ export interface FileRoutesByTo {
   '/reuniao/$token': typeof ReuniaoTokenRoute
   '/revisao/$token': typeof RevisaoTokenRoute
   '/analytics-chat/$threadId': typeof AppAnalyticsChatThreadIdRoute
+  '/email-marketing/cronograma': typeof AppEmailMarketingCronogramaRoute
   '/email-marketing/descadastros': typeof AppEmailMarketingDescadastrosRoute
   '/email-marketing/segmentos': typeof AppEmailMarketingSegmentosRoute
   '/empresas/$uid': typeof AppEmpresasUidRoute
@@ -1167,6 +1176,7 @@ export interface FileRoutesById {
   '/reuniao/$token': typeof ReuniaoTokenRoute
   '/revisao/$token': typeof RevisaoTokenRoute
   '/_app/analytics-chat/$threadId': typeof AppAnalyticsChatThreadIdRoute
+  '/_app/email-marketing/cronograma': typeof AppEmailMarketingCronogramaRoute
   '/_app/email-marketing/descadastros': typeof AppEmailMarketingDescadastrosRoute
   '/_app/email-marketing/segmentos': typeof AppEmailMarketingSegmentosRoute
   '/_app/empresas/$uid': typeof AppEmpresasUidRoute
@@ -1302,6 +1312,7 @@ export interface FileRouteTypes {
     | '/reuniao/$token'
     | '/revisao/$token'
     | '/analytics-chat/$threadId'
+    | '/email-marketing/cronograma'
     | '/email-marketing/descadastros'
     | '/email-marketing/segmentos'
     | '/empresas/$uid'
@@ -1433,6 +1444,7 @@ export interface FileRouteTypes {
     | '/reuniao/$token'
     | '/revisao/$token'
     | '/analytics-chat/$threadId'
+    | '/email-marketing/cronograma'
     | '/email-marketing/descadastros'
     | '/email-marketing/segmentos'
     | '/empresas/$uid'
@@ -1567,6 +1579,7 @@ export interface FileRouteTypes {
     | '/reuniao/$token'
     | '/revisao/$token'
     | '/_app/analytics-chat/$threadId'
+    | '/_app/email-marketing/cronograma'
     | '/_app/email-marketing/descadastros'
     | '/_app/email-marketing/segmentos'
     | '/_app/empresas/$uid'
@@ -2158,6 +2171,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppEmailMarketingIndexRouteImport
       parentRoute: typeof AppEmailMarketingRoute
     }
+    '/_app/email-marketing/cronograma': {
+      id: '/_app/email-marketing/cronograma'
+      path: '/cronograma'
+      fullPath: '/email-marketing/cronograma'
+      preLoaderRoute: typeof AppEmailMarketingCronogramaRouteImport
+      parentRoute: typeof AppEmailMarketingRoute
+    }
     '/_app/email-marketing/descadastros': {
       id: '/_app/email-marketing/descadastros'
       path: '/descadastros'
@@ -2635,6 +2655,7 @@ const AppAnalyticsChatRouteWithChildren =
   AppAnalyticsChatRoute._addFileChildren(AppAnalyticsChatRouteChildren)
 
 interface AppEmailMarketingRouteChildren {
+  AppEmailMarketingCronogramaRoute: typeof AppEmailMarketingCronogramaRoute
   AppEmailMarketingDescadastrosRoute: typeof AppEmailMarketingDescadastrosRoute
   AppEmailMarketingSegmentosRoute: typeof AppEmailMarketingSegmentosRoute
   AppEmailMarketingIndexRoute: typeof AppEmailMarketingIndexRoute
@@ -2642,6 +2663,7 @@ interface AppEmailMarketingRouteChildren {
 }
 
 const AppEmailMarketingRouteChildren: AppEmailMarketingRouteChildren = {
+  AppEmailMarketingCronogramaRoute: AppEmailMarketingCronogramaRoute,
   AppEmailMarketingDescadastrosRoute: AppEmailMarketingDescadastrosRoute,
   AppEmailMarketingSegmentosRoute: AppEmailMarketingSegmentosRoute,
   AppEmailMarketingIndexRoute: AppEmailMarketingIndexRoute,

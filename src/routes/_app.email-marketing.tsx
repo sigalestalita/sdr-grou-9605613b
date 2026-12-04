@@ -2,7 +2,7 @@ import { createFileRoute, Link, Outlet, useRouterState } from "@tanstack/react-r
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
-import { Ban, Filter, Mail, Megaphone } from "lucide-react";
+import { Ban, CalendarDays, Filter, Mail, Megaphone } from "lucide-react";
 import { salvarLimiteDiario, situacaoDoEnvio } from "@/lib/email-marketing.functions";
 import { useCurrentRole } from "@/lib/use-role";
 
@@ -13,6 +13,7 @@ export const Route = createFileRoute("/_app/email-marketing")({
 
 const ABAS = [
   { to: "/email-marketing", label: "Campanhas", icon: Megaphone, exato: false },
+  { to: "/email-marketing/cronograma", label: "Cronograma", icon: CalendarDays, exato: true },
   { to: "/email-marketing/segmentos", label: "Segmentações", icon: Filter, exato: true },
   { to: "/email-marketing/descadastros", label: "Descadastros", icon: Ban, exato: true },
 ] as const;
