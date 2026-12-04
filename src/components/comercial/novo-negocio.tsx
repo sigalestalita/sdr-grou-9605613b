@@ -3,8 +3,9 @@ import { useNavigate } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
-import { Building2, Loader2, Plus, X } from "lucide-react";
+import { Building2, Loader2, Plus, Star, X } from "lucide-react";
 import {
+  contatosDaEmpresaParaNegocio,
   criarNegocio,
   FONTES_NEGOCIO_DO_EXECUTIVO,
   opcoesNovoNegocio,
@@ -95,6 +96,11 @@ export function NovoNegocioDialog({
     "empresa",
   );
   const [contato, setContato] = useState({ nome: "", email: "", telefone: "", cargo: "" });
+  // Contatos que já existem na empresa e entram no negócio (o primeiro é o principal).
+  const [marcados, setMarcados] = useState<string[]>([]);
+  const [principalId, setPrincipalId] = useState<string | null>(null);
+  const [buscaContato, setBuscaContato] = useState("");
+  const [novoContatoAberto, setNovoContatoAberto] = useState(false);
   const [nome, setNome] = useState("");
   const [pipelineId, setPipelineId] = useState("");
   const [valor, setValor] = useState<number | null>(null);
@@ -112,6 +118,29 @@ export function NovoNegocioDialog({
     queryKey: ["novo-negocio", "empresas", atrasado],
     queryFn: () => buscarFn({ data: { q: atrasado } }),
     enabled: !empresa && atrasado.length >= 2,
+  });
+
+  const contatosFn = useServerFn(contatosDaEmpresaParaNegocio);
+  const { data: contatosDaEmpresa, isFetching: carregandoContatos } = useQuery({
+    queryKey: ["novo-negocio", "contatos", empresa?.id ?? null],
+    queryFn: () => contatosFn({ data: { companyId: empresa!.id } }),
+    enabled: !!empresa?.id,
+  });
+  // Trocou de empresa: zera a escolha; empresa com um contato só já vem marcada.
+  useEffect(() => {
+    const lista = contatosDaEmpresa ?? [];
+    setMarcados(lista.length === 1 ? [lista[0].id] : []);
+    setPrincipalId(lista.length === 1 ? lista[0].id : null);
+    setBuscaContato("");
+  }, [contatosDaEmpresa]);
+  const alternarContato = (id: string) => {
+    const novo = marcados.includes(id) ? marcados.filter((x) => x !== id) : [...marcados, id];
+    setMarcados(novo);
+    setPrincipalId((p) => (p && novo.includes(p) ? p : (novo[0] ?? null)));
+  };
+  const contatosVisiveis = (contatosDaEmpresa ?? []).filter((c) => {
+    const q = buscaContato.trim().toLowerCase();
+    return !q || `${c.nome} ${c.cargo ?? ""} ${c.email ?? ""}`.toLowerCase().includes(q);
   });
 
   const criar = useMutation({
@@ -144,6 +173,8 @@ export function NovoNegocioDialog({
           proximoPassoEm: proximoPassoEm
             ? new Date(`${proximoPassoEm}T09:00:00`).toISOString()
             : null,
+          contatosIds: empresa ? marcados : [],
+          principalId: empresa ? principalId : null,
         },
       });
     },
@@ -247,34 +278,133 @@ export function NovoNegocioDialog({
             )}
           </Bloco>
 
-          <Bloco titulo="Contato principal (opcional)">
-            <div className="grid gap-2 sm:grid-cols-2">
-              <Input
-                value={contato.nome}
-                onChange={(e) => setContato({ ...contato, nome: e.target.value })}
-                placeholder="Nome"
-                className="text-[13px]"
-              />
-              <Input
-                value={contato.cargo}
-                onChange={(e) => setContato({ ...contato, cargo: e.target.value })}
-                placeholder="Cargo"
-                className="text-[13px]"
-              />
-              <Input
-                type="email"
-                value={contato.email}
-                onChange={(e) => setContato({ ...contato, email: e.target.value })}
-                placeholder="E-mail"
-                className="text-[13px]"
-              />
-              <Input
-                value={contato.telefone}
-                onChange={(e) => setContato({ ...contato, telefone: e.target.value })}
-                placeholder="Telefone"
-                className="text-[13px]"
-              />
-            </div>
+          {empresa && (
+            <Bloco
+              titulo={`Contatos da empresa no negócio${
+                contatosDaEmpresa?.length
+                  ? ` (${marcados.length} de ${contatosDaEmpresa.length})`
+                  : ""
+              }`}
+            >
+              {carregandoContatos ? (
+                <p className="flex items-center gap-1.5 text-[12px] text-muted-foreground">
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" /> Buscando os contatos da empresa…
+                </p>
+              ) : !contatosDaEmpresa?.length ? (
+                <p className="text-[12px] text-muted-foreground">
+                  Nenhum contato cadastrado nesta empresa. Cadastre um novo abaixo.
+                </p>
+              ) : (
+                <div className="space-y-2">
+                  {contatosDaEmpresa.length > 6 && (
+                    <Input
+                      value={buscaContato}
+                      onChange={(e) => setBuscaContato(e.target.value)}
+                      placeholder="Buscar contato por nome, cargo ou e-mail"
+                      className="h-8 text-[13px]"
+                    />
+                  )}
+                  <ul className="max-h-56 space-y-1 overflow-y-auto rounded-md border p-1">
+                    {contatosVisiveis.map((c) => {
+                      const marcado = marcados.includes(c.id);
+                      const principal = marcado && principalId === c.id && !contato.nome.trim();
+                      return (
+                        <li
+                          key={c.id}
+                          className={`flex items-center gap-2 rounded px-2 py-1.5 text-[13px] ${marcado ? "bg-primary/5" : "hover:bg-muted/40"}`}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={marcado}
+                            onChange={() => alternarContato(c.id)}
+                            aria-label={`Incluir ${c.nome} no negócio`}
+                          />
+                          <button
+                            type="button"
+                            onClick={() => alternarContato(c.id)}
+                            className="min-w-0 flex-1 text-left"
+                          >
+                            <span className="block truncate font-medium">
+                              {c.nome}
+                              {c.cargo && (
+                                <span className="font-normal text-muted-foreground">
+                                  {" "}
+                                  · {c.cargo}
+                                </span>
+                              )}
+                            </span>
+                            <span className="block truncate text-[11px] text-muted-foreground">
+                              {[c.email, c.telefone].filter(Boolean).join(" · ") ||
+                                "sem e-mail e telefone"}
+                              {c.negocios > 0 &&
+                                ` · em ${c.negocios} ${c.negocios === 1 ? "negócio" : "negócios"}`}
+                              {c.analistaPda && " · analista PDA"}
+                            </span>
+                          </button>
+                          {marcado && (
+                            <button
+                              type="button"
+                              onClick={() => setPrincipalId(c.id)}
+                              title={principal ? "Contato principal" : "Tornar principal"}
+                              className={`flex shrink-0 items-center gap-1 rounded px-1.5 py-0.5 text-[11px] ${principal ? "text-amber-600" : "text-muted-foreground hover:text-foreground"}`}
+                            >
+                              <Star className={`h-3.5 w-3.5 ${principal ? "fill-current" : ""}`} />
+                              {principal ? "principal" : ""}
+                            </button>
+                          )}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </div>
+              )}
+            </Bloco>
+          )}
+
+          <Bloco
+            titulo={
+              empresa ? "Contato novo (opcional, vira o principal)" : "Contato principal (opcional)"
+            }
+          >
+            {empresa && !novoContatoAberto && !contato.nome && !contato.email ? (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="h-8 text-xs"
+                onClick={() => setNovoContatoAberto(true)}
+              >
+                <Plus className="mr-1 h-3.5 w-3.5" /> Cadastrar um contato novo
+              </Button>
+            ) : (
+              <div className="grid gap-2 sm:grid-cols-2">
+                <Input
+                  value={contato.nome}
+                  onChange={(e) => setContato({ ...contato, nome: e.target.value })}
+                  placeholder="Nome"
+                  className="text-[13px]"
+                />
+                <Input
+                  value={contato.cargo}
+                  onChange={(e) => setContato({ ...contato, cargo: e.target.value })}
+                  placeholder="Cargo"
+                  className="text-[13px]"
+                />
+                <Input
+                  type="email"
+                  value={contato.email}
+                  onChange={(e) => setContato({ ...contato, email: e.target.value })}
+                  placeholder="E-mail"
+                  className="text-[13px]"
+                />
+                <Input
+                  value={contato.telefone}
+                  onChange={(e) => setContato({ ...contato, telefone: e.target.value })}
+                  placeholder="Telefone"
+                  className="text-[13px]"
+                />
+              </div>
+            )}
           </Bloco>
 
           <Bloco titulo="Negócio">
