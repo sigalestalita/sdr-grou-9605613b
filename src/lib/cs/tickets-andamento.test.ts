@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { andamentoDoTicket, duracao, mediana, metricasDeTickets } from "./tickets-andamento";
+import {
+  andamentoDoTicket,
+  duracao,
+  fechaPelaIa,
+  mediana,
+  metricasDeTickets,
+} from "./tickets-andamento";
 
 const base = {
   status: "aberto",
@@ -99,5 +105,22 @@ describe("metricasDeTickets", () => {
     expect(duracao(0.25)).toBe("15 min");
     expect(duracao(3.5)).toBe("3,5 h");
     expect(duracao(72)).toBe("3 d");
+  });
+});
+
+describe("fechaPelaIa", () => {
+  it("alta fecha; média só com entrega do time e 24 h de silêncio", () => {
+    const sim = (certeza: string) => ({ resolvido: true, certeza });
+    expect(fechaPelaIa(sim("alta"), { horasDeSilencio: 3, ultimaDoTime: false })).toBe(true);
+    expect(fechaPelaIa(sim("media"), { horasDeSilencio: 30, ultimaDoTime: true })).toBe(true);
+    expect(fechaPelaIa(sim("media"), { horasDeSilencio: 5, ultimaDoTime: true })).toBe(false);
+    expect(fechaPelaIa(sim("media"), { horasDeSilencio: 30, ultimaDoTime: false })).toBe(false);
+    expect(fechaPelaIa(sim("baixa"), { horasDeSilencio: 99, ultimaDoTime: true })).toBe(false);
+    expect(
+      fechaPelaIa(
+        { resolvido: false, certeza: "alta" },
+        { horasDeSilencio: 99, ultimaDoTime: true },
+      ),
+    ).toBe(false);
   });
 });

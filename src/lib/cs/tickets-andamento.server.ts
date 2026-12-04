@@ -1,5 +1,11 @@
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
-import { andamentoDoTicket, PREFIXO_IA, type EventoDoCanal } from "./tickets-andamento";
+import {
+  andamentoDoTicket,
+  fechaPelaIa,
+  HORAS_SILENCIO,
+  PREFIXO_IA,
+  type EventoDoCanal,
+} from "./tickets-andamento";
 
 /*
  * Faz os tickets do CS andarem sozinhos pelo que acontece nos canais
@@ -19,6 +25,9 @@ const db = supabaseAdmin as any;
 const CHAVE_VERIFICADOS = "cs_tickets_ia_verificados";
 /** Espera depois da última mensagem antes de perguntar à IA. */
 const QUIETO_MS = 2 * 3600_000;
+const CONTEXTO_MS = 3600_000;
+/** Muda quando a regra da IA muda: os tickets voltam a ser conferidos. */
+const VERSAO_REGRA = "v2";
 
 type Ticket = {
   id: string;
@@ -42,7 +51,8 @@ async function mensagensDoTicket(t: Ticket): Promise<Msg[]> {
       .select("sender_type, created_at, body")
       .eq("conversation_id", t.conversation_id)
       .in("sender_type", ["lead", "sdr"])
-      .gte("created_at", t.created_at)
+      // Uma hora antes da abertura: o pedido costuma estar ali.
+      .gte("created_at", new Date(Date.parse(t.created_at) - CONTEXTO_MS).toISOString())
       .order("created_at")
       .limit(300);
     for (const m of (data ?? []) as Array<{
@@ -136,20 +146,30 @@ export async function sincronizarTickets(
       for (const { t, msgs } of paraIa) {
         if (conferidos >= (opts.limiteIa ?? 10)) break;
         const ultima = msgs[msgs.length - 1].em;
-        if (vistos[t.id] === ultima || agora - Date.parse(ultima) < QUIETO_MS) continue;
+        const silencio = (agora - Date.parse(ultima)) / 3600_000;
+        const ultimaDoTime = msgs[msgs.length - 1].de === "time";
+        // Confere de novo quando há novidade ou quando o silêncio passa de 24 h.
+        const marca = `${VERSAO_REGRA}|${ultima}|${silencio >= HORAS_SILENCIO ? "q" : ""}`;
+        if (vistos[t.id] === marca || agora - Date.parse(ultima) < QUIETO_MS) continue;
         conferidos++;
-        vistos[t.id] = ultima;
+        vistos[t.id] = marca;
+        const abertura = new Date(t.created_at).toISOString();
         try {
           const r = await avaliarResolucaoDoTicket({
             titulo: t.titulo,
             descricao: t.descricao,
             transcricao: msgs
               .slice(-40)
-              .map((m) => `${m.de === "cliente" ? "Cliente" : "Grou"}: ${m.texto}`)
+              .map(
+                (m) =>
+                  `${m.em < abertura ? "(antes da abertura) " : ""}${m.de === "cliente" ? "Cliente" : "Grou"}: ${m.texto}`,
+              )
               .join("\n")
               .slice(0, 12000),
+            horasDeSilencio: Math.floor(silencio),
+            ultimaDoTime,
           });
-          if (!r?.resolvido || r.certeza !== "alta") continue;
+          if (!r || !fechaPelaIa(r, { horasDeSilencio: silencio, ultimaDoTime })) continue;
           const quando = [...msgs].reverse().find((m) => m.de === "time")?.em ?? ultima;
           const { error: e } = await db
             .from("cs_tickets")

@@ -40,7 +40,11 @@ import {
 const LISIANE_USER_ID = "96c713e5-af8f-48fd-b536-59c2e1879f73";
 
 export const Route = createFileRoute("/_app/whatsapp/")({
-  validateSearch: z.object({ c: z.string().uuid().optional() }),
+  // c = conversa a abrir; conta = número dela (link vindo de fora, como o ticket do CS).
+  validateSearch: z.object({
+    c: z.string().uuid().optional(),
+    conta: z.string().uuid().optional(),
+  }),
   component: WhatsappInbox,
 });
 
@@ -59,7 +63,7 @@ function WhatsappInbox() {
   const [assigned, setAssigned] = useState<"all" | "me" | "unassigned">("all");
   // "meu" é sentinela: o servidor entende a ausência de filtro como
   // "o número da própria pessoa". O Radix não aceita item de valor vazio.
-  const [conta, setConta] = useState<string>("meu");
+  const [conta, setConta] = useState<string>(routeSearch.conta ?? "meu");
   const [unread, setUnread] = useState(false);
   const [search, setSearch] = useState("");
   const [selected, setSelected] = useState<string | null>(routeSearch.c ?? null);
@@ -101,6 +105,16 @@ function WhatsappInbox() {
   }, [qc]);
 
   const conversations = data?.conversations ?? [];
+  /*
+   * Link para uma conversa que não está no número aberto (ex.: o ticket do CS
+   * aponta a conversa do número da analista): abre "Todos os números" em vez
+   * de mostrar outra conversa.
+   */
+  useEffect(() => {
+    if (!data || !routeSearch.c || conta !== "meu") return;
+    if (!conversations.some((c) => c.id === routeSearch.c)) setConta("todos");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [data, routeSearch.c]);
   const profiles = data?.profiles ?? [];
   const selectedConv = conversations.find((c) => c.id === selected) ?? null;
 

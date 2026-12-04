@@ -36,6 +36,23 @@ export function andamentoDoTicket(t: TicketParaAndar, eventos: EventoDoCanal[]) 
 }
 
 export const PREFIXO_IA = "Resolvido pela IA: ";
+
+/** Depois desse silêncio do cliente, a entrega do time conta como resolução. */
+export const HORAS_SILENCIO = 24;
+
+/**
+ * Fecha pela IA com certeza alta; ou com certeza média quando a última
+ * palavra é do time (entregou/fez o que foi pedido) e o cliente não voltou a
+ * escrever em 24 h — como "Enviado, Larissa" no pedido de mandar por e-mail.
+ */
+export function fechaPelaIa(
+  r: { resolvido: boolean; certeza: string },
+  c: { horasDeSilencio: number; ultimaDoTime: boolean },
+): boolean {
+  if (!r.resolvido) return false;
+  if (r.certeza === "alta") return true;
+  return r.certeza === "media" && c.ultimaDoTime && c.horasDeSilencio >= HORAS_SILENCIO;
+}
 export const resolvidoPelaIa = (resolucao: string | null) =>
   !!resolucao && resolucao.startsWith(PREFIXO_IA);
 

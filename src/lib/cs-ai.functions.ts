@@ -448,9 +448,14 @@ const FERRAMENTA_RESOLUCAO = {
         resolvido: {
           type: "boolean",
           description:
-            "true só se a conversa mostra que o pedido foi atendido: o time entregou a solução/informação pedida e o cliente confirmou, agradeceu encerrando, ou não havia mais nada pendente. false se ainda falta algo, se o time prometeu voltar, ou se o cliente segue com dúvida.",
+            "true se a conversa mostra que o pedido foi atendido: o time entregou a solução/informação pedida ou avisou que fez/enviou/ajustou o que foi pedido (ex.: 'Enviado', 'Pronto, ajustei', 'Segue o link'), e o cliente confirmou, agradeceu, ou não voltou a reclamar depois. false se ainda falta algo, se o time só prometeu fazer depois, ou se o cliente segue com dúvida ou problema.",
         },
-        certeza: { type: "string", enum: ["alta", "media", "baixa"] },
+        certeza: {
+          type: "string",
+          enum: ["alta", "media", "baixa"],
+          description:
+            "alta: o cliente confirmou ou agradeceu, ou a entrega é clara e o cliente ficou em silêncio por 24 h ou mais. media: o time avisou que entregou, mas o cliente ainda não reagiu. baixa: não dá para saber.",
+        },
         solucao: { type: "string", description: "Em uma ou duas frases, o que resolveu o pedido." },
       },
       required: ["resolvido", "certeza"],
@@ -467,17 +472,24 @@ export async function avaliarResolucaoDoTicket(input: {
   titulo: string;
   descricao: string | null;
   transcricao: string;
+  /** horas desde a última mensagem da conversa */
+  horasDeSilencio?: number;
+  ultimaDoTime?: boolean;
 }): Promise<{ resolvido: boolean; certeza: string; solucao: string } | null> {
   const r = await chamarIa(
     [
       {
         role: "system",
         content:
-          "Você acompanha tickets de suporte da Grou. Leia o pedido e a conversa depois dele e diga se o pedido foi resolvido. Seja conservador: na dúvida, não resolvido.",
+          "Você acompanha tickets de suporte da Grou. Leia o pedido e a conversa e diga se o pedido foi resolvido. Quando o time avisa que entregou o que foi pedido e o cliente não volta a reclamar, o pedido está resolvido. Na dúvida real (falta algo, o time só prometeu), não resolvido.",
       },
       {
         role: "user",
-        content: `Pedido: ${input.titulo}\n${input.descricao ?? ""}\n\nConversa depois da abertura:\n${input.transcricao}`,
+        content: `Pedido: ${input.titulo}\n${input.descricao ?? ""}\n\nConversa (mensagens marcadas "antes da abertura" são o contexto do pedido):\n${input.transcricao}${
+          input.horasDeSilencio !== undefined
+            ? `\n\nDesde a última mensagem passaram ${input.horasDeSilencio} h; a última foi ${input.ultimaDoTime ? "do time da Grou" : "do cliente"}.`
+            : ""
+        }`,
       },
     ],
     FERRAMENTA_RESOLUCAO,
