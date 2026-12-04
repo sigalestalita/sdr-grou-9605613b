@@ -202,7 +202,9 @@ function CsKanbanPage() {
   const fixarFn = useServerFn(fixarSemanaCs);
 
   const [weekStart, setWeekStart] = useState<string>(() => mondayOf());
-  const [tipo, setTipo] = useState<"empresa" | "consultoria" | "all">("all");
+  // Consultoria não entra no Kanban semanal (acompanhada só pela renovação, na
+  // aba Consultorias): o quadro é sempre a carteira de empresas.
+  const tipo = "all" as const;
   const [ownerId, setOwnerId] = useState<string>("");
   const [search, setSearch] = useState("");
   const [hideDone, setHideDone] = useState(false);
@@ -468,15 +470,6 @@ function CsKanbanPage() {
                 {o.name}
               </option>
             ))}
-          </select>
-          <select
-            className="h-9 rounded-md border border-input bg-background px-2 text-sm"
-            value={tipo}
-            onChange={(e) => setTipo(e.target.value as typeof tipo)}
-          >
-            <option value="all">Todos os funis</option>
-            <option value="empresa">Empresas</option>
-            <option value="consultoria">Consultorias</option>
           </select>
           <Button variant={hideDone ? "default" : "outline"} onClick={() => setHideDone((v) => !v)}>
             {hideDone ? "Ocultando concluídos" : "Mostrando concluídos"}

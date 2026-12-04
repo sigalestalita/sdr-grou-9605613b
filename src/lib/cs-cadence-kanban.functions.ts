@@ -176,15 +176,47 @@ export const fixarSemanaCs = createServerFn({ method: "POST" })
       .eq("week_start", data.weekStart)
       .in("owner_id", donos);
     if (errEx) throw new Error(errEx.message);
+    /*
+     * Card de consultoria que ficou gravado (antes de 04/12/2026 elas entravam
+     * no quadro) não aparece mais e não ocupa vaga do dia.
+     */
+    const uidsGravados = [
+      ...new Set(((existentes ?? []) as Array<{ client_uid: string }>).map((e) => e.client_uid)),
+    ];
+    const consultorias = new Set<string>();
+    for (let i = 0; i < uidsGravados.length; i += 200) {
+      const lote = uidsGravados.slice(i, i + 200);
+      const [cs, emp] = await Promise.all([
+        context.supabase
+          .from("cs_clients")
+          .select("client_uid")
+          .in("client_uid", lote)
+          .eq("tipo_lead", "consultoria"),
+        context.supabase
+          .from("companies")
+          .select("uid")
+          .in("uid", lote)
+          .eq("tipo_lead", "consultoria" as never),
+      ]);
+      for (const r of (cs.data ?? []) as Array<{ client_uid: string }>)
+        consultorias.add(r.client_uid);
+      for (const r of (emp.data ?? []) as Array<{ uid: string | null }>)
+        if (r.uid) consultorias.add(r.uid);
+    }
     const jaTem = new Set(
       ((existentes ?? []) as Array<{ client_uid: string }>).map((e) => e.client_uid),
     );
     const ocupado = new Map<string, number>();
-    for (const e of (existentes ?? []) as Array<{ owner_id: string; weekday: number }>)
-      ocupado.set(
-        `${e.owner_id}:${e.weekday}`,
-        (ocupado.get(`${e.owner_id}:${e.weekday}`) ?? 0) + 1,
-      );
+    for (const e of (existentes ?? []) as Array<{
+      owner_id: string;
+      weekday: number;
+      client_uid: string;
+    }>)
+      if (!consultorias.has(e.client_uid))
+        ocupado.set(
+          `${e.owner_id}:${e.weekday}`,
+          (ocupado.get(`${e.owner_id}:${e.weekday}`) ?? 0) + 1,
+        );
     const cabem = data.itens.filter((i) => {
       if (jaTem.has(i.clientUid)) return false;
       const k = `${i.ownerId}:${i.weekday}`;
