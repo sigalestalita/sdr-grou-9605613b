@@ -13,6 +13,7 @@ import {
 } from "@/lib/propostas/visitas";
 import type { EventoProposta } from "@/lib/propostas/avisos-email";
 import { enviarAvisoPorEmail } from "@/lib/propostas/avisos-email.server";
+import { tituloDaProposta } from "@/lib/propostas/titulo";
 
 /*
  * Página do cliente (/proposta/<token>), sem login. Tudo passa por aqui com o
@@ -102,7 +103,9 @@ async function avisarNoSino(p: Linha, titulo: string, corpo: string) {
 
 /** Caminho no bucket privado propostas-slides, quando a URL é de lá. */
 function caminhoNoBucket(url: string): string | null {
-  const m = /\/storage\/v1\/object\/(?:public|sign|authenticated)\/propostas-slides\/([^?#]+)/.exec(url);
+  const m = /\/storage\/v1\/object\/(?:public|sign|authenticated)\/propostas-slides\/([^?#]+)/.exec(
+    url,
+  );
   return m ? decodeURIComponent(m[1]) : null;
 }
 
@@ -167,6 +170,26 @@ export const verPropostaPublica = createServerFn({ method: "POST" })
       aceite: p.aceite ? { nome: p.aceite.nome ?? "", cargo: p.aceite.cargo ?? "" } : null,
       recusadaEm: p.recusada_em,
     };
+  });
+
+/**
+ * O mínimo para a prévia do link (WhatsApp, e-mail, redes): empresa, itens e
+ * quem envia. Não registra visita nem avisa ninguém; sem valores.
+ */
+export const previaDaProposta = createServerFn({ method: "GET" })
+  .inputValidator((d) => tokenZ.parse(d))
+  .handler(async ({ data }) => {
+    try {
+      const p = await porToken(data.token);
+      if (!p) return null;
+      return {
+        empresa: p.conteudo.cliente?.empresa?.trim() || null,
+        itens: tituloDaProposta(p.conteudo.itens, ""),
+        executivo: p.conteudo.executivo?.nome?.trim() || null,
+      };
+    } catch {
+      return null;
+    }
   });
 
 function quemAcessa() {
@@ -253,7 +276,11 @@ export const registrarVisita = createServerFn({ method: "POST" })
         p,
         `${p.conteudo.cliente.empresa} abriu a proposta nº ${p.numero}`,
         `${moedaBr(p.conteudo.totais.final)} · versão ${p.versao}`,
-        { evento: { tipo: "abertura", aberturas, totalSlides }, userAgent: acesso.user_agent, quando },
+        {
+          evento: { tipo: "abertura", aberturas, totalSlides },
+          userAgent: acesso.user_agent,
+          quando,
+        },
       );
     } else if (p.status !== "rascunho" && ehRetorno(ultimaAntes, agora)) {
       await avisar(
