@@ -20,6 +20,7 @@ import {
 } from "@/lib/propostas/visitas";
 import { MAX_AVISOS_EMAILS, normalizarEmails } from "@/lib/propostas/avisos-email";
 import { valoresDosSlidesZ } from "@/lib/propostas/campo-valor-z";
+import { remetenteDaProposta } from "@/lib/propostas/remetente";
 
 /*
  * Propostas comerciais e seus modelos (lado logado). O cliente entra pela
@@ -1049,7 +1050,8 @@ ${esc(data.mensagem).replace(/\n/g, "<br>")}
         "Content-Type": "application/json",
       },
       body: JSON.stringify({
-        from: `${perfil?.full_name ?? "Grou"} · Grou <noreply@grougp.com.br>`,
+        // Sai do e-mail de quem envia (noreply parece spam); a resposta volta para ele.
+        from: remetenteDaProposta(perfil),
         to: [data.para],
         ...(perfil?.email ? { reply_to: perfil.email } : {}),
         subject: data.assunto,

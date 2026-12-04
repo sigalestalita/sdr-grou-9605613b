@@ -1028,8 +1028,8 @@ function EmailDialog({
         <DialogHeader>
           <DialogTitle>Enviar por e-mail</DialogTitle>
           <DialogDescription>
-            Sai de noreply@grougp.com.br com o seu nome; a resposta do cliente vai para o seu
-            e-mail.
+            Sai do seu e-mail @grougp.com.br, com o seu nome; a resposta do cliente vem para a sua
+            caixa.
           </DialogDescription>
         </DialogHeader>
         <div className="space-y-3">
