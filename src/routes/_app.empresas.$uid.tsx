@@ -1,3 +1,4 @@
+import { SaudeExplicada } from "@/components/cs/saude-explicada";
 import { CicloDeVidaDaEmpresa } from "@/components/empresa/ciclo-de-vida";
 import { AnalistasPdaTab } from "@/components/cs/analistas-pda-tab";
 import { createFileRoute, Link, useNavigate, useParams } from "@tanstack/react-router";
@@ -371,6 +372,7 @@ function FichaDoCliente({ clientUid }: { clientUid: string }) {
               {client.pda_consumo_pct != null &&
                 ` · consumo ${Math.round((client.pda_consumo_pct ?? 0) * 100)}%`}
             </p>
+            <SaudeExplicada clientUid={clientUid} />
           </Panel>
 
           <Panel title="Oportunidade comercial">
