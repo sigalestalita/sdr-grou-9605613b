@@ -266,3 +266,91 @@ export async function abrirTicketPelaIa(input: {
   } as never);
   return { numero };
 }
+
+/**
+ * Painel de tickets: fila em aberto + o que foi criado ou resolvido no
+ * período, com as métricas. Antes de ler, faz os tickets andarem pelo que já
+ * aconteceu nos canais (sem IA; a IA roda na rotina de 5 em 5 minutos).
+ */
+export const painelDeTickets = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) =>
+    z
+      .object({ dias: z.number().int().min(7).max(365).default(30) })
+      .optional()
+      .parse(d ?? {}),
+  )
+  .handler(async ({ data, context }) => {
+    const { supabase, userId } = context;
+    const dias = data?.dias ?? 30;
+    try {
+      const { sincronizarTickets } = await import("@/lib/cs/tickets-andamento.server");
+      await sincronizarTickets({ comIa: false });
+    } catch {
+      /* segue com o que está gravado */
+    }
+    const { metricasDeTickets, resolvidoPelaIa } = await import("@/lib/cs/tickets-andamento");
+    const desde = new Date(Date.now() - dias * 86400_000).toISOString();
+    const { data: rows, error } = await (supabase as unknown as ClienteSolto)
+      .from("cs_tickets")
+      .select("*, cs_clients:client_uid(nome_empresa, cs_responsavel_id)")
+      .or(
+        `status.in.(${STATUS_EM_ABERTO.join(",")}),created_at.gte.${desde},resolvido_em.gte.${desde}`,
+      )
+      .order("created_at", { ascending: false })
+      .limit(2000);
+    if (error) throw new Error(error.message);
+    const [{ data: perfis }, { data: gestor }] = await Promise.all([
+      supabase.from("profiles").select("id, full_name, email"),
+      supabase.rpc("is_manager", { _user_id: userId }),
+    ]);
+    const nomeDe = new Map(
+      (perfis ?? []).map((p) => [p.id as string, (p.full_name || p.email || p.id) as string]),
+    );
+    const tickets = ((rows ?? []) as Array<Record<string, unknown>>).map((t) => {
+      const cliente = t.cs_clients as { nome_empresa?: string } | null;
+      const resolucao = (t.resolucao as string | null) ?? null;
+      return {
+        id: t.id as string,
+        numero: t.numero as number,
+        clientUid: t.client_uid as string,
+        empresa: cliente?.nome_empresa ?? (t.client_uid as string),
+        conversationId: (t.conversation_id as string | null) ?? null,
+        canal: t.canal as string,
+        titulo: t.titulo as string,
+        descricao: (t.descricao as string | null) ?? null,
+        status: t.status as string,
+        prioridade: t.prioridade as string,
+        categoria: (t.categoria as string | null) ?? null,
+        responsavelId: (t.responsavel_id as string | null) ?? null,
+        responsavel: t.responsavel_id ? (nomeDe.get(t.responsavel_id as string) ?? null) : null,
+        abertoPelaIa: t.aberto_pela_ia === true,
+        criadoEm: new Date(t.created_at as string).toISOString(),
+        atualizadoEm: new Date((t.updated_at ?? t.created_at) as string).toISOString(),
+        primeiraRespostaEm: (t.primeira_resposta_em as string | null) ?? null,
+        resolvidoEm: (t.resolvido_em as string | null) ?? null,
+        resolucao,
+        resolvidoPelaIa: resolvidoPelaIa(resolucao),
+        diasParado: diasParado({
+          status: t.status as string,
+          updatedAt: (t.updated_at ?? t.created_at) as string,
+        }),
+      };
+    });
+    const metricas = metricasDeTickets(tickets, new Date(), dias);
+    return {
+      eu: userId,
+      isManager: Boolean(gestor),
+      tickets,
+      metricas: {
+        ...metricas,
+        porResponsavel: metricas.porResponsavel.map((r) => ({
+          ...r,
+          nome: r.responsavelId ? (nomeDe.get(r.responsavelId) ?? "—") : "Sem responsável",
+        })),
+      },
+      pessoas: [...nomeDe]
+        .map(([id, nome]) => ({ id, nome }))
+        .sort((a, b) => a.nome.localeCompare(b.nome)),
+    };
+  });

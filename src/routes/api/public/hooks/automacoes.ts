@@ -33,9 +33,23 @@ export const Route = createFileRoute("/api/public/hooks/automacoes")({
         } catch (e) {
           responsaveis = { erro: e instanceof Error ? e.message : String(e) };
         }
+        // Tickets do CS andam pelo que acontece no WhatsApp/e-mail (e a IA confere resolução).
+        let tickets: unknown = null;
+        try {
+          const { sincronizarTickets } = await import("@/lib/cs/tickets-andamento.server");
+          tickets = await sincronizarTickets({ comIa: true, limiteIa: 10 });
+        } catch (e) {
+          tickets = { erro: e instanceof Error ? e.message : String(e) };
+        }
         try {
           const { rodarAutomacoes } = await import("@/lib/automacoes/motor.server");
-          return Response.json({ ok: true, ...(await rodarAutomacoes()), revisao, responsaveis });
+          return Response.json({
+            ok: true,
+            ...(await rodarAutomacoes()),
+            revisao,
+            responsaveis,
+            tickets,
+          });
         } catch (e) {
           return Response.json(
             { ok: false, erro: e instanceof Error ? e.message : String(e) },

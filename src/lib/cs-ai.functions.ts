@@ -436,3 +436,69 @@ export async function detectarTicketNaConversa(
     prioridade: args.prioridade ?? "normal",
   });
 }
+
+const FERRAMENTA_RESOLUCAO = {
+  type: "function",
+  function: {
+    name: "avaliar_resolucao",
+    description: "Diz se o pedido de suporte do cliente foi resolvido na conversa.",
+    parameters: {
+      type: "object",
+      properties: {
+        resolvido: {
+          type: "boolean",
+          description:
+            "true só se a conversa mostra que o pedido foi atendido: o time entregou a solução/informação pedida e o cliente confirmou, agradeceu encerrando, ou não havia mais nada pendente. false se ainda falta algo, se o time prometeu voltar, ou se o cliente segue com dúvida.",
+        },
+        certeza: { type: "string", enum: ["alta", "media", "baixa"] },
+        solucao: { type: "string", description: "Em uma ou duas frases, o que resolveu o pedido." },
+      },
+      required: ["resolvido", "certeza"],
+      additionalProperties: false,
+    },
+  },
+};
+
+/**
+ * Confere, pela conversa desde a abertura, se o ticket foi resolvido.
+ * Usado por tickets-andamento.server.ts; só fecha com certeza alta.
+ */
+export async function avaliarResolucaoDoTicket(input: {
+  titulo: string;
+  descricao: string | null;
+  transcricao: string;
+}): Promise<{ resolvido: boolean; certeza: string; solucao: string } | null> {
+  const r = await chamarIa(
+    [
+      {
+        role: "system",
+        content:
+          "Você acompanha tickets de suporte da Grou. Leia o pedido e a conversa depois dele e diga se o pedido foi resolvido. Seja conservador: na dúvida, não resolvido.",
+      },
+      {
+        role: "user",
+        content: `Pedido: ${input.titulo}\n${input.descricao ?? ""}\n\nConversa depois da abertura:\n${input.transcricao}`,
+      },
+    ],
+    FERRAMENTA_RESOLUCAO,
+    "avaliar_resolucao",
+  );
+  const chamada = r.choices?.[0]?.message?.tool_calls?.find(
+    (t) => t.function.name === "avaliar_resolucao",
+  );
+  if (!chamada) return null;
+  try {
+    const a = JSON.parse(chamada.function.arguments) as {
+      resolvido?: boolean;
+      certeza?: string;
+      solucao?: string;
+    };
+    return {
+      resolvido: a.resolvido === true,
+      certeza: a.certeza ?? "baixa",
+      solucao: (a.solucao ?? "").trim(),
+    };
+  } catch {
+    return null;
+  }
+}
