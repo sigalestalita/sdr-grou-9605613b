@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
-import { Plus, Trash2 } from "lucide-react";
+import { Calculator, Plus, Trash2 } from "lucide-react";
 import { getItensNegocio, listarCatalogo, salvarItensNegocio } from "@/lib/catalogo.functions";
 import {
   descontoItem,
@@ -299,19 +299,6 @@ export function ItensNegocio({ dealId, editavel }: { dealId: string; editavel: b
           <div className="flex items-center justify-between gap-2">
             <dt className="text-muted-foreground">Impostos retidos</dt>
             <dd className="flex items-center gap-1">
-              {editavel && (
-                <button
-                  type="button"
-                  className="text-[11px] text-primary hover:underline disabled:text-muted-foreground disabled:no-underline"
-                  disabled={sujo}
-                  title={
-                    sujo ? "Salve os itens antes de calcular" : "Calcular pelas regras de retenção"
-                  }
-                  onClick={() => setCalculando(true)}
-                >
-                  Calcular
-                </button>
-              )}
               {editavel && data.retencaoPct > 0 && (
                 <button
                   type="button"
@@ -337,6 +324,34 @@ export function ItensNegocio({ dealId, editavel }: { dealId: string; editavel: b
               />
             </dd>
           </div>
+          {editavel && (
+            <div className="space-y-1 rounded-md border border-dashed px-2.5 py-2">
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                className="h-8 w-full"
+                disabled={sujo}
+                title={sujo ? "Salve os itens antes de calcular" : undefined}
+                onClick={() => setCalculando(true)}
+              >
+                <Calculator className="mr-1.5 h-3.5 w-3.5" /> Calculadora de impostos
+              </Button>
+              <p className="text-[10.5px] leading-snug text-muted-foreground">
+                {sujo
+                  ? "Salve os itens antes de calcular."
+                  : data.calculoImpostos
+                    ? `Último cálculo em ${new Date(data.calculoImpostos.em).toLocaleDateString("pt-BR")}: ${[
+                        data.calculoImpostos.tipoPessoa,
+                        data.calculoImpostos.regime,
+                        data.calculoImpostos.municipio,
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")}.`
+                    : "Retenções pelo CNPJ, regime e município do cliente; ou parta do valor líquido que ele quer pagar."}
+              </p>
+            </div>
+          )}
           <div className="flex justify-between font-medium">
             <dt>Valor final</dt>
             <dd className="tabular-nums">{moedaComCentavos(conta.final)}</dd>

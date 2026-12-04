@@ -108,7 +108,7 @@ export const getItensNegocio = createServerFn({ method: "GET" })
     const [{ data: deal }, { data: itens, error }] = await Promise.all([
       db
         .from("deals")
-        .select("id, company_id, amount, valor_impostos, valor_liquido, status")
+        .select("id, company_id, amount, valor_impostos, valor_liquido, status, impostos_calculo")
         .eq("id", data.dealId)
         .maybeSingle(),
       db
@@ -128,6 +128,21 @@ export const getItensNegocio = createServerFn({ method: "GET" })
       valor: Number(d.amount ?? 0),
       valorImpostos: d.valor_impostos == null ? null : Number(d.valor_impostos),
       retencaoPct: pol ? totalRetencaoPct(pol.efetiva) : 0,
+      // Último cálculo da calculadora de impostos (quando e para qual cliente).
+      calculoImpostos: (() => {
+        const c = d.impostos_calculo as {
+          em?: string;
+          cliente?: { tipoPessoa?: string; regime?: string | null; municipio?: string | null };
+        } | null;
+        return c?.em
+          ? {
+              em: c.em,
+              tipoPessoa: c.cliente?.tipoPessoa ?? null,
+              regime: c.cliente?.regime ?? null,
+              municipio: c.cliente?.municipio ?? null,
+            }
+          : null;
+      })(),
       itens: ((itens ?? []) as Array<Record<string, unknown>>).map((i) => {
         const prod = i.products as {
           tipo?: TipoItem | null;
