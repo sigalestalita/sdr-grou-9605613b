@@ -76,10 +76,7 @@ function PropostaPublica() {
   }, [previa, imprimir]);
 
   const fora0 = d?.encontrada && (d.status === "substituida" || d.status === "cancelada");
-  const { viuSlide } = useRastreioProposta(
-    token,
-    emPrevia === false && !!d?.encontrada && !fora0,
-  );
+  const { viuSlide } = useRastreioProposta(token, emPrevia === false && !!d?.encontrada && !fora0);
 
   useEffect(() => {
     if (imprimir && d?.encontrada && !jaImprimiu.current) {
@@ -140,6 +137,7 @@ function PropostaPublica() {
           <ApresentacaoSlides
             titulo={d.conteudo.apresentacao?.titulo ?? ""}
             slides={slides}
+            valores={d.conteudo.apresentacao?.valores}
             onSlide={viuSlide}
           />
         </div>
