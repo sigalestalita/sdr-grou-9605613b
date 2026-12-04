@@ -1799,81 +1799,105 @@ export const deleteCsDelegation = createServerFn({ method: "POST" })
  */
 export const listCsConsultorias = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d) =>
-    z
-      .object({
-        diasAntes: z.number().int().min(1).max(180).default(15),
-        diasDepois: z.number().int().min(1).max(180).default(15),
-      })
-      .parse(d ?? {}),
-  )
-  .handler(async ({ data, context }) => {
+  .handler(async ({ context }) => {
+    /*
+     * Todas as consultorias ativas: marcadas como consultoria na ficha do CS
+     * OU na empresa (companies.tipo_lead) — a ficha só tinha 60 das 631.
+     * Vencimento pela regra de src/lib/cs/consultorias.ts.
+     */
     const { supabase } = context;
-    const hoje = new Date();
-    hoje.setHours(0, 0, 0, 0);
-    const de = new Date(hoje.getTime() - data.diasAntes * 86400000);
-    const ate = new Date(hoje.getTime() + data.diasDepois * 86400000);
-    const iso = (d: Date) => d.toISOString().slice(0, 10);
+    const { fetchAllRows } = await import("@/lib/cs/cs-core.server");
+    const { vencimentoDaConsultoria, faixaDaConsultoria, diasAte } =
+      await import("@/lib/cs/consultorias");
+    const { numeroDaPlanilha } = await import("@/lib/cs/sinaleira-painel");
+    const hoje = new Date(Date.now() - 3 * 3600000).toISOString().slice(0, 10);
 
-    const [{ data: todas, error }, { data: profiles }] = await Promise.all([
-      supabase
-        .from("cs_clients")
-        .select(
-          "client_uid, nome_empresa, cnpj, data_inicio_contrato, data_renovacao, aporte_valor, cs_responsavel_id, comercial_responsavel_id, login_pda, site_url, last_contact_at, ativo",
-        )
-        .eq("tipo_lead", "consultoria")
-        .eq("ativo", true)
-        .order("data_renovacao"),
+    const [empresas, fichas, perfis] = await Promise.all([
+      fetchAllRows<{ uid: string | null }>((f, t) =>
+        supabase.from("companies").select("uid").eq("tipo_lead", "consultoria").range(f, t),
+      ),
+      fetchAllRows<Record<string, unknown>>((f, t) =>
+        supabase
+          .from("cs_clients")
+          .select(
+            "client_uid, nome_empresa, tipo_lead, data_renovacao, provenance, aporte_valor, cs_responsavel_id, comercial_responsavel_id, last_contact_at, current_signal",
+          )
+          .eq("ativo", true)
+          .range(f, t),
+      ),
       supabase.from("profiles").select("id, full_name, email"),
     ]);
-    if (error) throw new Error(error.message);
-
+    const daEmpresa = new Set(empresas.map((e) => e.uid).filter(Boolean) as string[]);
+    const consultorias = fichas.filter(
+      (c) => c.tipo_lead === "consultoria" || daEmpresa.has(c.client_uid as string),
+    );
     const nomeDe = new Map(
-      (profiles ?? []).map((p: { id: string; full_name: string | null; email: string | null }) => [
-        p.id,
-        p.full_name || p.email || p.id,
-      ]),
+      (
+        (perfis.data ?? []) as Array<{ id: string; full_name: string | null; email: string | null }>
+      ).map((p) => [p.id, p.full_name || p.email || "—"]),
     );
 
-    const linhas = (todas ?? []).map((c) => {
-      const venc = c.data_renovacao as string | null;
-      const dias = venc
-        ? Math.round((new Date(`${venc}T12:00:00`).getTime() - hoje.getTime()) / 86400000)
-        : null;
+    // Sinaleira mais recente de cada uma (últimas 8 semanas).
+    const desde = new Date(Date.now() - 56 * 86400000).toISOString().slice(0, 10);
+    const uids = consultorias.map((c) => c.client_uid as string);
+    const sinal = new Map<string, Record<string, unknown>>();
+    for (let i = 0; i < uids.length; i += 150) {
+      const lote = uids.slice(i, i + 150);
+      const snaps = await fetchAllRows<{
+        client_uid: string;
+        week_start: string;
+        metadata: unknown;
+      }>((f, t) =>
+        supabase
+          .from("cs_signal_snapshots")
+          .select("client_uid, week_start, metadata")
+          .in("client_uid", lote)
+          .gte("week_start", desde)
+          .order("week_start", { ascending: false })
+          .range(f, t),
+      );
+      for (const s of snaps)
+        if (!sinal.has(s.client_uid))
+          sinal.set(s.client_uid, (s.metadata ?? {}) as Record<string, unknown>);
+    }
+
+    const linhas = consultorias.map((c) => {
+      const uid = c.client_uid as string;
+      const m = sinal.get(uid) ?? null;
+      const sheet = (m?.sheet ?? {}) as Record<string, unknown>;
+      const prov = (c.provenance ?? {}) as Record<string, unknown>;
+      const v = vencimentoDaConsultoria(
+        {
+          data: (c.data_renovacao as string | null) ?? null,
+          origem: typeof prov.data_renovacao === "string" ? prov.data_renovacao : null,
+        },
+        m
+          ? {
+              expCreditos: m.data_expiracao_creditos ?? sheet["Data Expiracao dos Creditos"],
+              expConta: m.data_expiracao_conta ?? sheet["Data Expiracao da Conta (informativo)"],
+            }
+          : null,
+        hoje,
+      );
       return {
-        clientUid: c.client_uid as string,
-        nome: c.nome_empresa as string,
-        dataRenovacao: venc,
-        diasParaVencer: dias,
+        clientUid: uid,
+        nome: (c.nome_empresa as string) || uid,
+        vencimento: v.data,
+        origem: v.origem,
+        dias: v.data ? diasAte(v.data, hoje) : null,
+        faixa: faixaDaConsultoria(v.data, hoje),
+        cor: (c.current_signal as string | null) ?? "sem_dado",
+        saldo: m ? numeroDaPlanilha(m.saldo_atual ?? sheet["Saldo Atual"]) : null,
         aporte: Number(c.aporte_valor ?? 0),
-        responsavel: nomeDe.get(c.cs_responsavel_id as string) ?? null,
-        comercial: nomeDe.get(c.comercial_responsavel_id as string) ?? null,
-        loginPda: (c.login_pda as string | null) ?? null,
+        csId: (c.cs_responsavel_id as string | null) ?? null,
+        cs: nomeDe.get(c.cs_responsavel_id as string) ?? null,
+        executivoId: (c.comercial_responsavel_id as string | null) ?? null,
+        executivo: nomeDe.get(c.comercial_responsavel_id as string) ?? null,
         ultimoContato: (c.last_contact_at as string | null) ?? null,
       };
     });
-
-    const naJanela = linhas.filter(
-      (l) => l.dataRenovacao && l.dataRenovacao >= iso(de) && l.dataRenovacao <= iso(ate),
-    );
-
-    return {
-      janela: {
-        de: iso(de),
-        ate: iso(ate),
-        diasAntes: data.diasAntes,
-        diasDepois: data.diasDepois,
-      },
-      // vencidas primeiro, porque são as que já passaram do ponto
-      vencidas: naJanela.filter((l) => (l.diasParaVencer ?? 0) < 0),
-      aVencer: naJanela.filter((l) => (l.diasParaVencer ?? 0) >= 0),
-      totalConsultorias: linhas.length,
-      semDataRenovacao: linhas.filter((l) => !l.dataRenovacao).length,
-      // Visão geral: todas as ativas, por renovação (sem data no fim).
-      todas: [...linhas].sort((a, b) =>
-        (a.dataRenovacao ?? "9999").localeCompare(b.dataRenovacao ?? "9999"),
-      ),
-    };
+    linhas.sort((a, b) => (a.vencimento ?? "9999").localeCompare(b.vencimento ?? "9999"));
+    return { hoje, linhas };
   });
 
 /** Últimos envios de cliente novo ao CS (venda ganha → ficha do CS). Só gestão. */
