@@ -7,7 +7,9 @@ import {
   recusarProposta,
   TEXTO_CIENCIA,
   verPropostaPublica,
+  previaDaProposta,
 } from "@/lib/propostas-publico.functions";
+import { URL_PUBLICA } from "@/lib/url-publica";
 import { DocumentoProposta } from "@/components/propostas/documento-proposta";
 import { ApresentacaoSlides } from "@/components/propostas/apresentacao-slides";
 import { dataBr, moedaBr } from "@/lib/propostas/render";
@@ -17,16 +19,39 @@ import { supabase } from "@/integrations/supabase/client";
 type Busca = { imprimir?: boolean; previa?: boolean };
 
 export const Route = createFileRoute("/proposta/$token")({
+  // Só põe na URL o que está ligado: com `false` explícito o servidor
+  // redirecionava o link limpo (307), e prévias de link sofriam com isso.
   validateSearch: (s: Record<string, unknown>): Busca => ({
-    imprimir: s.imprimir === true || s.imprimir === "1" || s.imprimir === 1,
-    previa: s.previa === true || s.previa === "1" || s.previa === 1,
+    ...(s.imprimir === true || s.imprimir === "1" || s.imprimir === 1 ? { imprimir: true } : {}),
+    ...(s.previa === true || s.previa === "1" || s.previa === 1 ? { previa: true } : {}),
   }),
-  head: () => ({
-    meta: [
-      { title: "Proposta comercial · Grou" },
-      { name: "robots", content: "noindex, nofollow" },
-    ],
-  }),
+  // Prévia do link (WhatsApp, e-mail): empresa e itens, sem valores.
+  loader: ({ params }) => previaDaProposta({ data: { token: params.token } }).catch(() => null),
+  head: ({ loaderData }) => {
+    const titulo = loaderData?.empresa
+      ? `Proposta da Grou para ${loaderData.empresa}`
+      : "Proposta comercial da Grou";
+    const descricao = [
+      loaderData?.itens,
+      loaderData?.executivo ? `Enviada por ${loaderData.executivo}` : null,
+      "Veja a proposta e a apresentação e aceite online.",
+    ]
+      .filter(Boolean)
+      .join(" · ");
+    return {
+      meta: [
+        { title: `${titulo} · Grou` },
+        { name: "robots", content: "noindex, nofollow" },
+        { name: "description", content: descricao },
+        { property: "og:title", content: titulo },
+        { property: "og:description", content: descricao },
+        { property: "og:image", content: `${URL_PUBLICA}/og-proposta.jpg` },
+        { name: "twitter:title", content: titulo },
+        { name: "twitter:description", content: descricao },
+        { name: "twitter:image", content: `${URL_PUBLICA}/og-proposta.jpg` },
+      ],
+    };
+  },
   component: PropostaPublica,
 });
 
