@@ -5,7 +5,13 @@ import { ConversationView } from "./conversation-view";
 import { Button } from "@/components/ui/button";
 import { MessageCircle } from "lucide-react";
 
-export function LeadWhatsappTab({ leadId, leadHasPhone }: { leadId: string; leadHasPhone: boolean }) {
+export function LeadWhatsappTab({
+  leadId,
+  leadHasPhone,
+}: {
+  leadId: string;
+  leadHasPhone: boolean;
+}) {
   const findFn = useServerFn(findConversationForLead);
   const createFn = useServerFn(getOrCreateConversationForLead);
   const qc = useQueryClient();
@@ -15,6 +21,13 @@ export function LeadWhatsappTab({ leadId, leadHasPhone }: { leadId: string; lead
     queryFn: () => findFn({ data: { leadId } }),
     enabled: leadHasPhone,
     retry: false,
+    /*
+     * A conversa pode nascer com a ficha aberta (mensagem enviada do celular
+     * espelhado, ou o lead escrevendo): sem isto a aba seguia "Nenhuma
+     * conversa iniciada" até recarregar a página.
+     */
+    refetchInterval: (q) => (q.state.data?.conversation ? false : 10_000),
+    refetchOnWindowFocus: true,
   });
 
   const create = useMutation({
@@ -25,12 +38,14 @@ export function LeadWhatsappTab({ leadId, leadHasPhone }: { leadId: string; lead
   if (!leadHasPhone) {
     return (
       <div className="p-6 text-center text-sm text-muted-foreground">
-        Esse lead não tem telefone cadastrado. Adicione um número para iniciar uma conversa por WhatsApp.
+        Esse lead não tem telefone cadastrado. Adicione um número para iniciar uma conversa por
+        WhatsApp.
       </div>
     );
   }
 
-  if (isLoading) return <div className="p-6 text-xs text-muted-foreground">Carregando conversa…</div>;
+  if (isLoading)
+    return <div className="p-6 text-xs text-muted-foreground">Carregando conversa…</div>;
 
   if (error || !data?.conversation) {
     return (
