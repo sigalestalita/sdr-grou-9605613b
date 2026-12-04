@@ -114,7 +114,8 @@ const NAV_OBJECTS: NavItem[] = [
   { to: "/cs", label: "Empresas", icon: Building2, also: ["/empresas"] },
   { to: "/contatos", label: "Contatos", icon: Contact },
   { to: "/comercial-pipeline", label: "Negócios", icon: BriefcaseBusiness, also: ["/negocio"] },
-  { to: "/cs-follow-ups", label: "Tarefas", icon: ListChecks, team: "cs", roles: ["executivo"] },
+  // Tarefas de cada pessoa, de todos os times (CS, SDR e negócios numa lista só).
+  { to: "/tarefas", label: "Tarefas", icon: ListChecks, also: ["/cs-follow-ups"] },
   // "Jornada do cliente" saiu do menu a pedido da gestão (a tela /jornada
   // continua existindo para links antigos).
 ];
