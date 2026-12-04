@@ -13,8 +13,18 @@ import { getCsCadence, type CsCadenceRow } from "@/lib/cs-cadence.functions";
 import {
   fixarSemanaCs,
   listCadenceTasks,
+  registrarContatoDoCard,
   upsertCadenceTask,
 } from "@/lib/cs-cadence-kanban.functions";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Textarea } from "@/components/ui/textarea";
 import { ATENDIMENTOS_POR_DIA, montarSemana, primeiroDiaComVagaNova } from "@/lib/cs/semana-cs";
 import { lerAgendaTarefas } from "@/lib/cs-agenda-tarefas.functions";
 import {
@@ -33,6 +43,7 @@ import {
   ChevronLeft,
   ChevronRight,
   ListChecks,
+  MessageSquarePlus,
   Users,
 } from "lucide-react";
 
@@ -83,7 +94,18 @@ type TaskCard = {
   row: CsCadenceRow;
   weekday: number;
   done: boolean;
+  notes: string | null;
 };
+
+const CANAIS_DO_REGISTRO = [
+  { id: "ligacao", rotulo: "Ligação" },
+  { id: "whatsapp", rotulo: "WhatsApp" },
+  { id: "email", rotulo: "E-mail" },
+  { id: "reuniao", rotulo: "Reunião" },
+  { id: "presencial", rotulo: "Presencial" },
+  { id: "observacao", rotulo: "Só observação (não conclui)" },
+] as const;
+type CanalDoRegistro = (typeof CANAIS_DO_REGISTRO)[number]["id"];
 
 function CadenceKanbanCard({
   card,
@@ -91,6 +113,7 @@ function CadenceKanbanCard({
   onOpen,
   onToggle,
   onMove,
+  onRegistrar,
   busy,
   diasCheios,
 }: {
@@ -99,6 +122,7 @@ function CadenceKanbanCard({
   onOpen: (e?: React.MouseEvent) => void;
   onToggle: (done: boolean) => void;
   onMove: (weekday: number) => void;
+  onRegistrar: () => void;
   busy: boolean;
   /** Dias que já têm os 8 atendimentos deste analista. */
   diasCheios: Set<number>;
@@ -135,6 +159,11 @@ function CadenceKanbanCard({
             <span className="max-w-full break-words">· {row.ownerName}</span>
           </div>
           <p className="mt-2 break-words text-xs">{p.action}</p>
+          {card.notes ? (
+            <p className="mt-1.5 line-clamp-3 break-words rounded bg-muted/60 px-2 py-1 text-[11px] text-muted-foreground">
+              {card.notes}
+            </p>
+          ) : null}
           <div className="mt-2 flex min-w-0 flex-wrap items-center gap-1.5">
             <Badge
               variant="outline"
@@ -165,6 +194,15 @@ function CadenceKanbanCard({
               </Badge>
             ) : null}
           </div>
+          <button
+            type="button"
+            onClick={onRegistrar}
+            disabled={busy}
+            className="mt-2 inline-flex items-center gap-1 text-[11px] font-medium text-primary hover:underline disabled:opacity-50"
+          >
+            <MessageSquarePlus className="h-3.5 w-3.5" />
+            {done ? "Anotar observação" : "Registrar contato"}
+          </button>
           <div className="mt-2 flex min-w-0 flex-wrap gap-1">
             {[1, 2, 3, 4, 5].map((d) => (
               <button
@@ -200,6 +238,35 @@ function CsKanbanPage() {
   const fetchTasks = useServerFn(listCadenceTasks);
   const saveTask = useServerFn(upsertCadenceTask);
   const fixarFn = useServerFn(fixarSemanaCs);
+  const registrarFn = useServerFn(registrarContatoDoCard);
+  const [registrando, setRegistrando] = useState<TaskCard | null>(null);
+  const [canal, setCanal] = useState<CanalDoRegistro>("ligacao");
+  const [texto, setTexto] = useState("");
+  const registrar = useMutation({
+    mutationFn: (c: TaskCard) =>
+      registrarFn({
+        data: {
+          clientUid: c.row.clientUid,
+          weekStart,
+          canal,
+          texto: texto.trim() || undefined,
+          weekday: c.weekday,
+          ownerId: c.row.ownerId,
+          title: c.row.plan.action,
+          urgency: c.row.plan.urgency,
+          color: c.row.plan.color,
+        },
+      }),
+    onSuccess: (r) => {
+      toast.success(
+        r.concluiu ? "Contato registrado na ficha e card concluído" : "Observação anotada",
+      );
+      setRegistrando(null);
+      qc.invalidateQueries({ queryKey: ["cs-cadence-tasks", weekStart] });
+      qc.invalidateQueries({ queryKey: ["cs-cadence"] });
+    },
+    onError: (e: Error) => toast.error(e.message),
+  });
 
   const [weekStart, setWeekStart] = useState<string>(() => mondayOf());
   // Consultoria não entra no Kanban semanal (acompanhada só pela renovação, na
@@ -327,6 +394,7 @@ function CsKanbanPage() {
 
   const cards = useMemo(() => {
     const porUid = new Map((cadenceQ.data?.rows ?? []).map((r) => [r.clientUid, r]));
+    const notaPorUid = new Map((tasksQ.data ?? []).map((t) => [t.clientUid, t.notes]));
     const q = search.trim().toLowerCase();
     const out: TaskCard[] = [];
     for (const item of semana) {
@@ -340,10 +408,15 @@ function CsKanbanPage() {
       )
         continue;
       if (hideDone && item.done) continue;
-      out.push({ row, weekday: item.weekday, done: item.done });
+      out.push({
+        row,
+        weekday: item.weekday,
+        done: item.done,
+        notes: notaPorUid.get(item.clientUid) ?? null,
+      });
     }
     return out;
-  }, [cadenceQ.data, semana, effectiveOwner, verTodos, search, hideDone]);
+  }, [cadenceQ.data, tasksQ.data, semana, effectiveOwner, verTodos, search, hideDone]);
 
   // Ocupação por analista e dia (sem filtros), para travar mover para dia cheio.
   const ocupacao = useMemo(() => {
@@ -527,6 +600,11 @@ function CsKanbanPage() {
                   onOpen={(e) => setOpenUid(c.row.clientUid, e)}
                   onToggle={(done) => toggle(c, done)}
                   onMove={(wd) => move(c, wd)}
+                  onRegistrar={() => {
+                    setCanal(c.done ? "observacao" : "ligacao");
+                    setTexto(c.notes ?? "");
+                    setRegistrando(c);
+                  }}
                   diasCheios={diasCheiosDe(c.row.ownerId)}
                 />
               ))}
@@ -539,6 +617,55 @@ function CsKanbanPage() {
           ))}
         </div>
       )}
+
+      <Dialog open={!!registrando} onOpenChange={(o) => !o && setRegistrando(null)}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>{registrando?.row.clientName}</DialogTitle>
+            <DialogDescription>
+              Contato por um canal vai para a ficha do cliente e conclui o card. Só observação fica
+              anotada, sem concluir.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-3">
+            <div className="flex flex-wrap gap-1.5">
+              {CANAIS_DO_REGISTRO.map((c) => (
+                <button
+                  key={c.id}
+                  type="button"
+                  onClick={() => setCanal(c.id)}
+                  className={`rounded-md border px-2.5 py-1 text-xs transition-colors ${
+                    canal === c.id
+                      ? "border-primary bg-primary/10 text-primary"
+                      : "border-border text-muted-foreground hover:bg-muted"
+                  }`}
+                >
+                  {c.rotulo}
+                </button>
+              ))}
+            </div>
+            <Textarea
+              rows={4}
+              value={texto}
+              onChange={(e) => setTexto(e.target.value)}
+              placeholder="O que foi conversado, próximo passo..."
+            />
+          </div>
+          <DialogFooter>
+            <Button variant="ghost" onClick={() => setRegistrando(null)}>
+              Cancelar
+            </Button>
+            <Button
+              disabled={
+                registrar.isPending || (canal === "observacao" && !texto.trim()) || !registrando
+              }
+              onClick={() => registrando && registrar.mutate(registrando)}
+            >
+              {canal === "observacao" ? "Anotar" : "Registrar e concluir"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

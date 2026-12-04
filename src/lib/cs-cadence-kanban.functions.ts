@@ -97,6 +97,18 @@ export const upsertCadenceTask = createServerFn({ method: "POST" })
 
     // Concluir a ação também registra o contato na timeline do cliente.
     if (data.done) {
+      /*
+       * O check é contato feito: a cadência conta a partir dele. Antes só
+       * e-mail/WhatsApp/reunião registrados atualizavam o último contato, e o
+       * cliente concluído voltava ao quadro na semana seguinte (reunião CS
+       * 04/12/2026).
+       */
+      const agora = new Date().toISOString();
+      await context.supabase
+        .from("cs_clients")
+        .update({ last_contact_at: agora } as never)
+        .eq("client_uid", data.clientUid)
+        .or(`last_contact_at.is.null,last_contact_at.lt.${agora}`);
       await context.supabase.from("cs_timeline_events").insert({
         client_uid: data.clientUid,
         author_id: context.userId,
@@ -242,4 +254,77 @@ export const fixarSemanaCs = createServerFn({ method: "POST" })
       .upsert(linhas as never, { onConflict: "client_uid,week_start", ignoreDuplicates: true });
     if (error) throw new Error(error.message);
     return { gravadas: linhas.length };
+  });
+
+/**
+ * "Registrar contato" no card do Kanban: grava o contato na ficha do cliente
+ * (mesmo registro da linha do tempo). Contato por canal (ligação, WhatsApp,
+ * e-mail, reunião, presencial) conclui o card da semana; uma observação só
+ * fica anotada no card e na ficha, sem concluir — escrever uma nota não é
+ * prova de atendimento (reunião CS 04/12/2026).
+ */
+export const registrarContatoDoCard = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) =>
+    z
+      .object({
+        clientUid: z.string().min(1),
+        weekStart: z.string().min(8),
+        canal: z.enum(["ligacao", "whatsapp", "email", "reuniao", "presencial", "observacao"]),
+        texto: z.string().max(4000).optional(),
+        // O card pode ainda não estar gravado (semana recém-montada).
+        weekday: z.number().int().min(1).max(5),
+        ownerId: z.string().uuid().nullable().optional(),
+        title: z.string().optional(),
+        urgency: z.string().optional(),
+        color: z.string().optional(),
+      })
+      .parse(d),
+  )
+  .handler(async ({ data, context }) => {
+    const { addCsTimelineEntryNucleo } = await import("@/lib/cs.functions");
+    const { CS_CONTACT_TYPE_LABEL } = await import("@/lib/cs-types");
+    const texto = data.texto?.trim() || null;
+    const ehContato = data.canal !== "observacao";
+    await addCsTimelineEntryNucleo(context, {
+      clientUid: data.clientUid,
+      channel: data.canal,
+      title: ehContato
+        ? `Contato por ${CS_CONTACT_TYPE_LABEL[data.canal] ?? data.canal} (Kanban)`
+        : "Observação (Kanban)",
+      description: texto,
+      countsAsContact: ehContato,
+    });
+    const { data: atual } = await context.supabase
+      .from("cs_cadence_tasks")
+      .select("id, done")
+      .eq("client_uid", data.clientUid)
+      .eq("week_start", data.weekStart)
+      .maybeSingle();
+    const patch: Record<string, unknown> = {
+      client_uid: data.clientUid,
+      week_start: data.weekStart,
+    };
+    if (!atual) {
+      patch["weekday"] = data.weekday;
+      patch["owner_id"] = data.ownerId ?? null;
+      patch["title"] = data.title ?? "Atendimento de cadência";
+      patch["urgency"] = data.urgency ?? "normal";
+      patch["color"] = data.color ?? "sem_dado";
+      patch["created_by"] = context.userId;
+    }
+    if (texto) patch["notes"] = texto;
+    if (ehContato && !(atual as { done?: boolean } | null)?.done) {
+      patch["done"] = true;
+      patch["done_at"] = new Date().toISOString();
+      patch["done_by"] = context.userId;
+      patch["done_via"] = "manual";
+    }
+    if (Object.keys(patch).length > 2) {
+      const { error } = await context.supabase
+        .from("cs_cadence_tasks")
+        .upsert(patch as never, { onConflict: "client_uid,week_start" });
+      if (error) throw new Error(error.message.replace(/^.*?(Tarefa de|Ação de)/, "$1"));
+    }
+    return { concluiu: ehContato };
   });

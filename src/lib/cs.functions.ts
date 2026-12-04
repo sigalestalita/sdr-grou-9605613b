@@ -1638,6 +1638,22 @@ export async function addCsTimelineEntryNucleo(
       .from("cs_clients")
       .update({ last_contact_at: occurredAt } as never)
       .eq("client_uid", data.clientUid);
+    /*
+     * Contato registrado na ficha conclui o card do Kanban da semana em que
+     * aconteceu (gatilho confiável: um contato com canal, não uma observação).
+     */
+    const { semanaDoContato } = await import("@/lib/cs/semana-cs");
+    await supabase
+      .from("cs_cadence_tasks")
+      .update({
+        done: true,
+        done_at: occurredAt,
+        done_by: userId,
+        done_via: "manual",
+      } as never)
+      .eq("client_uid", data.clientUid)
+      .eq("week_start", semanaDoContato(occurredAt))
+      .eq("done", false);
   }
   return { ok: true };
 }

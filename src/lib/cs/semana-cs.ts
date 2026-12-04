@@ -17,7 +17,8 @@ import { URGENCY_ORDER, type CadencePlan } from "./cadence";
  *     cliente na carteira. Cada um vai para o dia sugerido pela cadência ou,
  *     se ele estiver cheio, para o dia livre mais perto.
  *  3. Com os 5 dias cheios (40 atendimentos), o resto fica para a semana
- *     seguinte.
+ *     seguinte. Quem teve contato há menos de 7 dias e não está devido não
+ *     entra só para completar o dia.
  * Carteira com menos de 40 clientes não completa os 8 por dia: não há quem pôr.
  *
  * Dia que já passou não recebe card novo (nasceria atrasado): na semana atual
@@ -25,6 +26,21 @@ import { URGENCY_ORDER, type CadencePlan } from "./cadence";
  */
 
 export const ATENDIMENTOS_POR_DIA = 8;
+
+/**
+ * Quem teve contato há menos que isso e não está devido pela cadência não
+ * entra como card novo só para completar o dia: senão a mesma empresa voltava
+ * toda semana (reunião CS 04/12/2026).
+ */
+export const DIAS_SEM_REPETIR = 7;
+
+/** Segunda-feira (AAAA-MM-DD) da semana de um instante, no fuso de São Paulo. */
+export function semanaDoContato(iso: string): string {
+  const local = new Date(new Date(iso).getTime() - 3 * 3600000);
+  const dow = local.getUTCDay();
+  local.setUTCDate(local.getUTCDate() + (dow === 0 ? -6 : 1 - dow));
+  return local.toISOString().slice(0, 10);
+}
 export const DIAS_UTEIS = [1, 2, 3, 4, 5] as const;
 
 type PlanoMinimo = Pick<
@@ -188,7 +204,14 @@ export function montarSemana(
     }
 
     const fila = carteira
-      .filter((l) => !tarefaPorCliente.has(l.clientUid) && !l.plan.naRenovacao)
+      .filter(
+        (l) =>
+          !tarefaPorCliente.has(l.clientUid) &&
+          !l.plan.naRenovacao &&
+          (l.plan.due ||
+            l.plan.daysSinceContact === null ||
+            l.plan.daysSinceContact >= DIAS_SEM_REPETIR),
+      )
       .sort((a, b) => compararPrioridade(a.plan, b.plan));
     for (const l of fila) {
       const d = diaComVaga(l.plan.suggestedWeekday, ocupacao, cap, primeiroDia, permitidos);
