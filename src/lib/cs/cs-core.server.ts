@@ -226,6 +226,21 @@ export function tagForAgenda(agendaType: string): string {
  * certificado. Cliente sem sinaleira é renormalizado sobre os demais critérios.
  */
 export async function recomputeHealth(db: DB, clientUid: string): Promise<number> {
+  const e = await entradaDaSaude(db, clientUid);
+  if (!e) return 0;
+  const score = computeHealthScore(e.input, e.weights, e.points, e.options);
+  await db
+    .from("cs_clients")
+    .update({ health_score: score, current_signal: e.signal })
+    .eq("client_uid", clientUid);
+  return score;
+}
+
+/**
+ * Tudo o que entra na nota de saúde de um cliente (pesos, pontos da cor e os
+ * fatos de cada critério). null para consultoria ou cliente inexistente.
+ */
+export async function entradaDaSaude(db: DB, clientUid: string) {
   const [weights, points, options] = await Promise.all([
     getHealthWeights(db),
     getHealthSignalPoints(db),
@@ -268,44 +283,34 @@ export async function recomputeHealth(db: DB, clientUid: string): Promise<number
     .gte("ultima_atividade", since90)
     .limit(1);
 
-  if (!clientRes.data) return 0;
+  if (!clientRes.data) return null;
   const c = clientRes.data as Record<string, unknown>;
   // Consultoria fica fora das métricas. temSinaleira também a exclui da sinaleira de créditos.
-  if (c["tipo_lead"] === "consultoria") return 0;
+  if (c["tipo_lead"] === "consultoria") return null;
 
   const signal = sinalUsadoNaSaude(
     c["tipo_lead"] as string | null,
     (c["current_signal"] ?? "sem_dado") as CsSignal,
     (snapRes.data?.[0]?.signal ?? null) as CsSignal | null,
   );
-  const score = computeHealthScore(
-    montarEntradaDeSaude({
-      cliente: {
-        tipo_lead: c["tipo_lead"] as string | null,
-        tipo_servico: c["tipo_servico"] as string | null,
-        login_pda: c["login_pda"] as string | null,
-      },
-      signal,
-      eventos90d: (eventsRes.data ?? []) as EventoParaSaude[],
-      propostaAberta: (salesRes.data ?? []).length > 0,
-      temParticipacaoMasterclass: (mcRes.data ?? []).length > 0,
-      tags: (tagsRes.data ?? []).map((t) => t.tag as string),
-      analistaPda: (contactsRes.data ?? []).some(
-        (k) =>
-          (k as Record<string, unknown>)["analista_pda"] === true && k.ativo_no_cliente !== false,
-      ),
-      usaPlataforma: (usoPlataforma ?? []).length > 0,
-    }),
-    weights,
-    points,
-    options,
-  );
-
-  await db
-    .from("cs_clients")
-    .update({ health_score: score, current_signal: signal })
-    .eq("client_uid", clientUid);
-  return score;
+  const input = montarEntradaDeSaude({
+    cliente: {
+      tipo_lead: c["tipo_lead"] as string | null,
+      tipo_servico: c["tipo_servico"] as string | null,
+      login_pda: c["login_pda"] as string | null,
+    },
+    signal,
+    eventos90d: (eventsRes.data ?? []) as EventoParaSaude[],
+    propostaAberta: (salesRes.data ?? []).length > 0,
+    temParticipacaoMasterclass: (mcRes.data ?? []).length > 0,
+    tags: (tagsRes.data ?? []).map((t) => t.tag as string),
+    analistaPda: (contactsRes.data ?? []).some(
+      (k) =>
+        (k as Record<string, unknown>)["analista_pda"] === true && k.ativo_no_cliente !== false,
+    ),
+    usaPlataforma: (usoPlataforma ?? []).length > 0,
+  });
+  return { input, weights, points, options, signal };
 }
 
 /**
