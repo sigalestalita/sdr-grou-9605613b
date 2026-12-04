@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
 import { listarRodadasDaSinaleira } from "@/lib/cs-sinaleira-runs.functions";
+import { PainelDaSinaleira } from "@/components/cs/painel-sinaleira";
 import {
   CORES_DA_RODADA,
   STATUS_LABEL,
@@ -19,7 +20,9 @@ import {
 } from "@/lib/cs/sinaleira-runs";
 
 export const Route = createFileRoute("/_app/cs-sinaleira")({
-  component: SinaleiraRunsPage,
+  validateSearch: (s: Record<string, unknown>): { aba?: "rodadas" } =>
+    s.aba === "rodadas" ? { aba: "rodadas" } : {},
+  component: SinaleiraPage,
   head: () => ({
     meta: [
       { title: "Sinaleira PDA | Grou Compass" },
@@ -132,7 +135,44 @@ function LinkDaPlanilha({ run }: { run: SinaleiraRun }) {
   );
 }
 
-function SinaleiraRunsPage() {
+/*
+ * Sinaleira PDA (menu CS): aba "Sinaleira" é o painel de créditos que antes
+ * ficava em sinaleira.grougp.com (components/cs/painel-sinaleira.tsx); aba
+ * "Rodadas do robô" é o acompanhamento de cada rodada.
+ */
+function SinaleiraPage() {
+  const { aba } = Route.useSearch();
+  const navigate = Route.useNavigate();
+  const atual = aba ?? "sinaleira";
+  return (
+    <div className="mx-auto max-w-7xl space-y-4 p-4 lg:p-6">
+      <nav className="flex gap-1 border-b">
+        {(
+          [
+            ["sinaleira", "Sinaleira"],
+            ["rodadas", "Rodadas do robô"],
+          ] as const
+        ).map(([v, rotulo]) => (
+          <button
+            key={v}
+            type="button"
+            onClick={() => navigate({ search: v === "rodadas" ? { aba: "rodadas" } : {} })}
+            className={`-mb-px border-b-2 px-3 py-2 text-[13px] font-medium ${
+              atual === v
+                ? "border-primary text-foreground"
+                : "border-transparent text-muted-foreground hover:text-foreground"
+            }`}
+          >
+            {rotulo}
+          </button>
+        ))}
+      </nav>
+      {atual === "sinaleira" ? <PainelDaSinaleira /> : <RodadasDaSinaleira />}
+    </div>
+  );
+}
+
+function RodadasDaSinaleira() {
   const listFn = useServerFn(listarRodadasDaSinaleira);
   const { data, isLoading, error, refetch, isFetching } = useQuery({
     queryKey: ["sinaleira-runs"],
@@ -148,10 +188,10 @@ function SinaleiraRunsPage() {
   const ativa = latest != null && rodadaEmAndamento(latest.status);
 
   return (
-    <div className="mx-auto max-w-7xl space-y-6 p-6">
+    <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-lg font-semibold">Sinaleira PDA</h1>
+          <h1 className="text-lg font-semibold">Rodadas do robô</h1>
           <p className="text-xs text-muted-foreground">
             Progresso de cada rodada do robô, o resumo publicado e o histórico. Azul é ilimitado
             (Sicredi).
