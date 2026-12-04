@@ -1,6 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { desfechoDaProposta, tituloDaProposta } from "@/lib/propostas/titulo";
 
 /*
  * Uma ficha por empresa, para todos os times.
@@ -88,7 +89,7 @@ async function tudoDaEmpresaHandler(
       sb
         .from("propostas")
         .select(
-          "id, numero, deal_id, status, valor_final, enviada_em, aceita_em, created_at, rd_public_url",
+          "id, numero, versao, deal_id, status, valor_final, enviada_em, aceita_em, created_at, rd_public_url, itens:conteudo->itens, deals:deal_id(nome, status, lost_reason)",
         )
         .eq("company_id", companyId)
         .order("created_at", { ascending: false })
@@ -202,7 +203,31 @@ async function tudoDaEmpresaHandler(
       criadoEm: d.created_at,
       congelado: !!d.congelado_ate,
     })),
-    propostas: (propostas.data ?? []) as Array<{
+    propostas: (
+      (propostas.data ?? []) as unknown as Array<{
+        id: string;
+        numero: string | number | null;
+        versao: number | null;
+        deal_id: string | null;
+        status: string;
+        valor_final: number | null;
+        enviada_em: string | null;
+        aceita_em: string | null;
+        created_at: string;
+        rd_public_url: string | null;
+        itens: Array<{ nome: string; quantidade?: number }> | null;
+        deals: { nome: string | null; status: string | null; lost_reason: string | null } | null;
+      }>
+    ).map((p) => ({
+      ...p,
+      titulo: tituloDaProposta(p.itens, `Proposta ${p.numero ?? ""}`.trim()),
+      negocio: p.deals?.nome ?? null,
+      desfecho: desfechoDaProposta(p.status, p.deals),
+    })) as Array<{
+      titulo: string;
+      negocio: string | null;
+      desfecho: import("@/lib/propostas/titulo").Desfecho;
+      versao: number | null;
       id: string;
       numero: string | number | null;
       deal_id: string | null;

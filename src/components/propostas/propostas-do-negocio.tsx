@@ -161,16 +161,24 @@ function LinhaProposta({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="min-w-0">
           <p className="text-[13px] font-medium">
-            Nº {p.numero} · v{p.versao}
-            {doRd ? " · RD" : ""}{" "}
+            {p.titulo}{" "}
             <span className={`ml-1 rounded-full px-2 py-0.5 text-[10.5px] font-semibold ${st.tom}`}>
               {st.rotulo}
             </span>
+            <SeloDesfecho d={p.desfecho} />
           </p>
           <p className="truncate text-[11px] text-muted-foreground">
-            {p.modelos.join(" + ")} · {moedaBr(p.valorFinal)}
+            <span title="Número da proposta no Compass (aparece no link e no PDF) · versão neste negócio">
+              nº {p.numero} · v{p.versao}
+            </span>
+            {doRd ? " · RD" : ""} · {moedaBr(p.valorFinal)}
             {p.validadeAte ? ` · até ${dataBr(p.validadeAte)}` : ""}
           </p>
+          {p.desfecho?.tipo === "perdida" && (
+            <p className="text-[11px] text-red-600 dark:text-red-400">
+              Motivo da perda: {p.desfecho.motivo ?? "não informado"}
+            </p>
+          )}
         </div>
       </div>
       <p className="text-[11px] text-muted-foreground">
@@ -1062,5 +1070,22 @@ function EmailDialog({
         </DialogFooter>
       </DialogContent>
     </Dialog>
+  );
+}
+
+/** Selo de ganho/perda da proposta (resultado do negócio na versão que valia). */
+export function SeloDesfecho({ d }: { d: PropostaLista["desfecho"] }) {
+  if (!d) return null;
+  return (
+    <span
+      className={`ml-1 rounded-full px-2 py-0.5 text-[10.5px] font-semibold ${
+        d.tipo === "ganha"
+          ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400"
+          : "bg-red-500/15 text-red-700 dark:text-red-400"
+      }`}
+      title={d.tipo === "perdida" && d.motivo ? `Motivo: ${d.motivo}` : undefined}
+    >
+      {d.tipo === "ganha" ? "Ganha" : "Perdida"}
+    </span>
   );
 }

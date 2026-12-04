@@ -30,6 +30,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { SeloDesfecho } from "@/components/propostas/propostas-do-negocio";
 
 export const Route = createFileRoute("/_app/propostas")({
   validateSearch: (
@@ -265,7 +266,7 @@ function ListaPropostas() {
               <tr className="border-b text-left text-[11px] uppercase tracking-wide text-muted-foreground">
                 <th className="px-3 py-2">Nº</th>
                 <th className="px-3 py-2">Empresa · negócio</th>
-                <th className="px-3 py-2">Modelo</th>
+                <th className="px-3 py-2">Proposta (itens) · resultado</th>
                 <th className="px-3 py-2 text-right">Valor</th>
                 <th className="px-3 py-2">Status</th>
                 <th className="px-3 py-2">Situação</th>
@@ -300,8 +301,14 @@ function ListaPropostas() {
                       </Link>
                       <span className="block text-[11px] text-muted-foreground">{p.negocio}</span>
                     </td>
-                    <td className="px-3 py-2 text-[12px] text-muted-foreground">
-                      {p.modelos.join(" + ")}
+                    <td className="px-3 py-2 text-[12px]">
+                      <span className="font-medium text-foreground">{p.titulo}</span>
+                      <SeloDesfecho d={p.desfecho} />
+                      {p.desfecho?.tipo === "perdida" && (
+                        <span className="block text-[11px] text-red-600 dark:text-red-400">
+                          Perda: {p.desfecho.motivo ?? "motivo não informado"}
+                        </span>
+                      )}
                     </td>
                     <td className="px-3 py-2 text-right tabular-nums">{moedaBr(p.valorFinal)}</td>
                     <td className="px-3 py-2">
