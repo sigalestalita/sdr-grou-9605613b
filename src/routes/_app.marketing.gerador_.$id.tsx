@@ -53,6 +53,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { ResultadosDoPlano } from "@/components/marketing/resultados";
+import { VisaoGeralDoPlano } from "@/components/marketing/visao-geral";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import {
   Dialog,
@@ -107,6 +108,7 @@ function PlanoPage() {
   const [selecionada, setSelecionada] = useState(0);
   const [devolucao, setDevolucao] = useState(false);
   const [motivo, setMotivo] = useState("");
+  const [aba, setAba] = useState("geral");
   useEffect(() => {
     if (data && !dirty)
       setEd({
@@ -355,16 +357,6 @@ function PlanoPage() {
           Processando…
         </p>
       )}
-      {ed.perguntas.length > 0 && (
-        <section className="border-l-4 border-primary bg-muted/40 p-4">
-          <h2 className="mb-2 font-semibold">Perguntas em aberto</h2>
-          <ul className="list-inside list-disc space-y-1 text-sm">
-            {ed.perguntas.map((q, i) => (
-              <li key={i}>{q}</li>
-            ))}
-          </ul>
-        </section>
-      )}
       {(avisos.length > 0 || checkError) && (
         <details open className="border-y py-4">
           <summary className="flex cursor-pointer items-center gap-2 font-semibold">
@@ -447,8 +439,9 @@ function PlanoPage() {
             ))}
           </section>
         )}
-      <Tabs defaultValue="plano">
+      <Tabs value={aba} onValueChange={setAba}>
         <TabsList className="max-w-full overflow-auto">
+          <TabsTrigger value="geral">Visão geral</TabsTrigger>
           <TabsTrigger value="plano">Plano</TabsTrigger>
           <TabsTrigger value="publicos">Públicos</TabsTrigger>
           <TabsTrigger value="regua">Régua</TabsTrigger>
@@ -456,6 +449,38 @@ function PlanoPage() {
           <TabsTrigger value="briefing">Briefing</TabsTrigger>
           <TabsTrigger value="resultados">Resultados</TabsTrigger>
         </TabsList>
+        <TabsContent value="geral" className="mt-5">
+          <VisaoGeralDoPlano
+            id={id}
+            plano={ed.plano}
+            nome={ed.nome}
+            inicio={ed.inicio}
+            fim={ed.fim}
+            status={data.status}
+            gestor={data.gestor}
+            dirty={dirty}
+            briefing={ed.briefing_texto}
+            revisao={
+              revisoes.data
+                ? {
+                    resumo: revisoes.data.resumo,
+                    aprovaram: (() => {
+                      const ativos = revisoes.data.revisores.filter((r) => !r.revogado_em);
+                      return ativos.length > 0 && ativos.every((r) => r.status === "aprovou");
+                    })(),
+                  }
+                : null
+            }
+            contagens={checks?.contagens}
+            pessoas={data.pessoas}
+            abrirPeca={(chave) => {
+              const i = ed.plano.regua.findIndex((p) => p.chave === chave);
+              if (i >= 0) setSelecionada(i);
+              setAba("regua");
+            }}
+            irPara={setAba}
+          />
+        </TabsContent>
         <TabsContent value="plano" className="mt-5">
           <fieldset disabled={!editavel || acao.isPending} className="space-y-5">
             <Campo nome="Objetivo">
@@ -518,13 +543,6 @@ function PlanoPage() {
                 />
               </Campo>
             </div>
-            <Campo nome="Perguntas e respostas pendentes">
-              <Textarea
-                rows={5}
-                value={ed.perguntas.join("\n")}
-                onChange={(e) => muda({ perguntas: linhas(e.target.value) })}
-              />
-            </Campo>
           </fieldset>
         </TabsContent>
         <TabsContent value="publicos" className="mt-5">
