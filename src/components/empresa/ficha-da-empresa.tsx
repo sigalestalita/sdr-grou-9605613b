@@ -31,6 +31,7 @@ import {
 } from "@/lib/empresa-unificada.functions";
 import { PropertyRow } from "@/components/cs/cs-client-sections";
 import { TudoDaEmpresaPanel } from "@/components/empresa/tudo-da-empresa";
+import { ConversasWhatsappDaEmpresa } from "@/components/empresa/conversas-whatsapp";
 import { ResumoDaConta } from "@/components/empresa/resumo-da-conta";
 import { ReunioesAnalisadas } from "@/components/reunioes-analisadas";
 import { PoliticaFaturamentoCard } from "@/components/faturamento/politica-card";
@@ -47,10 +48,11 @@ import { NovoNegocioButton } from "@/components/comercial/novo-negocio";
  * contrato, tarefas do CS) aparece como um painel avisando que chega quando a
  * empresa virar cliente.
  */
-const TABS = ["atividades", "negocios", "reunioes", "leads"] as const;
+const TABS = ["atividades", "whatsapp", "negocios", "reunioes", "leads"] as const;
 type Tab = (typeof TABS)[number];
 const TAB_LABEL: Record<Tab, string> = {
   atividades: "Atividades",
+  whatsapp: "WhatsApp",
   negocios: "Negócios",
   reunioes: "Reuniões",
   leads: "Leads do SDR",
@@ -503,6 +505,7 @@ export function FichaDaEmpresa({ companyId }: { companyId: string }) {
                 </div>
               )}
 
+              {tab === "whatsapp" && <ConversasWhatsappDaEmpresa companyId={companyId} />}
               {tab === "reunioes" && <ReunioesAnalisadas companyId={companyId} />}
 
               {tab === "leads" && (

@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState } from "react";
 import { abrirFichaDaEmpresa } from "@/lib/empresa-unificada.functions";
 import { formatarValorContrato } from "@/lib/empresa/valores-do-contrato";
 import { TudoDaEmpresaPanel } from "@/components/empresa/tudo-da-empresa";
+import { ConversasWhatsappDaEmpresa } from "@/components/empresa/conversas-whatsapp";
 import { FichaDaEmpresa } from "@/components/empresa/ficha-da-empresa";
 import { NovoNegocioButton } from "@/components/comercial/novo-negocio";
 import { ResumoDaConta } from "@/components/empresa/resumo-da-conta";
@@ -79,10 +80,11 @@ export const Route = createFileRoute("/_app/empresas/$uid")({
   component: CompanyPage,
 });
 
-const TABS = ["atividades", "reunioes", "vendas", "analistas", "registros"] as const;
+const TABS = ["atividades", "whatsapp", "reunioes", "vendas", "analistas", "registros"] as const;
 type Tab = (typeof TABS)[number];
 const TAB_LABEL: Record<Tab, string> = {
   atividades: "Atividades",
+  whatsapp: "WhatsApp",
   reunioes: "Reuniões",
   vendas: "Vendas",
   analistas: "Analistas PDA",
@@ -615,6 +617,12 @@ function FichaDoCliente({ clientUid }: { clientUid: string }) {
                   composerOpen={composerOpen}
                   onComposerOpenChange={setComposerOpen}
                   currentSignal={client.current_signal}
+                />
+              )}
+              {tab === "whatsapp" && (
+                <ConversasWhatsappDaEmpresa
+                  clientUid={clientUid}
+                  companyId={client.company_id ?? null}
                 />
               )}
               {tab === "reunioes" && (
