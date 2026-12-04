@@ -213,8 +213,8 @@ export const TELAS: TelaDoGuia[] = [
   {
     rota: "/cs-sinaleira",
     nome: "Sinaleira PDA",
-    area: "CS",
-    texto: `Acompanha as rodadas do robô da Sinaleira PDA (menu Customer Success → Sinaleira PDA). Enquanto a rodada está coletando, planejando, publicando ou sincronizando, a barra de progresso atualiza sozinha; dá para atualizar na hora. A última rodada mostra cobertura (bases e contas), a distribuição de cores (azul é ilimitado, hoje só a Sicredi), pendências, o resultado da sincronização com o Compass e o link da aba publicada na planilha. O histórico lista as rodadas anteriores.`,
+    area: "Geral",
+    texto: `Painel da Sinaleira de Créditos PDA, aberto a todos os times (menu principal, logo abaixo de Tarefas): cor, saldo, consumo, meta mensal e vencimento dos créditos de cada conta. Na aba "Rodadas do robô", acompanha as rodadas da Sinaleira PDA. Enquanto a rodada está coletando, planejando, publicando ou sincronizando, a barra de progresso atualiza sozinha; dá para atualizar na hora. A última rodada mostra cobertura (bases e contas), a distribuição de cores (azul é ilimitado, hoje só a Sicredi), pendências, o resultado da sincronização com o Compass e o link da aba publicada na planilha. O histórico lista as rodadas anteriores.`,
   },
   {
     rota: "/cs-cadencia",

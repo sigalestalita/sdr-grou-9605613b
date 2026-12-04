@@ -11,16 +11,11 @@ import {
  * Painel da Sinaleira de Créditos PDA (antes em sinaleira.grougp.com).
  * Lê a semana mais recente de cs_signal_snapshots (o robô grava toda segunda,
  * com as colunas da planilha em metadata) e a última rodada concluída
- * (sinaleira_runs: aba e link da planilha). CS e gestão.
+ * (sinaleira_runs: aba e link da planilha). Todos os times (só leitura).
  */
 export const painelDaSinaleira = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
-  .handler(async ({ context }) => {
-    const { assertCsAccess } = await import("@/lib/cs/integrations.server");
-    const access = await assertCsAccess(context.userId);
-    if (!access.isManager && !access.inCs) {
-      throw new Error("Acesso restrito ao time de Customer Success");
-    }
+  .handler(async () => {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { fetchAllRows } = await import("@/lib/cs/cs-core.server");
     const db = supabaseAdmin;
