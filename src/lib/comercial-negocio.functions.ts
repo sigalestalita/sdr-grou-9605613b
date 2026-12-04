@@ -541,6 +541,10 @@ export const CriarNegocioSchema = z
     executivoId: z.string().uuid().nullable(),
     proximoPasso: z.string().trim().max(300).nullable(),
     proximoPassoEm: z.string().datetime().nullable(),
+    /** Contatos que já existem na empresa e entram no negócio. */
+    contatosIds: z.array(z.string().uuid()).max(100).default([]),
+    /** Qual deles é o principal (sem contato novo). Padrão: o primeiro. */
+    principalId: z.string().uuid().nullable().default(null),
   })
   .refine((d) => d.empresaId || d.empresaNome, "Escolha ou digite a empresa");
 export type CriarNegocioInput = z.infer<typeof CriarNegocioSchema>;
@@ -678,13 +682,44 @@ export async function criarNegocioNucleo(
   if (error) throw new Error(error.message);
   const dealId = (negocio as { id: string }).id;
 
-  if (contactId)
+  /*
+   * Contatos da empresa escolhidos no formulário (só os que são mesmo da
+   * empresa). O principal é o contato novo, se houver; senão o marcado como
+   * principal, ou o primeiro da lista. Ele também vai para deals.contact_id.
+   */
+  let escolhidos: string[] = [];
+  if (data.contatosIds.length) {
+    const ids = [...new Set(data.contatosIds)];
+    const [diretos, vinculados] = await Promise.all([
+      db.from("contacts").select("id").in("id", ids).eq("company_id", companyId),
+      db
+        .from("company_contacts")
+        .select("contact_id")
+        .eq("company_id", companyId)
+        .in("contact_id", ids),
+    ]);
+    const daEmpresa = new Set<string>([
+      ...((diretos.data ?? []) as Array<{ id: string }>).map((c) => c.id),
+      ...((vinculados.data ?? []) as Array<{ contact_id: string }>).map((c) => c.contact_id),
+    ]);
+    escolhidos = ids.filter((id) => daEmpresa.has(id) && id !== contactId);
+  }
+  const principal =
+    contactId ??
+    (data.principalId && escolhidos.includes(data.principalId)
+      ? data.principalId
+      : (escolhidos[0] ?? null));
+  const vinculos = [...(contactId ? [contactId] : []), ...escolhidos].map((id) => ({
+    deal_id: dealId,
+    contact_id: id,
+    principal: id === principal,
+  }));
+  if (vinculos.length)
     await db
       .from("deal_contacts")
-      .upsert(
-        { deal_id: dealId, contact_id: contactId, principal: true },
-        { onConflict: "deal_id,contact_id", ignoreDuplicates: true },
-      );
+      .upsert(vinculos, { onConflict: "deal_id,contact_id", ignoreDuplicates: true });
+  if (principal && principal !== contactId)
+    await db.from("deals").update({ contact_id: principal }).eq("id", dealId);
   await db.from("deal_activities").insert({
     deal_id: dealId,
     tipo: "nota",
@@ -746,4 +781,56 @@ export const opcoesNovoNegocio = createServerFn({ method: "GET" })
       pipelines: (pipelines ?? []) as Array<{ id: string; nome: string; slug: string }>,
       executivos,
     };
+  });
+
+/**
+ * Contatos da empresa para o "Novo negócio": os do CRM ligados à empresa
+ * (contacts.company_id ou company_contacts), com cargo, e-mail e telefone, e
+ * em quantos negócios cada um já esteve.
+ */
+export const contatosDaEmpresaParaNegocio = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => z.object({ companyId: z.string().uuid() }).parse(d))
+  .handler(async ({ data, context }) => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const db = context.supabase as any;
+    const { data: ligados } = await db
+      .from("company_contacts")
+      .select("contact_id")
+      .eq("company_id", data.companyId)
+      .limit(1000);
+    const extras = ((ligados ?? []) as Array<{ contact_id: string }>).map((l) => l.contact_id);
+    const campos = "id, nome, cargo, email, telefone, analista_pda, ativo";
+    const [diretos, porVinculo] = await Promise.all([
+      db.from("contacts").select(campos).eq("company_id", data.companyId).limit(1000),
+      extras.length
+        ? db.from("contacts").select(campos).in("id", extras.slice(0, 500))
+        : { data: [] },
+    ]);
+    const porId = new Map<string, Record<string, unknown>>();
+    for (const c of [...(diretos.data ?? []), ...(porVinculo.data ?? [])] as Array<
+      Record<string, unknown>
+    >)
+      if (c.ativo !== false) porId.set(String(c.id), c);
+    const ids = [...porId.keys()];
+    const emNegocios = new Map<string, number>();
+    for (let i = 0; i < ids.length; i += 150) {
+      const { data: dc } = await db
+        .from("deal_contacts")
+        .select("contact_id")
+        .in("contact_id", ids.slice(i, i + 150));
+      for (const r of (dc ?? []) as Array<{ contact_id: string }>)
+        emNegocios.set(r.contact_id, (emNegocios.get(r.contact_id) ?? 0) + 1);
+    }
+    return [...porId.values()]
+      .map((c) => ({
+        id: String(c.id),
+        nome: String(c.nome ?? "Sem nome"),
+        cargo: (c.cargo as string | null) ?? null,
+        email: (c.email as string | null) ?? null,
+        telefone: (c.telefone as string | null) ?? null,
+        analistaPda: c.analista_pda === true,
+        negocios: emNegocios.get(String(c.id)) ?? 0,
+      }))
+      .sort((a, b) => b.negocios - a.negocios || a.nome.localeCompare(b.nome, "pt-BR"));
   });
