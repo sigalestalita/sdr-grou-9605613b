@@ -1,4 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { Voltar } from "@/components/voltar";
 import { useEffect, useMemo, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -259,13 +260,12 @@ function PlanoPage() {
     plano({ regua: ed.plano.regua.map((p, i) => (i === selecionada ? { ...p, ...patch } : p)) });
   return (
     <main className="mx-auto max-w-7xl space-y-6 p-4 sm:p-7">
-      <Link
+      <Voltar
         to="/marketing/gerador"
         className="inline-flex items-center gap-2 text-sm text-muted-foreground"
       >
-        <ArrowLeft className="h-4 w-4" />
-        Gerador de campanhas
-      </Link>
+        <ArrowLeft className="h-4 w-4" /> Voltar
+      </Voltar>
       <header className="flex flex-wrap items-center justify-between gap-4">
         <div className="min-w-0 space-y-2">
           <p className="text-xs uppercase text-muted-foreground">

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
@@ -63,10 +63,13 @@ export const linkDaProposta = (token: string) => `${PUBLIC_SITE_URL}/proposta/${
 export function PropostasDoNegocio({
   dealId,
   abrirGerar = false,
+  aoFecharNova,
 }: {
   dealId: string;
-  /** Vindo de "Nova proposta" (tela de Propostas): já abre o gerador. */
+  /** Vindo de "Nova proposta" (tela de Propostas, ficha da empresa): já abre o gerador. */
   abrirGerar?: boolean;
+  /** Ao fechar o gerador aberto por "Nova proposta": volta para a tela de onde a pessoa veio. */
+  aoFecharNova?: () => void;
 }) {
   const fn = useServerFn(listarPropostas);
   const { data } = useQuery({
@@ -74,6 +77,7 @@ export function PropostasDoNegocio({
     queryFn: () => fn({ data: { dealId } }),
   });
   const [gerando, setGerando] = useState(abrirGerar);
+  const veioDeNovaProposta = useRef(abrirGerar);
   useCartaoVazio(data ? data.length === 0 && !gerando : undefined);
   const [email, setEmail] = useState<PropostaLista | null>(null);
   const lista = data ?? [];
@@ -111,7 +115,18 @@ export function PropostasDoNegocio({
           {verAntigas ? "Esconder" : "Ver"} versões antigas ({antigas.length})
         </button>
       )}
-      {gerando && <GerarPropostaDialog dealId={dealId} onClose={() => setGerando(false)} />}
+      {gerando && (
+        <GerarPropostaDialog
+          dealId={dealId}
+          onClose={() => {
+            setGerando(false);
+            if (veioDeNovaProposta.current) {
+              veioDeNovaProposta.current = false;
+              aoFecharNova?.();
+            }
+          }}
+        />
+      )}
       {email && <EmailDialog p={email} dealId={dealId} onClose={() => setEmail(null)} />}
     </section>
   );

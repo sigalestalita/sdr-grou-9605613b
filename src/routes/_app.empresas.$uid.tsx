@@ -1,4 +1,5 @@
 import { SaudeExplicada } from "@/components/cs/saude-explicada";
+import { Voltar } from "@/components/voltar";
 import { CicloDeVidaDaEmpresa } from "@/components/empresa/ciclo-de-vida";
 import { AnalistasPdaTab } from "@/components/cs/analistas-pda-tab";
 import { createFileRoute, Link, useNavigate, useParams } from "@tanstack/react-router";
@@ -259,12 +260,12 @@ function FichaDoCliente({ clientUid }: { clientUid: string }) {
   if (isError || !client) {
     return (
       <div className="p-6">
-        <Link
+        <Voltar
           to="/cs"
           className="inline-flex items-center gap-1 text-sm text-primary hover:underline"
         >
-          <ArrowLeft className="h-3.5 w-3.5" /> Empresas
-        </Link>
+          <ArrowLeft className="h-3.5 w-3.5" /> Voltar
+        </Voltar>
         <p className="mt-4 text-sm text-destructive">
           {error instanceof Error && !/não encontrad/i.test(error.message)
             ? error.message
@@ -292,12 +293,12 @@ function FichaDoCliente({ clientUid }: { clientUid: string }) {
         {/* Cabeçalho do registro */}
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
-            <Link
+            <Voltar
               to="/cs"
               className="inline-flex items-center gap-1 text-[12px] text-muted-foreground transition-colors hover:text-primary"
             >
-              <ArrowLeft className="h-3.5 w-3.5" /> Empresas
-            </Link>
+              <ArrowLeft className="h-3.5 w-3.5" /> Voltar
+            </Voltar>
             <div className="mt-1 flex flex-wrap items-center gap-2">
               <span className="grid h-9 w-9 place-items-center rounded-md bg-primary/10 text-primary">
                 <Building2 className="h-4.5 w-4.5" strokeWidth={1.75} />

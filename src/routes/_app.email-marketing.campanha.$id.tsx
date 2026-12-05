@@ -1,4 +1,5 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { Voltar } from "@/components/voltar";
 import { useMemo, useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -160,12 +161,12 @@ function CampanhaPage() {
   return (
     <div className="mx-auto max-w-[1400px] space-y-4 p-4 lg:p-6">
       <div className="flex flex-wrap items-center gap-2">
-        <Link
+        <Voltar
           to="/email-marketing"
           className="flex items-center gap-1 text-[13px] text-muted-foreground hover:text-foreground"
         >
-          <ArrowLeft className="h-3.5 w-3.5" /> Campanhas
-        </Link>
+          <ArrowLeft className="h-3.5 w-3.5" /> Voltar
+        </Voltar>
         <span className="text-muted-foreground">/</span>
         <h2 className="min-w-0 truncate text-lg font-semibold">{c.nome}</h2>
         <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${st.tom}`}>
