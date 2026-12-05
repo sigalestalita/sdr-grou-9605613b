@@ -32,7 +32,9 @@ export function DelegacaoGoogle() {
       </div>
       <p className="text-xs text-muted-foreground">
         Com a delegação em todo o domínio, o Compass lê a Google Agenda de cada pessoa do CS (só
-        leitura), com título e convidados, sem ninguém precisar conectar.
+        leitura), com título e convidados. Se o Google recusar a delegação, cada pessoa conecta a
+        própria conta no cartão acima — ou cola o endereço iCal secreto. A sincronização usa essa
+        reserva sozinha.
       </p>
       {data.chaveInvalida && (
         <p className="text-xs text-destructive">
