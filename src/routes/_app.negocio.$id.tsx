@@ -51,7 +51,14 @@ import { FichaCadastralCard } from "@/components/fichas/ficha-cadastral";
 import { CongelarDialog, FaixaCongelado } from "@/components/comercial/congelar-negocio";
 import { MencionarPessoas } from "@/components/app-shell/mencionar-pessoas";
 import { ContatosDoNegocio } from "@/components/comercial/contatos-do-negocio";
-import { Cartao, ColunaDeCartoes, Recolhivel } from "@/components/ui/cartoes";
+import { valorVazio } from "@/lib/ficha/campos-vazios";
+import {
+  AlternarVistaDaFicha,
+  Cartao,
+  ColunaDeCartoes,
+  ModoDaFichaProvider,
+  Recolhivel,
+} from "@/components/ui/cartoes";
 import { Button } from "@/components/ui/button";
 import { CurrencyInput } from "@/components/ui/currency-input";
 import { Input } from "@/components/ui/input";
@@ -116,6 +123,7 @@ function NegocioPage() {
     queryFn: () => fn({ data: { id } }),
   });
 
+  const [mostrarReuniao, setMostrarReuniao] = useState(false);
   const [tipo, setTipo] = useState<(typeof TIPOS_ATIVIDADE)[number]["valor"]>("ligacao");
   const [descricao, setDescricao] = useState("");
   const [proximoPasso, setProximoPasso] = useState("");
@@ -193,414 +201,433 @@ function NegocioPage() {
   );
 
   return (
-    <div className="mx-auto max-w-[1000px] space-y-5 p-4 lg:p-8">
-      <Link
-        to="/comercial-pipeline"
-        className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
-      >
-        <ArrowLeft className="h-3 w-3" /> Voltar para o pipeline
-      </Link>
+    <ModoDaFichaProvider>
+      <div className="mx-auto max-w-[1000px] space-y-5 p-4 lg:p-8">
+        <Link
+          to="/comercial-pipeline"
+          className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
+        >
+          <ArrowLeft className="h-3 w-3" /> Voltar para o pipeline
+        </Link>
 
-      <header className="flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0">
-          <h1 className="text-2xl font-semibold">{String(n.nome ?? "Negócio")}</h1>
-          <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-muted-foreground">
-            {empresa?.nome &&
-              (n.company_id ? (
-                <Link
-                  to="/empresas/$uid"
-                  params={{ uid: String(n.company_id) }}
-                  className="inline-flex items-center gap-1 hover:text-primary hover:underline"
-                  title="Abrir a ficha da empresa"
-                >
-                  <Building2 className="h-3.5 w-3.5" />
-                  {empresa.nome}
-                </Link>
-              ) : (
-                <span className="inline-flex items-center gap-1">
-                  <Building2 className="h-3.5 w-3.5" />
-                  {empresa.nome}
-                </span>
-              ))}
-            {data.executivoNome && <span>· {data.executivoNome}</span>}
-            {data.sdrNome && <span>· trouxe: {data.sdrNome}</span>}
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          {!aberto && (
-            <Badge
-              variant="outline"
-              className={
-                n.status === "won"
-                  ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
-                  : "border-red-500/40 bg-red-500/10 text-red-600 dark:text-red-400"
-              }
-            >
-              {n.status === "won" ? "Venda ganha" : "Perdido"}
-            </Badge>
-          )}
-          {aberto && (
-            <>
-              <Button size="sm" onClick={() => setFechando("ganho")}>
-                <CheckCircle2 className="mr-1 h-3.5 w-3.5" /> Registrar venda
-              </Button>
-              <Button size="sm" variant="outline" onClick={() => setFechando("perdido")}>
-                <XCircle className="mr-1 h-3.5 w-3.5" /> Marcar perda
-              </Button>
-              {!n.congelado_ate && (
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  onClick={() => setCongelando(true)}
-                  title="Cliente decide depois do nosso ciclo: tira do funil ativo até uma data, sem dar perda"
-                >
-                  <Snowflake className="mr-1 h-3.5 w-3.5" /> Congelar
-                </Button>
-              )}
-            </>
-          )}
-        </div>
-      </header>
-
-      {aberto && n.congelado_ate ? (
-        <FaixaCongelado
-          dealId={id}
-          ate={String(n.congelado_ate)}
-          motivo={(n.congelado_motivo as string | null) ?? null}
-          onDone={recarrega}
-        />
-      ) : null}
-
-      <ContatosDoNegocio dealId={id} />
-
-      {/* etapas do funil, clicáveis */}
-      {aberto && (
-        <Recolhivel id="negocio:Etapa do funil" titulo="Etapa do funil">
-          <section className="surface-panel p-4">
-            <p className="section-label mb-2">Etapa do funil</p>
-            <div className="flex flex-wrap gap-1.5">
-              {(
-                data.etapas as Array<{
-                  id: string;
-                  nome: string;
-                  kind: string;
-                  probabilidade: number;
-                }>
-              )
-                .filter((e) => e.kind === "open")
-                .map((e) => (
-                  <button
-                    key={e.id}
-                    type="button"
-                    disabled={mover.isPending}
-                    onClick={() => e.id !== n.stage_id && mover.mutate(e.id)}
-                    className={`rounded-full border px-3 py-1 text-[12px] transition-colors disabled:opacity-50 ${
-                      e.id === n.stage_id
-                        ? "border-primary bg-primary text-primary-foreground"
-                        : "border-border hover:border-primary/50"
-                    }`}
-                    title={`${e.probabilidade}% de probabilidade`}
+        <header className="flex flex-wrap items-start justify-between gap-3">
+          <div className="min-w-0">
+            <h1 className="text-2xl font-semibold">{String(n.nome ?? "Negócio")}</h1>
+            <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-muted-foreground">
+              {empresa?.nome &&
+                (n.company_id ? (
+                  <Link
+                    to="/empresas/$uid"
+                    params={{ uid: String(n.company_id) }}
+                    className="inline-flex items-center gap-1 hover:text-primary hover:underline"
+                    title="Abrir a ficha da empresa"
                   >
-                    {e.nome}
-                  </button>
+                    <Building2 className="h-3.5 w-3.5" />
+                    {empresa.nome}
+                  </Link>
+                ) : (
+                  <span className="inline-flex items-center gap-1">
+                    <Building2 className="h-3.5 w-3.5" />
+                    {empresa.nome}
+                  </span>
                 ))}
-            </div>
-          </section>
-        </Recolhivel>
-      )}
+              {data.executivoNome && <span>· {data.executivoNome}</span>}
+              {data.sdrNome && <span>· trouxe: {data.sdrNome}</span>}
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <AlternarVistaDaFicha />
+            {!aberto && (
+              <Badge
+                variant="outline"
+                className={
+                  n.status === "won"
+                    ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
+                    : "border-red-500/40 bg-red-500/10 text-red-600 dark:text-red-400"
+                }
+              >
+                {n.status === "won" ? "Venda ganha" : "Perdido"}
+              </Badge>
+            )}
+            {aberto && (
+              <>
+                <Button size="sm" onClick={() => setFechando("ganho")}>
+                  <CheckCircle2 className="mr-1 h-3.5 w-3.5" /> Registrar venda
+                </Button>
+                <Button size="sm" variant="outline" onClick={() => setFechando("perdido")}>
+                  <XCircle className="mr-1 h-3.5 w-3.5" /> Marcar perda
+                </Button>
+                {!n.congelado_ate && (
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => setCongelando(true)}
+                    title="Cliente decide depois do nosso ciclo: tira do funil ativo até uma data, sem dar perda"
+                  >
+                    <Snowflake className="mr-1 h-3.5 w-3.5" /> Congelar
+                  </Button>
+                )}
+              </>
+            )}
+          </div>
+        </header>
 
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-        <div className="space-y-4">
-          {/* registrar atividade (depois do fechamento, vira conversa com o ADM/CS) */}
-          {
-            <Recolhivel id="negocio:Registrar o que foi feito" titulo="Registrar o que foi feito">
+        {aberto && n.congelado_ate ? (
+          <FaixaCongelado
+            dealId={id}
+            ate={String(n.congelado_ate)}
+            motivo={(n.congelado_motivo as string | null) ?? null}
+            onDone={recarrega}
+          />
+        ) : null}
+
+        <ContatosDoNegocio dealId={id} />
+
+        {/* etapas do funil, clicáveis */}
+        {aberto && (
+          <Recolhivel id="negocio:Etapa do funil" titulo="Etapa do funil" essencial>
+            <section className="surface-panel p-4">
+              <p className="section-label mb-2">Etapa do funil</p>
+              <div className="flex flex-wrap gap-1.5">
+                {(
+                  data.etapas as Array<{
+                    id: string;
+                    nome: string;
+                    kind: string;
+                    probabilidade: number;
+                  }>
+                )
+                  .filter((e) => e.kind === "open")
+                  .map((e) => (
+                    <button
+                      key={e.id}
+                      type="button"
+                      disabled={mover.isPending}
+                      onClick={() => e.id !== n.stage_id && mover.mutate(e.id)}
+                      className={`rounded-full border px-3 py-1 text-[12px] transition-colors disabled:opacity-50 ${
+                        e.id === n.stage_id
+                          ? "border-primary bg-primary text-primary-foreground"
+                          : "border-border hover:border-primary/50"
+                      }`}
+                      title={`${e.probabilidade}% de probabilidade`}
+                    >
+                      {e.nome}
+                    </button>
+                  ))}
+              </div>
+            </section>
+          </Recolhivel>
+        )}
+
+        <div className="grid gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+          <div className="space-y-4">
+            {/* registrar atividade (depois do fechamento, vira conversa com o ADM/CS) */}
+            {
+              <Recolhivel
+                id="negocio:Registrar o que foi feito"
+                titulo="Registrar o que foi feito"
+                essencial
+              >
+                <section className="surface-panel p-4">
+                  <p className="section-label mb-2">Registrar o que foi feito</p>
+                  <div className="mb-2 flex flex-wrap gap-1.5">
+                    {TIPOS_ATIVIDADE.map((t) => {
+                      const Icone = ICONE[t.valor] ?? StickyNote;
+                      return (
+                        <button
+                          key={t.valor}
+                          type="button"
+                          onClick={() => setTipo(t.valor)}
+                          className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[12px] transition-colors ${
+                            tipo === t.valor
+                              ? "border-primary bg-primary/10 text-primary"
+                              : "border-border text-muted-foreground hover:text-foreground"
+                          }`}
+                        >
+                          <Icone className="h-3 w-3" />
+                          {t.rotulo}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <Textarea
+                    rows={3}
+                    value={descricao}
+                    onChange={(e) => setDescricao(e.target.value)}
+                    placeholder="O que aconteceu nesse contato"
+                  />
+                  <div className="mt-2">
+                    <MencionarPessoas valor={mencionados} onChange={setMencionados} />
+                  </div>
+                  {aberto && (
+                    <div className="mt-3 grid gap-2 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+                      <div className="space-y-1">
+                        <Label className="text-[11px]">Próximo passo</Label>
+                        <Input
+                          value={proximoPasso}
+                          onChange={(e) => setProximoPasso(e.target.value)}
+                          placeholder="Enviar proposta revisada"
+                        />
+                      </div>
+                      <div className="space-y-1">
+                        <Label className="text-[11px]">Quando</Label>
+                        <Input
+                          type="datetime-local"
+                          value={proximoEm}
+                          onChange={(e) => setProximoEm(e.target.value)}
+                        />
+                      </div>
+                    </div>
+                  )}
+                  <div className="mt-3 flex items-center gap-2">
+                    <Button
+                      size="sm"
+                      disabled={registrar.isPending || (!descricao.trim() && !proximoPasso.trim())}
+                      onClick={() => registrar.mutate()}
+                    >
+                      {registrar.isPending ? "Registrando…" : "Registrar"}
+                    </Button>
+                    {aberto && (
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => {
+                          const d = new Date();
+                          d.setDate(d.getDate() + 3);
+                          d.setHours(9, 0, 0, 0);
+                          setProximoEm(paraLocal(d));
+                        }}
+                      >
+                        Próximo passo em 3 dias
+                      </Button>
+                    )}
+                  </div>
+                </section>
+              </Recolhivel>
+            }
+
+            <ReunioesDoNegocio dealId={id} />
+
+            {/* histórico */}
+            <Recolhivel id="negocio:Histórico" titulo="Histórico" essencial>
               <section className="surface-panel p-4">
-                <p className="section-label mb-2">Registrar o que foi feito</p>
-                <div className="mb-2 flex flex-wrap gap-1.5">
-                  {TIPOS_ATIVIDADE.map((t) => {
-                    const Icone = ICONE[t.valor] ?? StickyNote;
-                    return (
+                <p className="section-label mb-3">Histórico</p>
+                {data.atividades.length === 0 ? (
+                  <p className="py-2 text-[13px] text-muted-foreground">
+                    Nada registrado ainda neste negócio.
+                  </p>
+                ) : (
+                  <ol className="relative space-y-0 border-l border-border pl-5">
+                    {data.atividades.map((a) => {
+                      const Icone = ICONE[a.tipo] ?? StickyNote;
+                      return (
+                        <li key={a.id} className="relative pb-4 last:pb-0">
+                          <span className="absolute -left-[27px] top-0.5 grid h-4 w-4 place-items-center rounded-full bg-background ring-4 ring-background">
+                            <Icone className="h-3 w-3 text-muted-foreground" />
+                          </span>
+                          <p className="text-[12px] font-medium">
+                            {a.tipo === "etapa"
+                              ? `Mudou de etapa${a.deEtapa ? ` · ${a.deEtapa}` : ""} → ${a.paraEtapa ?? "—"}`
+                              : (TIPOS_ATIVIDADE.find((t) => t.valor === a.tipo)?.rotulo ?? a.tipo)}
+                          </p>
+                          {a.descricao && (
+                            <p className="mt-0.5 whitespace-pre-wrap text-[12px] leading-relaxed text-muted-foreground">
+                              {a.descricao}
+                            </p>
+                          )}
+                          <p className="mt-0.5 text-[11px] text-muted-foreground">
+                            {format(new Date(a.occurredAt), "dd/MM/yyyy 'às' HH:mm", {
+                              locale: ptBR,
+                            })}
+                            {a.autor ? ` · ${a.autor}` : ""}
+                          </p>
+                        </li>
+                      );
+                    })}
+                  </ol>
+                )}
+              </section>
+            </Recolhivel>
+          </div>
+
+          <ColunaDeCartoes>
+            <Recolhivel id="negocio:Dados do negócio" titulo="Dados do negócio" essencial>
+              <section className="surface-panel space-y-3 p-4">
+                <p className="section-label">Dados do negócio</p>
+
+                <div className="space-y-1">
+                  <Label className="text-[11px]">Valor</Label>
+                  <CurrencyInput
+                    // com itens, o valor é a soma deles: recarrega quando mudar
+                    key={String(n.amount ?? 0)}
+                    value={Number(n.amount ?? 0)}
+                    vazio="zero"
+                    title="Valor do negócio"
+                    onCommit={(v) => {
+                      const nro = v ?? 0;
+                      if (centavosDeNumero(nro) !== centavosDeNumero(Number(n.amount ?? 0))) {
+                        salvarCampo.mutate({ amount: nro });
+                      }
+                    }}
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <Label className="text-[11px]">Temperatura</Label>
+                  <div className="flex gap-1.5">
+                    {TEMPERATURAS.map((t) => (
                       <button
-                        key={t.valor}
+                        key={t.v}
                         type="button"
-                        onClick={() => setTipo(t.valor)}
-                        className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[12px] transition-colors ${
-                          tipo === t.valor
+                        onClick={() => salvarCampo.mutate({ temperatura: t.v })}
+                        className={`rounded-full border px-2.5 py-1 text-[11px] transition-colors ${
+                          n.temperatura === t.v
                             ? "border-primary bg-primary/10 text-primary"
                             : "border-border text-muted-foreground hover:text-foreground"
                         }`}
                       >
-                        <Icone className="h-3 w-3" />
-                        {t.rotulo}
+                        {t.l}
                       </button>
-                    );
-                  })}
-                </div>
-                <Textarea
-                  rows={3}
-                  value={descricao}
-                  onChange={(e) => setDescricao(e.target.value)}
-                  placeholder="O que aconteceu nesse contato"
-                />
-                <div className="mt-2">
-                  <MencionarPessoas valor={mencionados} onChange={setMencionados} />
-                </div>
-                {aberto && (
-                  <div className="mt-3 grid gap-2 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
-                    <div className="space-y-1">
-                      <Label className="text-[11px]">Próximo passo</Label>
-                      <Input
-                        value={proximoPasso}
-                        onChange={(e) => setProximoPasso(e.target.value)}
-                        placeholder="Enviar proposta revisada"
-                      />
-                    </div>
-                    <div className="space-y-1">
-                      <Label className="text-[11px]">Quando</Label>
-                      <Input
-                        type="datetime-local"
-                        value={proximoEm}
-                        onChange={(e) => setProximoEm(e.target.value)}
-                      />
-                    </div>
+                    ))}
                   </div>
-                )}
-                <div className="mt-3 flex items-center gap-2">
-                  <Button
-                    size="sm"
-                    disabled={registrar.isPending || (!descricao.trim() && !proximoPasso.trim())}
-                    onClick={() => registrar.mutate()}
-                  >
-                    {registrar.isPending ? "Registrando…" : "Registrar"}
-                  </Button>
-                  {aberto && (
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      onClick={() => {
-                        const d = new Date();
-                        d.setDate(d.getDate() + 3);
-                        d.setHours(9, 0, 0, 0);
-                        setProximoEm(paraLocal(d));
-                      }}
-                    >
-                      Próximo passo em 3 dias
-                    </Button>
-                  )}
                 </div>
+
+                {n.reuniao_em || mostrarReuniao ? (
+                  <div className="space-y-1">
+                    <Label className="text-[11px]">Reunião marcada</Label>
+                    <Input
+                      type="datetime-local"
+                      key={String(n.reuniao_em ?? "")}
+                      defaultValue={n.reuniao_em ? paraLocal(new Date(String(n.reuniao_em))) : ""}
+                      onBlur={(e) => {
+                        const v = e.target.value ? new Date(e.target.value).toISOString() : null;
+                        const atual = n.reuniao_em
+                          ? new Date(String(n.reuniao_em)).toISOString()
+                          : null;
+                        if (v !== atual) salvarCampo.mutate({ reuniao_em: v });
+                      }}
+                    />
+                    <p className="text-[10px] text-muted-foreground">
+                      Aparece no seu Início e na agenda comercial.
+                    </p>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setMostrarReuniao(true)}
+                    className="text-left text-[12px] text-muted-foreground hover:text-foreground"
+                  >
+                    + adicionar reunião marcada
+                  </button>
+                )}
+
+                <dl className="space-y-1 text-[11px] text-muted-foreground">
+                  {etapaAtual && (
+                    <div className="flex justify-between gap-2">
+                      <dt>Etapa</dt>
+                      <dd className="text-foreground">{etapaAtual.nome}</dd>
+                    </div>
+                  )}
+                  {n.produtos_texto ? (
+                    <div className="flex justify-between gap-2">
+                      <dt>Produtos</dt>
+                      <dd className="text-right text-foreground">{String(n.produtos_texto)}</dd>
+                    </div>
+                  ) : null}
+                  {n.fonte ? (
+                    <div className="flex justify-between gap-2">
+                      <dt>Origem</dt>
+                      <dd className="text-right text-foreground">
+                        {String(n.fonte)}
+                        {(n.provenance as { fonte?: string; fonte_de?: string } | null)?.fonte ===
+                          "derivada" && (
+                          <span
+                            className="block text-[10px] text-muted-foreground"
+                            title="O negócio não tinha origem; o Compass deduziu. Edite o negócio para trocar."
+                          >
+                            automática ·{" "}
+                            {(n.provenance as { fonte_de?: string }).fonte_de ?? "deduzida"}
+                          </span>
+                        )}
+                      </dd>
+                    </div>
+                  ) : null}
+                  {n.ordem_compra_numero ? (
+                    <div className="flex justify-between gap-2">
+                      <dt>Ordem de compra</dt>
+                      <dd className="text-foreground">{String(n.ordem_compra_numero)}</dd>
+                    </div>
+                  ) : null}
+                </dl>
               </section>
             </Recolhivel>
-          }
 
-          <ReunioesDoNegocio dealId={id} />
+            {/* depois de faturado, o valor é o da nota: itens só para consulta */}
+            <Cartao id="negocio-itens" titulo="Itens da proposta" essencial>
+              <ItensNegocio dealId={id} editavel={!n.faturado_em} />
+            </Cartao>
 
-          {/* histórico */}
-          <Recolhivel id="negocio:Histórico" titulo="Histórico">
-            <section className="surface-panel p-4">
-              <p className="section-label mb-3">Histórico</p>
-              {data.atividades.length === 0 ? (
-                <p className="py-2 text-[13px] text-muted-foreground">
-                  Nada registrado ainda neste negócio.
-                </p>
-              ) : (
-                <ol className="relative space-y-0 border-l border-border pl-5">
-                  {data.atividades.map((a) => {
-                    const Icone = ICONE[a.tipo] ?? StickyNote;
-                    return (
-                      <li key={a.id} className="relative pb-4 last:pb-0">
-                        <span className="absolute -left-[27px] top-0.5 grid h-4 w-4 place-items-center rounded-full bg-background ring-4 ring-background">
-                          <Icone className="h-3 w-3 text-muted-foreground" />
-                        </span>
-                        <p className="text-[12px] font-medium">
-                          {a.tipo === "etapa"
-                            ? `Mudou de etapa${a.deEtapa ? ` · ${a.deEtapa}` : ""} → ${a.paraEtapa ?? "—"}`
-                            : (TIPOS_ATIVIDADE.find((t) => t.valor === a.tipo)?.rotulo ?? a.tipo)}
-                        </p>
-                        {a.descricao && (
-                          <p className="mt-0.5 whitespace-pre-wrap text-[12px] leading-relaxed text-muted-foreground">
-                            {a.descricao}
-                          </p>
-                        )}
-                        <p className="mt-0.5 text-[11px] text-muted-foreground">
-                          {format(new Date(a.occurredAt), "dd/MM/yyyy 'às' HH:mm", {
-                            locale: ptBR,
-                          })}
-                          {a.autor ? ` · ${a.autor}` : ""}
-                        </p>
-                      </li>
-                    );
-                  })}
-                </ol>
-              )}
-            </section>
-          </Recolhivel>
+            <Cartao id="propostas" titulo="Propostas" essencial>
+              <PropostasDoNegocio dealId={id} abrirGerar={abrirProposta === "nova"} />
+            </Cartao>
+
+            {n.status === "won" && <FaturamentoDoNegocio dealId={id} />}
+
+            {n.company_id ? (
+              <Cartao id="politica-faturamento" titulo="Política de faturamento">
+                <PoliticaFaturamentoCard companyId={String(n.company_id)} />
+              </Cartao>
+            ) : null}
+            {n.status === "won" ? <ContaAzulDoNegocio dealId={String(n.id)} /> : null}
+            {n.status === "won" ? (
+              <RateioCnpjs dealId={String(n.id)} valorVendido={Number(n.amount ?? 0)} />
+            ) : null}
+
+            {n.company_id ? (
+              <Cartao id="ficha-cadastral" titulo="Ficha cadastral">
+                <FichaCadastralCard companyId={String(n.company_id)} />
+              </Cartao>
+            ) : null}
+
+            <Cartao id="contrato" titulo="Contrato">
+              <ContratoDoNegocio dealId={id} valor={Number(n.amount ?? 0)} fichaUrl={null} />
+            </Cartao>
+
+            {n.proximo_passo_em ? (
+              <Recolhivel id="negocio:Próximo passo" titulo="Próximo passo" essencial>
+                <section className="surface-panel p-4">
+                  <p className="section-label mb-1">Próximo passo</p>
+                  {!valorVazio(n.proximo_passo) && (
+                    <p className="text-[13px]">{String(n.proximo_passo)}</p>
+                  )}
+                  <p className="mt-0.5 flex items-center gap-1 text-[11px] text-muted-foreground">
+                    <CalendarClock className="h-3 w-3" />
+                    {format(new Date(String(n.proximo_passo_em)), "dd/MM 'às' HH:mm", {
+                      locale: ptBR,
+                    })}
+                  </p>
+                </section>
+              </Recolhivel>
+            ) : null}
+          </ColunaDeCartoes>
         </div>
 
-        <ColunaDeCartoes>
-          <Recolhivel id="negocio:Dados do negócio" titulo="Dados do negócio">
-            <section className="surface-panel space-y-3 p-4">
-              <p className="section-label">Dados do negócio</p>
+        {congelando && (
+          <CongelarDialog dealId={id} onClose={() => setCongelando(false)} onDone={recarrega} />
+        )}
 
-              <div className="space-y-1">
-                <Label className="text-[11px]">Valor</Label>
-                <CurrencyInput
-                  // com itens, o valor é a soma deles: recarrega quando mudar
-                  key={String(n.amount ?? 0)}
-                  value={Number(n.amount ?? 0)}
-                  vazio="zero"
-                  title="Valor do negócio"
-                  onCommit={(v) => {
-                    const nro = v ?? 0;
-                    if (centavosDeNumero(nro) !== centavosDeNumero(Number(n.amount ?? 0))) {
-                      salvarCampo.mutate({ amount: nro });
-                    }
-                  }}
-                />
-              </div>
-
-              <div className="space-y-1">
-                <Label className="text-[11px]">Temperatura</Label>
-                <div className="flex gap-1.5">
-                  {TEMPERATURAS.map((t) => (
-                    <button
-                      key={t.v}
-                      type="button"
-                      onClick={() => salvarCampo.mutate({ temperatura: t.v })}
-                      className={`rounded-full border px-2.5 py-1 text-[11px] transition-colors ${
-                        n.temperatura === t.v
-                          ? "border-primary bg-primary/10 text-primary"
-                          : "border-border text-muted-foreground hover:text-foreground"
-                      }`}
-                    >
-                      {t.l}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div className="space-y-1">
-                <Label className="text-[11px]">Reunião marcada</Label>
-                <Input
-                  type="datetime-local"
-                  key={String(n.reuniao_em ?? "")}
-                  defaultValue={n.reuniao_em ? paraLocal(new Date(String(n.reuniao_em))) : ""}
-                  onBlur={(e) => {
-                    const v = e.target.value ? new Date(e.target.value).toISOString() : null;
-                    const atual = n.reuniao_em
-                      ? new Date(String(n.reuniao_em)).toISOString()
-                      : null;
-                    if (v !== atual) salvarCampo.mutate({ reuniao_em: v });
-                  }}
-                />
-                <p className="text-[10px] text-muted-foreground">
-                  Aparece no seu Início e na agenda comercial.
-                </p>
-              </div>
-
-              <dl className="space-y-1 text-[11px] text-muted-foreground">
-                {etapaAtual && (
-                  <div className="flex justify-between gap-2">
-                    <dt>Etapa</dt>
-                    <dd className="text-foreground">{etapaAtual.nome}</dd>
-                  </div>
-                )}
-                {n.produtos_texto ? (
-                  <div className="flex justify-between gap-2">
-                    <dt>Produtos</dt>
-                    <dd className="text-right text-foreground">{String(n.produtos_texto)}</dd>
-                  </div>
-                ) : null}
-                {n.fonte ? (
-                  <div className="flex justify-between gap-2">
-                    <dt>Origem</dt>
-                    <dd className="text-right text-foreground">
-                      {String(n.fonte)}
-                      {(n.provenance as { fonte?: string; fonte_de?: string } | null)?.fonte ===
-                        "derivada" && (
-                        <span
-                          className="block text-[10px] text-muted-foreground"
-                          title="O negócio não tinha origem; o Compass deduziu. Edite o negócio para trocar."
-                        >
-                          automática ·{" "}
-                          {(n.provenance as { fonte_de?: string }).fonte_de ?? "deduzida"}
-                        </span>
-                      )}
-                    </dd>
-                  </div>
-                ) : null}
-                {n.ordem_compra_numero ? (
-                  <div className="flex justify-between gap-2">
-                    <dt>Ordem de compra</dt>
-                    <dd className="text-foreground">{String(n.ordem_compra_numero)}</dd>
-                  </div>
-                ) : null}
-              </dl>
-            </section>
-          </Recolhivel>
-
-          {/* depois de faturado, o valor é o da nota: itens só para consulta */}
-          <Cartao id="negocio-itens" titulo="Itens da proposta">
-            <ItensNegocio dealId={id} editavel={!n.faturado_em} />
-          </Cartao>
-
-          <Cartao id="propostas" titulo="Propostas">
-            <PropostasDoNegocio dealId={id} abrirGerar={abrirProposta === "nova"} />
-          </Cartao>
-
-          {n.status === "won" && <FaturamentoDoNegocio dealId={id} />}
-
-          {n.company_id ? (
-            <Cartao id="politica-faturamento" titulo="Política de faturamento">
-              <PoliticaFaturamentoCard companyId={String(n.company_id)} />
-            </Cartao>
-          ) : null}
-          {n.status === "won" ? <ContaAzulDoNegocio dealId={String(n.id)} /> : null}
-          {n.status === "won" ? (
-            <RateioCnpjs dealId={String(n.id)} valorVendido={Number(n.amount ?? 0)} />
-          ) : null}
-
-          {n.company_id ? (
-            <Cartao id="ficha-cadastral" titulo="Ficha cadastral">
-              <FichaCadastralCard companyId={String(n.company_id)} />
-            </Cartao>
-          ) : null}
-
-          <Cartao id="contrato" titulo="Contrato">
-            <ContratoDoNegocio dealId={id} valor={Number(n.amount ?? 0)} fichaUrl={null} />
-          </Cartao>
-
-          {n.proximo_passo_em ? (
-            <Recolhivel id="negocio:Próximo passo" titulo="Próximo passo">
-              <section className="surface-panel p-4">
-                <p className="section-label mb-1">Próximo passo</p>
-                <p className="text-[13px]">{String(n.proximo_passo ?? "—")}</p>
-                <p className="mt-0.5 flex items-center gap-1 text-[11px] text-muted-foreground">
-                  <CalendarClock className="h-3 w-3" />
-                  {format(new Date(String(n.proximo_passo_em)), "dd/MM 'às' HH:mm", {
-                    locale: ptBR,
-                  })}
-                </p>
-              </section>
-            </Recolhivel>
-          ) : null}
-        </ColunaDeCartoes>
+        {fechando && (
+          <FecharDialog
+            modo={fechando}
+            valorAtual={Number(n.amount ?? 0)}
+            onClose={() => setFechando(null)}
+            onDone={recarrega}
+            fechar={fecharFn}
+            dealId={id}
+          />
+        )}
       </div>
-
-      {congelando && (
-        <CongelarDialog dealId={id} onClose={() => setCongelando(false)} onDone={recarrega} />
-      )}
-
-      {fechando && (
-        <FecharDialog
-          modo={fechando}
-          valorAtual={Number(n.amount ?? 0)}
-          onClose={() => setFechando(null)}
-          onDone={recarrega}
-          fechar={fecharFn}
-          dealId={id}
-        />
-      )}
-    </div>
+    </ModoDaFichaProvider>
   );
 }
 

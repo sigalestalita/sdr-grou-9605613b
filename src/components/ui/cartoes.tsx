@@ -4,6 +4,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   useSyncExternalStore,
   type ReactNode,
@@ -31,6 +32,13 @@ const CtxColuna = createContext<Coluna | null>(null);
 /** Já está dentro de um cartão recolhível (o de dentro não ganha outro botão). */
 const CtxDentro = createContext(false);
 const CtxCartao = createContext<(vazio: boolean) => void>(() => undefined);
+type PapelVista = "essencial" | "secundario";
+type ModoVista = "essencial" | "tudo";
+type Vista = {
+  registro: { current: Map<string, PapelVista> };
+  definir: (modo: ModoVista) => void;
+};
+const CtxVista = createContext<Vista | null>(null);
 
 /*
  * O que a pessoa abriu/recolheu fica no navegador (localStorage). Lido de
@@ -42,7 +50,7 @@ function criarLoja(chave: string) {
   let cache: Record<string, boolean> | null = null;
   const ouvintes = new Set<() => void>();
   const ler = (): Record<string, boolean> => {
-    if (cache) return cache;
+    if (cache !== null) return cache;
     try {
       cache = JSON.parse(window.localStorage.getItem(chave) ?? "{}") as Record<string, boolean>;
     } catch {
@@ -59,6 +67,9 @@ function criarLoja(chave: string) {
     }
     ouvintes.forEach((o) => o());
   };
+  const invalidar = () => {
+    cache = null;
+  };
   const assinar = (o: () => void) => {
     ouvintes.add(o);
     const deOutraAba = (e: StorageEvent) => {
@@ -73,7 +84,7 @@ function criarLoja(chave: string) {
       window.removeEventListener("storage", deOutraAba);
     };
   };
-  return { ler, gravar, assinar };
+  return { ler, gravar, assinar, invalidar };
 }
 
 const VAZIO: Record<string, boolean> = {};
@@ -85,18 +96,79 @@ const lojaAbertos = criarLoja("compass:cartoes-abertos");
  */
 const lojaRecolhidos = criarLoja("compass:cartoes-recolhidos");
 
-function useRecolhido(id: string): [boolean, () => void] {
+/*
+ * "Ver essencial" / "Ver tudo" (localStorage). Sem escolha salva, a ficha
+ * abre no essencial: painel secundário nasce recolhido; o essencial, aberto.
+ * Quem já recolheu ou abriu um painel (true/false gravado) mantém a escolha.
+ */
+function criarLojaTexto(chave: string, padrao: string) {
+  let cache: string | null = null;
+  const ouvintes = new Set<() => void>();
+  const ler = () => {
+    if (cache !== null) return cache;
+    try {
+      const salvo = window.localStorage.getItem(chave);
+      cache = salvo === "tudo" || salvo === "essencial" ? salvo : padrao;
+    } catch {
+      cache = padrao;
+    }
+    return cache;
+  };
+  const gravar = (valor: string) => {
+    cache = valor;
+    try {
+      window.localStorage.setItem(chave, valor);
+    } catch {
+      /* sem armazenamento: só nesta tela */
+    }
+    ouvintes.forEach((o) => o());
+  };
+  const assinar = (o: () => void) => {
+    ouvintes.add(o);
+    return () => ouvintes.delete(o);
+  };
+  const invalidar = () => {
+    cache = null;
+  };
+  return { ler, gravar, assinar, invalidar };
+}
+
+const lojaModo = criarLojaTexto("compass:ficha-modo", "essencial");
+
+function assinarRecolhidos(ouvinte: () => void) {
+  const a = lojaRecolhidos.assinar(ouvinte);
+  const b = lojaModo.assinar(ouvinte);
+  return () => {
+    a();
+    b();
+  };
+}
+
+function papelEfetivo(essencial: boolean | undefined, temVista: boolean): PapelVista {
+  if (essencial) return "essencial";
+  return temVista ? "secundario" : "essencial";
+}
+
+function estaRecolhido(id: string, papel: PapelVista): boolean {
+  const todos = lojaRecolhidos.ler();
+  if (Object.prototype.hasOwnProperty.call(todos, id)) return todos[id] === true;
+  return lojaModo.ler() === "essencial" && papel === "secundario";
+}
+
+function useRecolhido(id: string, essencial?: boolean): [boolean, () => void] {
+  const vista = useContext(CtxVista);
+  const papel = papelEfetivo(essencial, vista !== null);
+  if (vista) vista.registro.current.set(id, papel);
   const recolhido = useSyncExternalStore(
-    lojaRecolhidos.assinar,
-    () => !!lojaRecolhidos.ler()[id],
-    () => false,
+    assinarRecolhidos,
+    () => estaRecolhido(id, papel),
+    () => papel === "secundario",
   );
   const alternar = useCallback(() => {
     const todos = { ...lojaRecolhidos.ler() };
-    if (todos[id]) delete todos[id];
-    else todos[id] = true;
+    todos[id] = !estaRecolhido(id, papel);
     lojaRecolhidos.gravar(todos);
-  }, [id]);
+  }, [id, papel]);
   return [recolhido, alternar];
 }
 
@@ -138,7 +210,7 @@ function BotaoRecolher({ onClick, titulo }: { onClick: () => void; titulo: strin
       onClick={onClick}
       title={`Recolher ${titulo}`}
       aria-label={`Recolher ${titulo}`}
-      className="absolute -right-2 -top-2 z-10 flex h-5 w-5 items-center justify-center rounded-full border bg-background text-muted-foreground opacity-0 shadow-sm transition-opacity hover:text-foreground hover:opacity-100 focus-visible:opacity-100 group-hover/recolhivel:opacity-100"
+      className="absolute -right-2 -top-2 z-10 flex h-6 w-6 items-center justify-center rounded-full border border-border bg-background text-muted-foreground shadow-sm hover:border-primary/40 hover:bg-muted hover:text-foreground"
     >
       <ChevronUp className="h-3 w-3" />
     </button>
@@ -152,14 +224,17 @@ function BotaoRecolher({ onClick, titulo }: { onClick: () => void; titulo: strin
 export function Recolhivel({
   id,
   titulo,
+  essencial,
   children,
 }: {
   id: string;
   titulo: string;
+  /** No "Ver essencial", painel essencial fica aberto. Os outros nascem recolhidos. */
+  essencial?: boolean;
   children: ReactNode;
 }) {
   const dentro = useContext(CtxDentro);
-  const [recolhido, alternar] = useRecolhido(id);
+  const [recolhido, alternar] = useRecolhido(id, essencial);
   if (dentro) return <>{children}</>;
   return (
     <CtxDentro.Provider value={true}>
@@ -220,11 +295,13 @@ export function Cartao({
   id,
   titulo,
   vazio: vazioDeFora,
+  essencial,
   children,
 }: {
   id: string;
   titulo: string;
   vazio?: boolean;
+  essencial?: boolean;
   children: ReactNode;
 }) {
   const col = useContext(CtxColuna);
@@ -233,10 +310,10 @@ export function Cartao({
   useEffect(() => {
     if (vazioDeFora !== undefined) marcar(vazioDeFora);
   }, [vazioDeFora, marcar]);
-  const [recolhido, alternar] = useRecolhido(id);
+  const [recolhido, alternar] = useRecolhido(id, essencial);
   if (!col)
     return (
-      <Recolhivel id={id} titulo={titulo}>
+      <Recolhivel id={id} titulo={titulo} essencial={essencial}>
         {children}
       </Recolhivel>
     );
@@ -279,4 +356,62 @@ export function useCartaoVazio(vazio: boolean | undefined) {
   useEffect(() => {
     if (vazio !== undefined) marcar(vazio);
   }, [vazio, marcar]);
+}
+
+/** Envolve a ficha para o "Ver essencial" / "Ver tudo" valer nos painéis. */
+export function ModoDaFichaProvider({ children }: { children: ReactNode }) {
+  const registro = useRef(new Map<string, PapelVista>());
+  const definir = useCallback((modo: ModoVista) => {
+    const todos = { ...lojaRecolhidos.ler() };
+    for (const [id, papel] of registro.current) {
+      todos[id] = modo === "essencial" ? papel === "secundario" : false;
+    }
+    lojaModo.gravar(modo);
+    lojaRecolhidos.gravar(todos);
+  }, []);
+  const valor = useMemo(() => ({ registro, definir }), [definir]);
+  return <CtxVista.Provider value={valor}>{children}</CtxVista.Provider>;
+}
+
+/** O botão no topo da ficha. Sem o provider, não aparece. */
+export function AlternarVistaDaFicha() {
+  const vista = useContext(CtxVista);
+  const modo = useSyncExternalStore(
+    lojaModo.assinar,
+    () => lojaModo.ler() as ModoVista,
+    () => "essencial" as ModoVista,
+  );
+  if (!vista) return null;
+  const botao = (valor: ModoVista, rotulo: string, dica: string) => (
+    <button
+      type="button"
+      aria-pressed={modo === valor}
+      title={dica}
+      onClick={() => vista.definir(valor)}
+      className={`rounded px-2 py-1 ${
+        modo === valor
+          ? "bg-background font-medium text-foreground shadow-sm"
+          : "text-muted-foreground hover:text-foreground"
+      }`}
+    >
+      {rotulo}
+    </button>
+  );
+  return (
+    <div
+      className="inline-flex shrink-0 rounded-md border bg-muted/50 p-0.5 text-[12px]"
+      role="group"
+      aria-label="Quanto da ficha mostrar"
+    >
+      {botao("essencial", "Ver essencial", "Cabeçalho, dados principais, abas do meio e tarefas")}
+      {botao("tudo", "Ver tudo", "Abre os painéis secundários")}
+    </div>
+  );
+}
+
+/** Só para teste: a loja guarda o que leu; entre casos precisa esquecer. */
+export function reiniciarLojasDaFicha() {
+  lojaRecolhidos.invalidar();
+  lojaAbertos.invalidar();
+  lojaModo.invalidar();
 }

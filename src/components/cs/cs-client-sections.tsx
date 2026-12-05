@@ -1,3 +1,4 @@
+import { conteudoVazio } from "@/lib/ficha/campos-vazios";
 import { Link } from "@tanstack/react-router";
 import {
   DIAG_CAUSES,
@@ -99,6 +100,7 @@ export function PropertyRow({
   /** Rótulo longo: usa a largura que precisar e alinha o valor à direita. */
   largo?: boolean;
 }) {
+  if (conteudoVazio(children)) return null;
   return (
     <div
       className={`grid items-baseline gap-2 py-1.5 text-[13px] ${
@@ -379,9 +381,11 @@ export function ContactsPanel({
                   </Badge>
                 )}
               </p>
-              <p className="truncate text-[11px] text-muted-foreground">
-                {[c.cargo, c.email, c.whatsapp].filter(Boolean).join(" · ") || "—"}
-              </p>
+              {[c.cargo, c.email, c.whatsapp].filter(Boolean).length > 0 && (
+                <p className="truncate text-[11px] text-muted-foreground">
+                  {[c.cargo, c.email, c.whatsapp].filter(Boolean).join(" · ")}
+                </p>
+              )}
               <div className="mt-1 flex flex-wrap gap-1">
                 {((c.modulos_vinculados as string[]) ?? []).map((m) => (
                   <Badge key={m} variant="secondary" className="text-[10px]">
@@ -1518,9 +1522,11 @@ export function OutrasPessoasPanel({
           ) : (
             <p className="text-[13px] font-medium">{p.nome}</p>
           )}
-          <p className="truncate text-[11px] text-muted-foreground">
-            {[p.cargo, p.email].filter(Boolean).join(" · ") || "—"}
-          </p>
+          {[p.cargo, p.email].filter(Boolean).length > 0 && (
+            <p className="truncate text-[11px] text-muted-foreground">
+              {[p.cargo, p.email].filter(Boolean).join(" · ")}
+            </p>
+          )}
         </div>
       ))}
       {pessoas.length > 8 && (

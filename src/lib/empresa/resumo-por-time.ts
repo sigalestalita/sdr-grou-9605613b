@@ -679,6 +679,47 @@ export function montarCartoes(d: DadosDaConta, eventos = linhaDoTempo(d)): Carta
   }));
 }
 
+/*
+ * Faixa de uma linha quando o resumo está recolhido: o executivo (primeiro
+ * responsável comercial), o CS da ficha e o alerta mais grave. A ordem abaixo
+ * é a gravidade — sinaleira preta/vermelha antes de parcela, ticket, tarefa.
+ */
+const PESO_ALERTA: Array<[RegExp, number]> = [
+  [/sinaleira preto/i, 100],
+  [/sinaleira vermelho/i, 90],
+  [/parcela/i, 80],
+  [/ticket/i, 70],
+  [/tarefa/i, 60],
+  [/proposta/i, 50],
+  [/follow-up/i, 40],
+  [/sess[aã]o/i, 30],
+  [/ficha cadastral/i, 20],
+  [/renova/i, 10],
+];
+
+export type FaixaDoResumo = {
+  executivo: string | null;
+  cs: string | null;
+  alerta: string | null;
+};
+
+export function faixaDoResumo(cartoes: Cartao[]): FaixaDoResumo {
+  const comercial = cartoes.find((c) => c.time === "comercial");
+  const cs = cartoes.find((c) => c.time === "cs");
+  let melhor: { texto: string; peso: number } | null = null;
+  for (const c of cartoes) {
+    for (const texto of c.alertas) {
+      const peso = PESO_ALERTA.find(([re]) => re.test(texto))?.[1] ?? 1;
+      if (!melhor || peso > melhor.peso) melhor = { texto, peso };
+    }
+  }
+  return {
+    executivo: comercial?.responsaveis[0] ?? null,
+    cs: cs?.responsaveis[0] ?? null,
+    alerta: melhor?.texto ?? null,
+  };
+}
+
 /** Texto curto de cada cartão, para o resumo da IA partir só de fatos. */
 export function fatosParaIa(empresa: string, cartoes: Cartao[], eventos: Evento[], agora: number) {
   const linhas = [`Empresa: ${empresa}`];

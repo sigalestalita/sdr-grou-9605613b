@@ -1,8 +1,18 @@
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
-import { Recolhivel } from "./cartoes";
+import {
+  AlternarVistaDaFicha,
+  ModoDaFichaProvider,
+  Recolhivel,
+  reiniciarLojasDaFicha,
+} from "./cartoes";
 
 describe("cartões recolhíveis", () => {
+  beforeEach(() => {
+    window.localStorage.clear();
+    reiniciarLojasDaFicha();
+  });
+
   it("já nasce recolhido quando a pessoa recolheu antes (sem piscar aberto)", () => {
     window.localStorage.setItem(
       "compass:cartoes-recolhidos",
@@ -35,5 +45,33 @@ describe("cartões recolhíveis", () => {
     expect(
       JSON.parse(window.localStorage.getItem("compass:cartoes-recolhidos")!)["teste:contrato"],
     ).toBe(true);
+  });
+
+  it("ver essencial recolhe o secundário, ver tudo abre, e um painel ainda abre sozinho", () => {
+    render(
+      <ModoDaFichaProvider>
+        <AlternarVistaDaFicha />
+        <Recolhivel id="teste:sobre" titulo="Sobre" essencial>
+          <p>conteúdo sobre</p>
+        </Recolhivel>
+        <Recolhivel id="teste:saude-sec" titulo="Saúde">
+          <p>conteúdo saúde</p>
+        </Recolhivel>
+      </ModoDaFichaProvider>,
+    );
+    expect(screen.getByText("conteúdo sobre")).toBeTruthy();
+    expect(screen.queryByText("conteúdo saúde")).toBeNull();
+    expect(window.localStorage.getItem("compass:ficha-modo")).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: /recolhido · abrir/ }));
+    expect(screen.getByText("conteúdo saúde")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Ver essencial" }));
+    expect(screen.queryByText("conteúdo saúde")).toBeNull();
+    expect(screen.getByText("conteúdo sobre")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Ver tudo" }));
+    expect(screen.getByText("conteúdo saúde")).toBeTruthy();
+    expect(window.localStorage.getItem("compass:ficha-modo")).toBe("tudo");
   });
 });
