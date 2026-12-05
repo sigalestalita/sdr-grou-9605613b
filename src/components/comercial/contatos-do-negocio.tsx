@@ -132,7 +132,7 @@ export function ContatosDoNegocio({ dealId }: { dealId: string }) {
                 </span>
                 <div className="min-w-0 flex-1">
                   <p className="flex flex-wrap items-center gap-1.5 font-medium">
-                    {c.nome ?? c.email ?? "—"}
+                    {c.nome || c.email || "Sem nome"}
                     {c.principal && (
                       <span className="inline-flex items-center gap-0.5 rounded-full border border-amber-500/40 bg-amber-500/10 px-1.5 text-[10px] font-medium text-amber-600 dark:text-amber-400">
                         <Star className="h-2.5 w-2.5" /> principal
@@ -243,7 +243,7 @@ export function ContatosDoNegocio({ dealId }: { dealId: string }) {
             <option value="">Ligar um contato da empresa…</option>
             {data?.daEmpresa.map((c) => (
               <option key={c.id} value={c.id}>
-                {[c.nome ?? c.email ?? "—", c.cargo].filter(Boolean).join(" · ")}
+                {[c.nome || c.email || "Sem nome", c.cargo].filter(Boolean).join(" · ")}
               </option>
             ))}
           </select>

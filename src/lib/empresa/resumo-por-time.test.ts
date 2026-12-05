@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
   alertasPorTime,
+  faixaDoResumo,
   fatosParaIa,
   linhaDoTempo,
   montarCartoes,
+  type Cartao,
   type DadosDaConta,
 } from "./resumo-por-time";
 
@@ -166,5 +168,35 @@ describe("resumo da conta por time", () => {
     expect(t).toContain("SDR: responsáveis Bia;");
     expect(t).toContain("Trainers: nada registrado.");
     expect(t).toContain("[sdr] Lead entrou");
+  });
+
+  it("a faixa recolhida traz o executivo, o CS e o alerta mais grave", () => {
+    const cartao = (parcial: Pick<Cartao, "time" | "responsaveis" | "alertas">): Cartao => ({
+      nome: parcial.time,
+      ultima: null,
+      numeros: [],
+      vazio: false,
+      ...parcial,
+    });
+    const faixa = faixaDoResumo([
+      cartao({
+        time: "comercial",
+        responsaveis: ["Maicon", "Tais"],
+        alertas: ["1 proposta sem resposta há mais de 7 dias"],
+      }),
+      cartao({
+        time: "cs",
+        responsaveis: ["Carla"],
+        alertas: ["Renovação em 22 dias", "Sinaleira preto"],
+      }),
+      cartao({
+        time: "adm",
+        responsaveis: [],
+        alertas: ["1 parcela vencida (R$ 1.500)"],
+      }),
+    ]);
+    expect(faixa.executivo).toBe("Maicon");
+    expect(faixa.cs).toBe("Carla");
+    expect(faixa.alerta).toBe("Sinaleira preto");
   });
 });

@@ -8,7 +8,7 @@ import { toast } from "sonner";
 import { AlertTriangle, ChevronDown, ChevronRight, RefreshCw, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { gerarResumoDaConta, resumoDaConta } from "@/lib/resumo-conta.functions";
-import { TIMES, type Cartao, type Time } from "@/lib/empresa/resumo-por-time";
+import { faixaDoResumo, TIMES, type Cartao, type Time } from "@/lib/empresa/resumo-por-time";
 import { COR_DO_TIME, NOME_DO_TIME } from "@/components/empresa/cores-dos-times";
 
 /*
@@ -36,13 +36,14 @@ export function ResumoDaConta({ companyId }: { companyId: string }) {
   const [mostrar, setMostrar] = useState(30);
   /*
    * Recolhido ou aberto: preferência de cada pessoa, a mesma em todas as fichas
-   * (quem recolhe uma vez não precisa recolher em cada empresa).
+   * (quem recolhe uma vez não precisa recolher em cada empresa). Sem escolha
+   * salva, nasce recolhido.
    */
   const [recolhido, setRecolhido] = useState<boolean>(() => {
     try {
-      return window.localStorage.getItem(CHAVE_RECOLHIDO) === "1";
+      return window.localStorage.getItem(CHAVE_RECOLHIDO) !== "0";
     } catch {
-      return false;
+      return true;
     }
   });
   const alternar = () =>
@@ -79,39 +80,38 @@ export function ResumoDaConta({ companyId }: { companyId: string }) {
     );
 
   if (recolhido) {
-    const comAlerta = data.cartoes.filter((c) => c.alertas.length > 0);
+    const faixa = faixaDoResumo(data.cartoes);
     return (
-      <section className="surface-panel flex flex-wrap items-center gap-x-3 gap-y-1.5 px-4 py-2.5">
+      <section className="surface-panel flex items-center gap-3 px-4 py-2">
         <button
           type="button"
           onClick={alternar}
-          className="inline-flex items-center gap-1 text-[12px] font-semibold uppercase tracking-wide text-muted-foreground hover:text-foreground"
+          className="inline-flex shrink-0 items-center gap-1 text-[12px] font-semibold uppercase tracking-wide text-muted-foreground hover:text-foreground"
           aria-expanded={false}
         >
           <ChevronRight className="h-3.5 w-3.5" /> Resumo da conta
         </button>
-        {data.cartoes.map((c) => (
-          <span
-            key={c.time}
-            className="inline-flex items-center gap-1 text-[11px] text-muted-foreground"
-          >
-            <span className={`h-2 w-2 rounded-full ${COR_DO_TIME[c.time as Time].ponto}`} />
-            {c.nome}
-            {c.alertas.length > 0 && (
-              <span className="text-amber-700 dark:text-amber-400">· {c.alertas.length}</span>
-            )}
+        <p className="flex min-w-0 flex-1 items-center gap-x-3 overflow-hidden text-[12px] text-muted-foreground">
+          <span className="min-w-0 truncate">
+            Executivo{" "}
+            <span className="font-medium text-foreground">
+              {faixa.executivo ?? "sem responsável"}
+            </span>
           </span>
-        ))}
-        {comAlerta.length > 0 && (
-          <span className="inline-flex items-center gap-1 text-[11px] text-amber-700 dark:text-amber-400">
-            <AlertTriangle className="h-3 w-3" />
-            {comAlerta.map((c) => c.alertas[0]).join(" · ")}
+          <span className="min-w-0 truncate">
+            CS <span className="font-medium text-foreground">{faixa.cs ?? "sem CS"}</span>
           </span>
-        )}
+          {faixa.alerta && (
+            <span className="inline-flex min-w-0 items-center gap-1 truncate text-amber-700 dark:text-amber-400">
+              <AlertTriangle className="h-3 w-3 shrink-0" />
+              <span className="truncate">{faixa.alerta}</span>
+            </span>
+          )}
+        </p>
         <button
           type="button"
           onClick={alternar}
-          className="ml-auto text-[12px] text-primary hover:underline"
+          className="shrink-0 text-[12px] text-primary hover:underline"
         >
           Mostrar
         </button>

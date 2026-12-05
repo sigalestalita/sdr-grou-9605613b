@@ -58,7 +58,15 @@ import { CadenceJourney } from "@/components/leads/cadence-journey";
 import { BantPanel } from "@/components/leads/bant-panel";
 import { getTouchRules } from "@/lib/touches.functions";
 import { DEFAULT_TOUCH_RULES, TOUCH_STAGE_SLUGS } from "@/lib/touch-types";
-import { Cartao, ColunaDeCartoes, Recolhivel } from "@/components/ui/cartoes";
+import { AdicionarCampos } from "@/components/ui/adicionar-campos";
+import { valorVazio } from "@/lib/ficha/campos-vazios";
+import {
+  AlternarVistaDaFicha,
+  Cartao,
+  ColunaDeCartoes,
+  ModoDaFichaProvider,
+  Recolhivel,
+} from "@/components/ui/cartoes";
 
 type AbaDoLead = "historico" | "qualificacao";
 
@@ -215,676 +223,802 @@ function LeadDetailPage() {
   const agendadoStage = data.stages.find((s) => s.slug === "agendado") ?? null;
 
   return (
-    <div className="pb-8">
-      {lostFor && (
-        <LostReasonDialog
-          initial={lead.lost_reason ?? ""}
-          onClose={() => setLostFor(null)}
-          onConfirm={(reason) => {
-            update.mutate({
-              stage_id: lostFor,
-              stage_entered_at: new Date().toISOString(),
-              last_action_at: new Date().toISOString(),
-              lost_reason: reason,
-            });
-            setLostFor(null);
-          }}
-        />
-      )}
-      <header className="page-header sticky top-0 z-20">
-        <div className="flex min-w-0 items-center gap-3">
-          <Link
-            to="/kanban"
-            title="Voltar para o pipeline"
-            className="grid h-8 w-8 place-items-center rounded-md border border-border text-muted-foreground transition-colors hover:text-foreground"
-          >
-            <ArrowLeft className="h-4 w-4" />
-          </Link>
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2">
-              <h1 className="page-title truncate">{lead.name}</h1>
-              <Badge
+    <ModoDaFichaProvider>
+      <div className="pb-8">
+        {lostFor && (
+          <LostReasonDialog
+            initial={lead.lost_reason ?? ""}
+            onClose={() => setLostFor(null)}
+            onConfirm={(reason) => {
+              update.mutate({
+                stage_id: lostFor,
+                stage_entered_at: new Date().toISOString(),
+                last_action_at: new Date().toISOString(),
+                lost_reason: reason,
+              });
+              setLostFor(null);
+            }}
+          />
+        )}
+        <header className="page-header sticky top-0 z-20">
+          <div className="flex min-w-0 items-center gap-3">
+            <Link
+              to="/kanban"
+              title="Voltar para o pipeline"
+              className="grid h-8 w-8 place-items-center rounded-md border border-border text-muted-foreground transition-colors hover:text-foreground"
+            >
+              <ArrowLeft className="h-4 w-4" />
+            </Link>
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <h1 className="page-title truncate">{lead.name}</h1>
+                <Badge
+                  variant="outline"
+                  className="h-[18px] px-1.5 text-[10px] font-medium"
+                  style={{
+                    borderColor: PRIORITY_COLOR[lead.priority],
+                    color: PRIORITY_COLOR[lead.priority],
+                  }}
+                >
+                  {PRIORITY_LABEL[lead.priority]} · {lead.score} pts
+                </Badge>
+                {currentStage?.slug === "desqualificado" && (
+                  <Badge
+                    variant="outline"
+                    className="h-[18px] border-destructive/50 px-1.5 text-[10px] text-destructive"
+                  >
+                    Descartado: {lead.lost_reason ?? "sem motivo"}
+                  </Badge>
+                )}
+                {lead.sem_ia_automatica && (
+                  <Badge
+                    variant="outline"
+                    className="h-[18px] px-1.5 text-[10px] text-muted-foreground"
+                    title="Este card não recebe a abertura automática da IA no WhatsApp nem follow-ups automáticos."
+                  >
+                    Sem IA automática
+                  </Badge>
+                )}
+              </div>
+              <p className="truncate text-[12px] text-muted-foreground">
+                {[lead.position, lead.company_name].filter(Boolean).join(" · ") ||
+                  "Sem cargo/empresa"}
+                {lead.company_id && (
+                  <>
+                    {" · "}
+                    <Link
+                      to="/empresas/$uid"
+                      params={{ uid: lead.company_id }}
+                      className="text-primary hover:underline"
+                    >
+                      abrir ficha da empresa
+                    </Link>
+                  </>
+                )}
+              </p>
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <AlternarVistaDaFicha />
+            <select
+              value={lead.stage_id ?? ""}
+              onChange={(e) => {
+                const s = data.stages.find((x) => x.id === e.target.value);
+                if (s) moveToStage(s.id, s.slug);
+              }}
+              disabled={update.isPending}
+              className="h-8 rounded-md border border-input bg-background px-2 text-[13px]"
+              title="Mover para etapa"
+            >
+              {data.stages.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.name}
+                  {s.id === lead.stage_id ? " (atual)" : ""}
+                </option>
+              ))}
+            </select>
+            {nextStage && (
+              <Button
+                size="sm"
                 variant="outline"
-                className="h-[18px] px-1.5 text-[10px] font-medium"
-                style={{
-                  borderColor: PRIORITY_COLOR[lead.priority],
-                  color: PRIORITY_COLOR[lead.priority],
+                className="h-8"
+                disabled={update.isPending}
+                onClick={() => moveToStage(nextStage.id, nextStage.slug)}
+                title={`Avançar para ${nextStage.name}`}
+              >
+                Avançar <ArrowRight className="ml-1 h-3.5 w-3.5" />
+              </Button>
+            )}
+            <Button size="sm" variant="outline" className="h-8" onClick={() => recalc.mutate()}>
+              Recalcular score
+            </Button>
+            {whatsappUrl && (
+              <a href={whatsappUrl} target="_blank" rel="noreferrer">
+                <Button size="sm" className="h-8">
+                  <MessageSquare className="mr-1 h-3.5 w-3.5" />
+                  WhatsApp
+                </Button>
+              </a>
+            )}
+          </div>
+        </header>
+
+        <ColunaDeCartoes className="p-4">
+          {lead.oculto_sdr && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-dashed px-4 py-3 text-[13px]">
+              <span className="text-muted-foreground">
+                Este lead está <strong className="text-foreground">fora do kanban</strong>
+                {lead.source === "rd_marketing"
+                  ? " (base de marketing do RD)"
+                  : " (importado do RD)"}
+                . Editar qualquer campo traz ele de volta.
+              </span>
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={async () => {
+                  await trazerFn({ data: { id: lead.id } });
+                  toast.success("Lead no kanban");
+                  qc.invalidateQueries({ queryKey: ["lead", lead.id] });
                 }}
               >
-                {PRIORITY_LABEL[lead.priority]} · {lead.score} pts
-              </Badge>
-              {currentStage?.slug === "desqualificado" && (
-                <Badge
-                  variant="outline"
-                  className="h-[18px] border-destructive/50 px-1.5 text-[10px] text-destructive"
-                >
-                  Descartado: {lead.lost_reason ?? "sem motivo"}
-                </Badge>
-              )}
-              {lead.sem_ia_automatica && (
-                <Badge
-                  variant="outline"
-                  className="h-[18px] px-1.5 text-[10px] text-muted-foreground"
-                  title="Este card não recebe a abertura automática da IA no WhatsApp nem follow-ups automáticos."
-                >
-                  Sem IA automática
-                </Badge>
-              )}
-            </div>
-            <p className="truncate text-[12px] text-muted-foreground">
-              {[lead.position, lead.company_name].filter(Boolean).join(" · ") ||
-                "Sem cargo/empresa"}
-              {lead.company_id && (
-                <>
-                  {" · "}
-                  <Link
-                    to="/empresas/$uid"
-                    params={{ uid: lead.company_id }}
-                    className="text-primary hover:underline"
-                  >
-                    abrir ficha da empresa
-                  </Link>
-                </>
-              )}
-            </p>
-          </div>
-        </div>
-        <div className="flex flex-wrap items-center gap-1.5">
-          <select
-            value={lead.stage_id ?? ""}
-            onChange={(e) => {
-              const s = data.stages.find((x) => x.id === e.target.value);
-              if (s) moveToStage(s.id, s.slug);
-            }}
-            disabled={update.isPending}
-            className="h-8 rounded-md border border-input bg-background px-2 text-[13px]"
-            title="Mover para etapa"
-          >
-            {data.stages.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.name}
-                {s.id === lead.stage_id ? " (atual)" : ""}
-              </option>
-            ))}
-          </select>
-          {nextStage && (
-            <Button
-              size="sm"
-              variant="outline"
-              className="h-8"
-              disabled={update.isPending}
-              onClick={() => moveToStage(nextStage.id, nextStage.slug)}
-              title={`Avançar para ${nextStage.name}`}
-            >
-              Avançar <ArrowRight className="ml-1 h-3.5 w-3.5" />
-            </Button>
-          )}
-          <Button size="sm" variant="outline" className="h-8" onClick={() => recalc.mutate()}>
-            Recalcular score
-          </Button>
-          {whatsappUrl && (
-            <a href={whatsappUrl} target="_blank" rel="noreferrer">
-              <Button size="sm" className="h-8">
-                <MessageSquare className="mr-1 h-3.5 w-3.5" />
-                WhatsApp
+                Trazer para o kanban
               </Button>
-            </a>
+            </div>
           )}
-        </div>
-      </header>
-
-      <ColunaDeCartoes className="p-4">
-        {lead.oculto_sdr && (
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-dashed px-4 py-3 text-[13px]">
-            <span className="text-muted-foreground">
-              Este lead está <strong className="text-foreground">fora do kanban</strong>
-              {lead.source === "rd_marketing" ? " (base de marketing do RD)" : " (importado do RD)"}
-              . Editar qualquer campo traz ele de volta.
-            </span>
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={async () => {
-                await trazerFn({ data: { id: lead.id } });
-                toast.success("Lead no kanban");
-                qc.invalidateQueries({ queryKey: ["lead", lead.id] });
-              }}
-            >
-              Trazer para o kanban
-            </Button>
+          <div className="flex gap-1 border-b">
+            {(
+              [
+                ["historico", "Histórico"],
+                ["qualificacao", "Qualificação e atendimento"],
+              ] as const
+            ).map(([k, rotulo]) => (
+              <button
+                key={k}
+                type="button"
+                onClick={() => navigate({ search: { aba: k }, replace: true })}
+                className={`-mb-px border-b-2 px-3 py-2 text-[13px] font-medium ${
+                  aba === k
+                    ? "border-primary text-foreground"
+                    : "border-transparent text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                {rotulo}
+              </button>
+            ))}
           </div>
-        )}
-        <div className="flex gap-1 border-b">
-          {(
-            [
-              ["historico", "Histórico"],
-              ["qualificacao", "Qualificação e atendimento"],
-            ] as const
-          ).map(([k, rotulo]) => (
-            <button
-              key={k}
-              type="button"
-              onClick={() => navigate({ search: { aba: k }, replace: true })}
-              className={`-mb-px border-b-2 px-3 py-2 text-[13px] font-medium ${
-                aba === k
-                  ? "border-primary text-foreground"
-                  : "border-transparent text-muted-foreground hover:text-foreground"
-              }`}
-            >
-              {rotulo}
-            </button>
-          ))}
-        </div>
 
-        {aba === "historico" ? (
-          <HistoricoDoLead leadId={lead.id} />
-        ) : (
-          <>
-            {lead.original_company_name && lead.original_company_name !== lead.company_name && (
-              <p className="text-[12px] text-warning">
-                Convertido no formulário como{" "}
-                <span className="font-medium">{lead.original_company_name}</span> — atualizado pelo
-                LinkedIn
-              </p>
-            )}
+          {aba === "historico" ? (
+            <HistoricoDoLead leadId={lead.id} />
+          ) : (
+            <>
+              {lead.original_company_name && lead.original_company_name !== lead.company_name && (
+                <p className="text-[12px] text-warning">
+                  Convertido no formulário como{" "}
+                  <span className="font-medium">{lead.original_company_name}</span> — atualizado
+                  pelo LinkedIn
+                </p>
+              )}
 
-            <LeadNaEspinha leadId={lead.id} />
+              <LeadNaEspinha leadId={lead.id} />
 
-            <ReuniaoDoLead
-              lead={lead}
-              salvando={update.isPending}
-              avisoEtapa={
-                currentStage?.slug !== "agendado" && agendadoStage
-                  ? `Ao salvar a data, o lead vai para "${agendadoStage.name}".`
-                  : undefined
-              }
-              onUpdate={(patch) => {
-                // Marcar a reunião leva o lead para a etapa Agendado, como no kanban.
-                if (patch.meeting_at && agendadoStage && agendadoStage.id !== lead.stage_id) {
-                  const agora = new Date().toISOString();
-                  update.mutate({
-                    ...patch,
-                    stage_id: agendadoStage.id,
-                    stage_entered_at: agora,
-                    last_action_at: agora,
-                  });
-                  return;
+              <ReuniaoDoLead
+                lead={lead}
+                salvando={update.isPending}
+                avisoEtapa={
+                  currentStage?.slug !== "agendado" && agendadoStage
+                    ? `Ao salvar a data, o lead vai para "${agendadoStage.name}".`
+                    : undefined
                 }
-                update.mutate(patch);
-              }}
-              executivos={data.executivoIds.map((uid) => ({
-                id: uid,
-                nome: profilesById.get(uid) ?? uid,
-              }))}
-            />
+                onUpdate={(patch) => {
+                  // Marcar a reunião leva o lead para a etapa Agendado, como no kanban.
+                  if (patch.meeting_at && agendadoStage && agendadoStage.id !== lead.stage_id) {
+                    const agora = new Date().toISOString();
+                    update.mutate({
+                      ...patch,
+                      stage_id: agendadoStage.id,
+                      stage_entered_at: agora,
+                      last_action_at: agora,
+                    });
+                    return;
+                  }
+                  update.mutate(patch);
+                }}
+                executivos={data.executivoIds.map((uid) => ({
+                  id: uid,
+                  nome: profilesById.get(uid) ?? uid,
+                }))}
+              />
 
-            <Cartao
-              id="lead-pesquisa"
-              titulo="Pesquisa rápida para abordagem"
-              vazio={!lead.linkedin_url && !lead.company_linkedin && !lead.company_website}
-            >
-              <CardR titulo="Pesquisa" className="p-4">
-                <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                  <h2 className="flex items-center gap-2 text-[13px] font-semibold">
-                    <Sparkles className="h-3.5 w-3.5 text-primary" />
-                    Pesquisa rápida para abordagem
-                  </h2>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={() => enrich.mutate()}
-                    disabled={enrich.isPending}
-                  >
-                    <Wand2 className="h-4 w-4 mr-1" />
-                    {enrich.isPending ? "Enriquecendo…" : "Enriquecer com IA"}
-                  </Button>
-                </div>
-                <div className="grid sm:grid-cols-3 gap-2">
-                  <QuickLink
-                    icon={<Linkedin className="h-5 w-5" />}
-                    label="LinkedIn do lead"
-                    sublabel={lead.name}
-                    url={lead.linkedin_url}
-                  />
-                  <QuickLink
-                    icon={<Building2 className="h-5 w-5" />}
-                    label="LinkedIn da empresa"
-                    sublabel={lead.company_name}
-                    url={lead.company_linkedin}
-                  />
-                  <QuickLink
-                    icon={<Globe className="h-5 w-5" />}
-                    label="Site da empresa"
-                    sublabel={lead.company_name}
-                    url={lead.company_website}
-                  />
-                </div>
-              </CardR>
-            </Cartao>
-
-            <div className="grid md:grid-cols-2 gap-4">
-              <CardR titulo="Dados do lead" className="p-5 space-y-3">
-                <h2 className="font-semibold flex items-center gap-2">
-                  <Sparkles className="h-4 w-4 text-primary" />
-                  Dados do lead
-                </h2>
-                <Field label="Nome" value={lead.name} onSave={(v) => update.mutate({ name: v })} />
-                <Field
-                  label="Email"
-                  value={lead.email}
-                  onSave={(v) => update.mutate({ email: v })}
-                />
-                <Field
-                  label="Telefone"
-                  value={lead.phone}
-                  onSave={(v) => update.mutate({ phone: v })}
-                />
-                <Field
-                  label="Cargo"
-                  value={lead.position}
-                  onSave={(v) => update.mutate({ position: v })}
-                />
-                <Field
-                  label="LinkedIn pessoal"
-                  value={lead.linkedin_url}
-                  onSave={(v) => update.mutate({ linkedin_url: v })}
-                />
-                <div>
-                  <p className="text-xs text-muted-foreground mb-1">Responsável pelo lead</p>
-                  <Select
-                    value={lead.assigned_to ?? "__none"}
-                    onValueChange={(v) => update.mutate({ assigned_to: v === "__none" ? null : v })}
-                  >
-                    <SelectTrigger>
-                      <SelectValue placeholder="Selecionar responsável" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="__none">— Sem responsável —</SelectItem>
-                      {data.profiles.map((p) => (
-                        <SelectItem key={p.id} value={p.id}>
-                          {p.full_name ?? p.email ?? p.id}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-                <div>
-                  <div className="flex items-center justify-between mb-1">
-                    <p className="text-xs text-muted-foreground">Tipo do lead</p>
-                    {lead.lead_type && (
-                      <Badge
-                        variant="outline"
-                        className="text-[10px]"
-                        style={{
-                          borderColor: LEAD_TYPE_COLOR[lead.lead_type as LeadType],
-                          color: LEAD_TYPE_COLOR[lead.lead_type as LeadType],
-                        }}
-                      >
-                        {LEAD_TYPE_LABEL[lead.lead_type as LeadType]}
-                      </Badge>
-                    )}
+              <Cartao
+                id="lead-pesquisa"
+                titulo="Pesquisa rápida para abordagem"
+                vazio={!lead.linkedin_url && !lead.company_linkedin && !lead.company_website}
+              >
+                <CardR titulo="Pesquisa" className="p-4">
+                  <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                    <h2 className="flex items-center gap-2 text-[13px] font-semibold">
+                      <Sparkles className="h-3.5 w-3.5 text-primary" />
+                      Pesquisa rápida para abordagem
+                    </h2>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => enrich.mutate()}
+                      disabled={enrich.isPending}
+                    >
+                      <Wand2 className="h-4 w-4 mr-1" />
+                      {enrich.isPending ? "Enriquecendo…" : "Enriquecer com IA"}
+                    </Button>
                   </div>
-                  <Select
-                    value={lead.lead_type ?? "__none"}
-                    onValueChange={(v) => update.mutate({ lead_type: v === "__none" ? null : v })}
-                  >
-                    <SelectTrigger>
-                      <SelectValue placeholder="Selecionar tipo" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="__none">— Não definido —</SelectItem>
-                      <SelectItem value="consultoria">Consultoria</SelectItem>
-                      <SelectItem value="empresa">Empresa</SelectItem>
-                      <SelectItem value="pessoa_fisica">Pessoa Física</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-                <div>
-                  <p className="text-xs text-muted-foreground mb-1">Demo Free</p>
-                  <Select
-                    value={
-                      lead.demo_free === null || lead.demo_free === undefined
-                        ? "__none"
-                        : lead.demo_free
-                          ? "yes"
-                          : "no"
-                    }
-                    onValueChange={(v) =>
-                      update.mutate({ demo_free: v === "__none" ? null : v === "yes" })
-                    }
-                  >
-                    <SelectTrigger>
-                      <SelectValue placeholder="Selecionar" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="__none">— Não informado —</SelectItem>
-                      <SelectItem value="yes">Sim</SelectItem>
-                      <SelectItem value="no">Não</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-                {currentStage?.slug === "desqualificado" && (
+                  <div className="grid sm:grid-cols-3 gap-2">
+                    <QuickLink
+                      icon={<Linkedin className="h-5 w-5" />}
+                      label="LinkedIn do lead"
+                      sublabel={lead.name}
+                      url={lead.linkedin_url}
+                    />
+                    <QuickLink
+                      icon={<Building2 className="h-5 w-5" />}
+                      label="LinkedIn da empresa"
+                      sublabel={lead.company_name}
+                      url={lead.company_linkedin}
+                    />
+                    <QuickLink
+                      icon={<Globe className="h-5 w-5" />}
+                      label="Site da empresa"
+                      sublabel={lead.company_name}
+                      url={lead.company_website}
+                    />
+                  </div>
+                </CardR>
+              </Cartao>
+
+              <div className="grid md:grid-cols-2 gap-4">
+                <CardR titulo="Dados do lead" essencial className="p-5 space-y-3">
+                  <h2 className="font-semibold flex items-center gap-2">
+                    <Sparkles className="h-4 w-4 text-primary" />
+                    Dados do lead
+                  </h2>
+                  <Field
+                    label="Nome"
+                    value={lead.name}
+                    onSave={(v) => update.mutate({ name: v })}
+                  />
+                  <div>
+                    <p className="text-xs text-muted-foreground mb-1">Responsável pelo lead</p>
+                    <Select
+                      value={lead.assigned_to ?? "__none"}
+                      onValueChange={(v) =>
+                        update.mutate({ assigned_to: v === "__none" ? null : v })
+                      }
+                    >
+                      <SelectTrigger>
+                        <SelectValue placeholder="Selecionar responsável" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="__none">— Sem responsável —</SelectItem>
+                        {data.profiles.map((p) => (
+                          <SelectItem key={p.id} value={p.id}>
+                            {p.full_name ?? p.email ?? p.id}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
                   <div>
                     <div className="flex items-center justify-between mb-1">
-                      <p className="text-xs text-muted-foreground">Motivo de descarte</p>
-                      <Badge
-                        variant="outline"
-                        className="text-[10px] border-rose-500/60 text-rose-600 dark:text-rose-400"
-                      >
-                        {lead.lost_reason ?? "Sem motivo"}
-                      </Badge>
-                    </div>
-                    {(() => {
-                      // A mesma lista do diálogo e do filtro do kanban.
-                      const presets = MOTIVOS_DE_DESCARTE;
-                      const current = lead.lost_reason ?? "";
-                      const isPreset = (presets as readonly string[]).includes(current);
-                      return (
-                        <div className="space-y-2">
-                          <Select
-                            value={current === "" ? "__none" : isPreset ? current : "__custom"}
-                            onValueChange={(v) => {
-                              if (v === "__none") update.mutate({ lost_reason: null });
-                              else if (v !== "__custom") update.mutate({ lost_reason: v });
-                            }}
-                          >
-                            <SelectTrigger>
-                              <SelectValue placeholder="Selecionar motivo" />
-                            </SelectTrigger>
-                            <SelectContent>
-                              <SelectItem value="__none">— Sem motivo —</SelectItem>
-                              {presets.map((r) => (
-                                <SelectItem key={r} value={r}>
-                                  {r}
-                                </SelectItem>
-                              ))}
-                              <SelectItem value="__custom">Outro…</SelectItem>
-                            </SelectContent>
-                          </Select>
-                          {!isPreset && current !== "" && (
-                            <Field
-                              label="Motivo customizado"
-                              value={lead.lost_reason}
-                              onSave={(v) => update.mutate({ lost_reason: v })}
-                            />
-                          )}
-                        </div>
-                      );
-                    })()}
-                  </div>
-                )}
-              </CardR>
-
-              <CardR titulo="Empresa" className="p-5 space-y-3">
-                <h2 className="font-semibold flex items-center gap-2">
-                  <Building2 className="h-4 w-4 text-primary" />
-                  Empresa
-                </h2>
-                <Field
-                  label="Empresa"
-                  value={lead.company_name}
-                  onSave={(v) => update.mutate({ company_name: v })}
-                />
-                {lead.original_company_name && lead.original_company_name !== lead.company_name && (
-                  <div className="text-xs bg-amber-500/10 border border-amber-500/30 rounded-md px-2 py-1.5 text-amber-700 dark:text-amber-400">
-                    <span className="font-medium">Empresa no formulário:</span>{" "}
-                    {lead.original_company_name}
-                    <p className="text-[10px] opacity-80 mt-0.5">
-                      Lead converteu com essa empresa, mas o LinkedIn mostra empresa atual
-                      diferente.
-                    </p>
-                  </div>
-                )}
-                <Field
-                  label="Site"
-                  value={lead.company_website}
-                  onSave={(v) => update.mutate({ company_website: v })}
-                />
-                <Field
-                  label="LinkedIn empresa"
-                  value={lead.company_linkedin}
-                  onSave={(v) => update.mutate({ company_linkedin: v })}
-                />
-                <Field
-                  label="Área"
-                  value={lead.company_segment}
-                  onSave={(v) => update.mutate({ company_segment: v })}
-                />
-                <Field
-                  label="Tamanho"
-                  value={lead.company_size}
-                  onSave={(v) => update.mutate({ company_size: v })}
-                />
-                {lead.linkedin_company_size && lead.linkedin_company_size !== lead.company_size && (
-                  <div className="text-xs bg-blue-500/10 border border-blue-500/30 rounded-md px-2 py-1.5 text-blue-700 dark:text-blue-400">
-                    <span className="font-medium">Tamanho no LinkedIn:</span>{" "}
-                    {lead.linkedin_company_size}
-                    <p className="text-[10px] opacity-80 mt-0.5">
-                      Porte informado no formulário difere do tamanho atual da empresa no LinkedIn.
-                    </p>
-                  </div>
-                )}
-                <Field
-                  label="Localização"
-                  value={lead.company_location}
-                  onSave={(v) => update.mutate({ company_location: v })}
-                />
-                <div>
-                  <p className="text-xs text-muted-foreground mb-1">Análise da empresa (IA)</p>
-                  <Textarea
-                    value={lead.company_summary ?? ""}
-                    onChange={(e) => update.mutate({ company_summary: e.target.value })}
-                    rows={4}
-                    placeholder="Clique em Enriquecer com IA para gerar a análise."
-                  />
-                </div>
-              </CardR>
-            </div>
-
-            <Cartao
-              id="lead-contexto"
-              titulo="Contexto de conversão"
-              vazio={
-                !lead.source &&
-                !lead.channel &&
-                !lead.campaign &&
-                !lead.ad_name &&
-                !lead.form_name &&
-                !lead.converted_at &&
-                !lead.form_payload
-              }
-            >
-              <CardR titulo="Contexto de conversão" className="p-5 space-y-3">
-                <div className="flex items-center justify-between">
-                  <h2 className="font-semibold">Contexto de conversão</h2>
-                  <span className="text-xs text-muted-foreground">{lead.enrichment_status}</span>
-                </div>
-                <div className="grid sm:grid-cols-2 gap-3 text-sm">
-                  <Info label="Origem" value={lead.source} />
-                  <Info label="Canal" value={lead.channel} />
-                  <Info label="Campanha" value={lead.campaign} />
-                  <Info label="Anúncio" value={lead.ad_name} />
-                  <Info label="Formulário" value={lead.form_name} />
-                  <Info label="Conversão" value={lead.converted_at} />
-                </div>
-                <RespostasDoFormulario formPayload={lead.form_payload} />
-              </CardR>
-            </Cartao>
-
-            <CadenceJourney leadId={lead.id} />
-
-            <Cartao id="lead-bant" titulo="BANT">
-              <BantPanel leadId={lead.id} />
-            </Cartao>
-
-            {(TOUCH_STAGE_SLUGS.includes(currentStage?.slug ?? "") ||
-              (lead.touch_count ?? 0) > 0) && <TouchSequence leadId={lead.id} />}
-
-            <CardR titulo="Linha do tempo do atendimento" className="p-5 space-y-3">
-              <div className="flex items-center justify-between">
-                <h2 className="font-semibold">Linha do tempo do atendimento</h2>
-                <span className="text-xs text-muted-foreground">Horários exatos do card</span>
-              </div>
-              <div className="grid sm:grid-cols-2 gap-3 text-sm">
-                <Info
-                  label="Primeira abertura do card"
-                  value={formatDateTime(firstCardOpen?.created_at ?? null)}
-                />
-                <Info label="Usuário da primeira abertura" value={firstCardOpenAuthor} />
-                <Info
-                  label="Última abertura do card"
-                  value={formatDateTime(lastCardOpen?.created_at ?? null)}
-                />
-                <Info label="Usuário da última abertura" value={lastCardOpenAuthor} />
-                <Info
-                  label="Primeira mudança de etapa"
-                  value={formatDateTime(firstStageChange?.created_at ?? null)}
-                />
-                <Info
-                  label="Última mudança de etapa"
-                  value={formatDateTime(lastStageChange?.created_at ?? null)}
-                />
-                <Info
-                  label="Tempo entre entrada no Kanban e primeira abertura"
-                  value={timeToFirstCardOpen}
-                />
-              </div>
-            </CardR>
-
-            <CardR titulo="Abordagem" className="p-5 space-y-3">
-              <div className="flex items-center justify-between">
-                <h2 className="font-semibold">Abordagem</h2>
-                <div className="flex gap-2">
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={() => enrich.mutate()}
-                    disabled={enrich.isPending}
-                  >
-                    <Wand2 className="h-4 w-4 mr-1" />
-                    {enrich.isPending ? "Enriquecendo…" : "Enriquecer com IA"}
-                  </Button>
-                  <Button size="sm" onClick={() => suggest.mutate()} disabled={suggest.isPending}>
-                    <Sparkles className="h-4 w-4 mr-1" />
-                    {suggest.isPending ? "Gerando…" : "Sugerir mensagem"}
-                  </Button>
-                </div>
-              </div>
-              {suggestion && (
-                <div className="bg-muted rounded-md p-3 border">
-                  <div className="flex justify-between mb-2">
-                    <p className="text-xs font-semibold text-muted-foreground">Sugestão IA</p>
-                    <div className="flex items-center gap-3">
-                      <button
-                        onClick={() => {
-                          navigator.clipboard.writeText(suggestion);
-                          toast.success("Copiado");
-                        }}
-                        className="text-xs text-primary hover:underline inline-flex items-center gap-1"
-                      >
-                        <Copy className="h-3 w-3" /> Copiar
-                      </button>
-                      {whatsappUrl && (
-                        <a href={whatsappUrl} target="_blank" rel="noreferrer">
-                          <Button
-                            size="sm"
-                            className="bg-[#25D366] hover:bg-[#25D366]/90 text-white h-7 px-2.5"
-                          >
-                            <MessageSquare className="h-3.5 w-3.5 mr-1" /> Enviar no WhatsApp
-                          </Button>
-                        </a>
+                      <p className="text-xs text-muted-foreground">Tipo do lead</p>
+                      {lead.lead_type && (
+                        <Badge
+                          variant="outline"
+                          className="text-[10px]"
+                          style={{
+                            borderColor: LEAD_TYPE_COLOR[lead.lead_type as LeadType],
+                            color: LEAD_TYPE_COLOR[lead.lead_type as LeadType],
+                          }}
+                        >
+                          {LEAD_TYPE_LABEL[lead.lead_type as LeadType]}
+                        </Badge>
                       )}
                     </div>
+                    <Select
+                      value={lead.lead_type ?? "__none"}
+                      onValueChange={(v) => update.mutate({ lead_type: v === "__none" ? null : v })}
+                    >
+                      <SelectTrigger>
+                        <SelectValue placeholder="Selecionar tipo" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="__none">— Não definido —</SelectItem>
+                        <SelectItem value="consultoria">Consultoria</SelectItem>
+                        <SelectItem value="empresa">Empresa</SelectItem>
+                        <SelectItem value="pessoa_fisica">Pessoa Física</SelectItem>
+                      </SelectContent>
+                    </Select>
                   </div>
-                  <p className="text-sm whitespace-pre-wrap">{suggestion}</p>
-                </div>
-              )}
-            </CardR>
-
-            <CardR titulo="WhatsApp" className="p-5 space-y-3">
-              <div className="flex items-center justify-between">
-                <h2 className="font-semibold flex items-center gap-2">
-                  <MessageSquare className="h-4 w-4" /> WhatsApp
-                </h2>
-                {lead.phone && <span className="text-xs text-muted-foreground">{lead.phone}</span>}
-              </div>
-              <LeadWhatsappTab leadId={lead.id} leadHasPhone={!!lead.phone} />
-            </CardR>
-
-            <div className="grid md:grid-cols-2 gap-4">
-              <CardR titulo="Observações internas" className="p-5 space-y-3">
-                <h2 className="font-semibold">Observações internas</h2>
-                <div className="space-y-2">
-                  <Textarea
-                    placeholder="Adicione uma observação…"
-                    value={note}
-                    onChange={(e) => setNote(e.target.value)}
-                    rows={2}
+                  <AdicionarCampos
+                    campos={[
+                      {
+                        id: "email",
+                        rotulo: "E-mail",
+                        vazio: valorVazio(lead.email),
+                        children: (
+                          <Field
+                            label="E-mail"
+                            value={lead.email}
+                            onSave={(v) => update.mutate({ email: v })}
+                          />
+                        ),
+                      },
+                      {
+                        id: "telefone",
+                        rotulo: "Telefone",
+                        vazio: valorVazio(lead.phone),
+                        children: (
+                          <Field
+                            label="Telefone"
+                            value={lead.phone}
+                            onSave={(v) => update.mutate({ phone: v })}
+                          />
+                        ),
+                      },
+                      {
+                        id: "cargo",
+                        rotulo: "Cargo",
+                        vazio: valorVazio(lead.position),
+                        children: (
+                          <Field
+                            label="Cargo"
+                            value={lead.position}
+                            onSave={(v) => update.mutate({ position: v })}
+                          />
+                        ),
+                      },
+                      {
+                        id: "linkedin",
+                        rotulo: "LinkedIn pessoal",
+                        vazio: valorVazio(lead.linkedin_url),
+                        children: (
+                          <Field
+                            label="LinkedIn pessoal"
+                            value={lead.linkedin_url}
+                            onSave={(v) => update.mutate({ linkedin_url: v })}
+                          />
+                        ),
+                      },
+                      {
+                        id: "demo",
+                        rotulo: "Demo Free",
+                        vazio: lead.demo_free == null,
+                        children: (
+                          <div>
+                            <p className="mb-1 text-xs text-muted-foreground">Demo Free</p>
+                            <Select
+                              value={
+                                lead.demo_free === null || lead.demo_free === undefined
+                                  ? "__none"
+                                  : lead.demo_free
+                                    ? "yes"
+                                    : "no"
+                              }
+                              onValueChange={(v) =>
+                                update.mutate({ demo_free: v === "__none" ? null : v === "yes" })
+                              }
+                            >
+                              <SelectTrigger>
+                                <SelectValue placeholder="Selecionar" />
+                              </SelectTrigger>
+                              <SelectContent>
+                                <SelectItem value="__none">— Não informado —</SelectItem>
+                                <SelectItem value="yes">Sim</SelectItem>
+                                <SelectItem value="no">Não</SelectItem>
+                              </SelectContent>
+                            </Select>
+                          </div>
+                        ),
+                      },
+                    ]}
                   />
-                  <Button size="sm" disabled={!note.trim()} onClick={() => addNoteMut.mutate(note)}>
-                    Adicionar
-                  </Button>
-                </div>
-                <div className="space-y-2 max-h-64 overflow-auto">
-                  {data.notes.map((n) => (
-                    <div key={n.id} className="border-l-2 border-primary/40 pl-3 py-1">
-                      <p className="text-sm whitespace-pre-wrap">{n.content}</p>
-                      <p className="text-[10px] text-muted-foreground">
-                        {new Date(n.created_at).toLocaleString("pt-BR")}
-                      </p>
-                    </div>
-                  ))}
-                  {data.notes.length === 0 && (
-                    <p className="text-xs text-muted-foreground">Nenhuma observação.</p>
-                  )}
-                </div>
-              </CardR>
-
-              <CardR titulo="Histórico de interações" className="p-5 space-y-3">
-                <h2 className="font-semibold">Histórico de interações</h2>
-                <div className="space-y-2 max-h-72 overflow-auto">
-                  {visibleInteractions.map((i) => (
-                    <div key={i.id} className="text-sm border-b pb-2 last:border-0">
-                      <div className="flex justify-between">
-                        <span className="text-xs font-semibold text-primary">
-                          {labelForInteraction(i.type)}
-                        </span>
-                        <span className="text-[10px] text-muted-foreground">
-                          {new Date(i.created_at).toLocaleString("pt-BR")}
-                        </span>
+                  {currentStage?.slug === "desqualificado" && (
+                    <div>
+                      <div className="flex items-center justify-between mb-1">
+                        <p className="text-xs text-muted-foreground">Motivo de descarte</p>
+                        <Badge
+                          variant="outline"
+                          className="text-[10px] border-rose-500/60 text-rose-600 dark:text-rose-400"
+                        >
+                          {lead.lost_reason ?? "Sem motivo"}
+                        </Badge>
                       </div>
-                      {i.author_id && (
-                        <p className="text-[10px] text-muted-foreground mt-1">
-                          Usuário: {profilesById.get(i.author_id) ?? i.author_id}
-                        </p>
-                      )}
-                      {i.content && <p className="text-xs mt-1 whitespace-pre-wrap">{i.content}</p>}
+                      {(() => {
+                        // A mesma lista do diálogo e do filtro do kanban.
+                        const presets = MOTIVOS_DE_DESCARTE;
+                        const current = lead.lost_reason ?? "";
+                        const isPreset = (presets as readonly string[]).includes(current);
+                        return (
+                          <div className="space-y-2">
+                            <Select
+                              value={current === "" ? "__none" : isPreset ? current : "__custom"}
+                              onValueChange={(v) => {
+                                if (v === "__none") update.mutate({ lost_reason: null });
+                                else if (v !== "__custom") update.mutate({ lost_reason: v });
+                              }}
+                            >
+                              <SelectTrigger>
+                                <SelectValue placeholder="Selecionar motivo" />
+                              </SelectTrigger>
+                              <SelectContent>
+                                <SelectItem value="__none">— Sem motivo —</SelectItem>
+                                {presets.map((r) => (
+                                  <SelectItem key={r} value={r}>
+                                    {r}
+                                  </SelectItem>
+                                ))}
+                                <SelectItem value="__custom">Outro…</SelectItem>
+                              </SelectContent>
+                            </Select>
+                            {!isPreset && current !== "" && (
+                              <Field
+                                label="Motivo customizado"
+                                value={lead.lost_reason}
+                                onSave={(v) => update.mutate({ lost_reason: v })}
+                              />
+                            )}
+                          </div>
+                        );
+                      })()}
                     </div>
-                  ))}
-                  {visibleInteractions.length === 0 && (
-                    <p className="text-xs text-muted-foreground">Sem interações.</p>
+                  )}
+                </CardR>
+
+                <CardR titulo="Empresa" essencial className="p-5 space-y-3">
+                  <h2 className="font-semibold flex items-center gap-2">
+                    <Building2 className="h-4 w-4 text-primary" />
+                    Empresa
+                  </h2>
+                  {lead.original_company_name &&
+                    lead.original_company_name !== lead.company_name && (
+                      <div className="text-xs bg-amber-500/10 border border-amber-500/30 rounded-md px-2 py-1.5 text-amber-700 dark:text-amber-400">
+                        <span className="font-medium">Empresa no formulário:</span>{" "}
+                        {lead.original_company_name}
+                        <p className="text-[10px] opacity-80 mt-0.5">
+                          Lead converteu com essa empresa, mas o LinkedIn mostra empresa atual
+                          diferente.
+                        </p>
+                      </div>
+                    )}
+                  <AdicionarCampos
+                    campos={[
+                      {
+                        id: "empresa",
+                        rotulo: "Empresa",
+                        vazio: valorVazio(lead.company_name),
+                        children: (
+                          <Field
+                            label="Empresa"
+                            value={lead.company_name}
+                            onSave={(v) => update.mutate({ company_name: v })}
+                          />
+                        ),
+                      },
+                      {
+                        id: "site",
+                        rotulo: "Site",
+                        vazio: valorVazio(lead.company_website),
+                        children: (
+                          <Field
+                            label="Site"
+                            value={lead.company_website}
+                            onSave={(v) => update.mutate({ company_website: v })}
+                          />
+                        ),
+                      },
+                      {
+                        id: "linkedin-empresa",
+                        rotulo: "LinkedIn da empresa",
+                        vazio: valorVazio(lead.company_linkedin),
+                        children: (
+                          <Field
+                            label="LinkedIn empresa"
+                            value={lead.company_linkedin}
+                            onSave={(v) => update.mutate({ company_linkedin: v })}
+                          />
+                        ),
+                      },
+                      {
+                        id: "area",
+                        rotulo: "Área",
+                        vazio: valorVazio(lead.company_segment),
+                        children: (
+                          <Field
+                            label="Área"
+                            value={lead.company_segment}
+                            onSave={(v) => update.mutate({ company_segment: v })}
+                          />
+                        ),
+                      },
+                      {
+                        id: "tamanho",
+                        rotulo: "Tamanho",
+                        vazio: valorVazio(lead.company_size),
+                        children: (
+                          <Field
+                            label="Tamanho"
+                            value={lead.company_size}
+                            onSave={(v) => update.mutate({ company_size: v })}
+                          />
+                        ),
+                      },
+                      {
+                        id: "local",
+                        rotulo: "Localização",
+                        vazio: valorVazio(lead.company_location),
+                        children: (
+                          <Field
+                            label="Localização"
+                            value={lead.company_location}
+                            onSave={(v) => update.mutate({ company_location: v })}
+                          />
+                        ),
+                      },
+                      {
+                        id: "analise",
+                        rotulo: "Análise da empresa",
+                        vazio: valorVazio(lead.company_summary),
+                        children: (
+                          <div>
+                            <p className="mb-1 text-xs text-muted-foreground">
+                              Análise da empresa (IA)
+                            </p>
+                            <Textarea
+                              value={lead.company_summary ?? ""}
+                              onChange={(e) => update.mutate({ company_summary: e.target.value })}
+                              rows={4}
+                              placeholder="Clique em Enriquecer com IA para gerar a análise."
+                            />
+                          </div>
+                        ),
+                      },
+                    ]}
+                  />
+                  {lead.linkedin_company_size &&
+                    lead.linkedin_company_size !== lead.company_size && (
+                      <div className="text-xs bg-blue-500/10 border border-blue-500/30 rounded-md px-2 py-1.5 text-blue-700 dark:text-blue-400">
+                        <span className="font-medium">Tamanho no LinkedIn:</span>{" "}
+                        {lead.linkedin_company_size}
+                        <p className="text-[10px] opacity-80 mt-0.5">
+                          Porte informado no formulário difere do tamanho atual da empresa no
+                          LinkedIn.
+                        </p>
+                      </div>
+                    )}
+                </CardR>
+              </div>
+
+              <Cartao
+                id="lead-contexto"
+                titulo="Contexto de conversão"
+                vazio={
+                  !lead.source &&
+                  !lead.channel &&
+                  !lead.campaign &&
+                  !lead.ad_name &&
+                  !lead.form_name &&
+                  !lead.converted_at &&
+                  !lead.form_payload
+                }
+              >
+                <CardR titulo="Contexto de conversão" className="p-5 space-y-3">
+                  <div className="flex items-center justify-between">
+                    <h2 className="font-semibold">Contexto de conversão</h2>
+                    <span className="text-xs text-muted-foreground">{lead.enrichment_status}</span>
+                  </div>
+                  <div className="grid sm:grid-cols-2 gap-3 text-sm">
+                    <Info label="Origem" value={lead.source} />
+                    <Info label="Canal" value={lead.channel} />
+                    <Info label="Campanha" value={lead.campaign} />
+                    <Info label="Anúncio" value={lead.ad_name} />
+                    <Info label="Formulário" value={lead.form_name} />
+                    <Info label="Conversão" value={lead.converted_at} />
+                  </div>
+                  <RespostasDoFormulario formPayload={lead.form_payload} />
+                </CardR>
+              </Cartao>
+
+              <CadenceJourney leadId={lead.id} />
+
+              <Cartao id="lead-bant" titulo="BANT" essencial>
+                <BantPanel leadId={lead.id} />
+              </Cartao>
+
+              {(TOUCH_STAGE_SLUGS.includes(currentStage?.slug ?? "") ||
+                (lead.touch_count ?? 0) > 0) && <TouchSequence leadId={lead.id} />}
+
+              <CardR titulo="Linha do tempo do atendimento" className="p-5 space-y-3">
+                <div className="flex items-center justify-between">
+                  <h2 className="font-semibold">Linha do tempo do atendimento</h2>
+                  <span className="text-xs text-muted-foreground">Horários exatos do card</span>
+                </div>
+                {valorVazio(formatDateTime(firstCardOpen?.created_at ?? null)) &&
+                valorVazio(firstCardOpenAuthor) &&
+                valorVazio(formatDateTime(lastCardOpen?.created_at ?? null)) &&
+                valorVazio(lastCardOpenAuthor) &&
+                valorVazio(formatDateTime(firstStageChange?.created_at ?? null)) &&
+                valorVazio(formatDateTime(lastStageChange?.created_at ?? null)) &&
+                valorVazio(timeToFirstCardOpen) ? (
+                  <p className="text-xs text-muted-foreground">Nenhum marco registrado.</p>
+                ) : (
+                  <div className="grid sm:grid-cols-2 gap-3 text-sm">
+                    <Info
+                      label="Primeira abertura do card"
+                      value={formatDateTime(firstCardOpen?.created_at ?? null)}
+                    />
+                    <Info label="Usuário da primeira abertura" value={firstCardOpenAuthor} />
+                    <Info
+                      label="Última abertura do card"
+                      value={formatDateTime(lastCardOpen?.created_at ?? null)}
+                    />
+                    <Info label="Usuário da última abertura" value={lastCardOpenAuthor} />
+                    <Info
+                      label="Primeira mudança de etapa"
+                      value={formatDateTime(firstStageChange?.created_at ?? null)}
+                    />
+                    <Info
+                      label="Última mudança de etapa"
+                      value={formatDateTime(lastStageChange?.created_at ?? null)}
+                    />
+                    <Info
+                      label="Tempo entre entrada no Kanban e primeira abertura"
+                      value={timeToFirstCardOpen}
+                    />
+                  </div>
+                )}
+              </CardR>
+
+              <CardR titulo="Abordagem" className="p-5 space-y-3">
+                <div className="flex items-center justify-between">
+                  <h2 className="font-semibold">Abordagem</h2>
+                  <div className="flex gap-2">
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => enrich.mutate()}
+                      disabled={enrich.isPending}
+                    >
+                      <Wand2 className="h-4 w-4 mr-1" />
+                      {enrich.isPending ? "Enriquecendo…" : "Enriquecer com IA"}
+                    </Button>
+                    <Button size="sm" onClick={() => suggest.mutate()} disabled={suggest.isPending}>
+                      <Sparkles className="h-4 w-4 mr-1" />
+                      {suggest.isPending ? "Gerando…" : "Sugerir mensagem"}
+                    </Button>
+                  </div>
+                </div>
+                {suggestion && (
+                  <div className="bg-muted rounded-md p-3 border">
+                    <div className="flex justify-between mb-2">
+                      <p className="text-xs font-semibold text-muted-foreground">Sugestão IA</p>
+                      <div className="flex items-center gap-3">
+                        <button
+                          onClick={() => {
+                            navigator.clipboard.writeText(suggestion);
+                            toast.success("Copiado");
+                          }}
+                          className="text-xs text-primary hover:underline inline-flex items-center gap-1"
+                        >
+                          <Copy className="h-3 w-3" /> Copiar
+                        </button>
+                        {whatsappUrl && (
+                          <a href={whatsappUrl} target="_blank" rel="noreferrer">
+                            <Button
+                              size="sm"
+                              className="bg-[#25D366] hover:bg-[#25D366]/90 text-white h-7 px-2.5"
+                            >
+                              <MessageSquare className="h-3.5 w-3.5 mr-1" /> Enviar no WhatsApp
+                            </Button>
+                          </a>
+                        )}
+                      </div>
+                    </div>
+                    <p className="text-sm whitespace-pre-wrap">{suggestion}</p>
+                  </div>
+                )}
+              </CardR>
+
+              <CardR titulo="WhatsApp" essencial className="p-5 space-y-3">
+                <div className="flex items-center justify-between">
+                  <h2 className="font-semibold flex items-center gap-2">
+                    <MessageSquare className="h-4 w-4" /> WhatsApp
+                  </h2>
+                  {lead.phone && (
+                    <span className="text-xs text-muted-foreground">{lead.phone}</span>
                   )}
                 </div>
+                <LeadWhatsappTab leadId={lead.id} leadHasPhone={!!lead.phone} />
               </CardR>
-            </div>
 
-            {lead.contact_id ? <AnotacoesDoContato contactId={String(lead.contact_id)} /> : null}
+              <div className="grid md:grid-cols-2 gap-4">
+                <CardR titulo="Observações internas" className="p-5 space-y-3">
+                  <h2 className="font-semibold">Observações internas</h2>
+                  <div className="space-y-2">
+                    <Textarea
+                      placeholder="Adicione uma observação…"
+                      value={note}
+                      onChange={(e) => setNote(e.target.value)}
+                      rows={2}
+                    />
+                    <Button
+                      size="sm"
+                      disabled={!note.trim()}
+                      onClick={() => addNoteMut.mutate(note)}
+                    >
+                      Adicionar
+                    </Button>
+                  </div>
+                  <div className="space-y-2 max-h-64 overflow-auto">
+                    {data.notes.map((n) => (
+                      <div key={n.id} className="border-l-2 border-primary/40 pl-3 py-1">
+                        <p className="text-sm whitespace-pre-wrap">{n.content}</p>
+                        <p className="text-[10px] text-muted-foreground">
+                          {new Date(n.created_at).toLocaleString("pt-BR")}
+                        </p>
+                      </div>
+                    ))}
+                    {data.notes.length === 0 && (
+                      <p className="text-xs text-muted-foreground">Nenhuma observação.</p>
+                    )}
+                  </div>
+                </CardR>
 
-            <CardR titulo="Resultado da abordagem" className="p-5">
-              <h2 className="font-semibold mb-2">Resultado da abordagem</h2>
-              <Textarea
-                defaultValue={lead.approach_result ?? ""}
-                onBlur={(e) => {
-                  if (e.target.value !== (lead.approach_result ?? ""))
-                    update.mutate({ approach_result: e.target.value });
-                }}
-                rows={3}
-              />
-            </CardR>
-          </>
-        )}
-      </ColunaDeCartoes>
-    </div>
+                <CardR titulo="Histórico de interações" className="p-5 space-y-3">
+                  <h2 className="font-semibold">Histórico de interações</h2>
+                  <div className="space-y-2 max-h-72 overflow-auto">
+                    {visibleInteractions.map((i) => (
+                      <div key={i.id} className="text-sm border-b pb-2 last:border-0">
+                        <div className="flex justify-between">
+                          <span className="text-xs font-semibold text-primary">
+                            {labelForInteraction(i.type)}
+                          </span>
+                          <span className="text-[10px] text-muted-foreground">
+                            {new Date(i.created_at).toLocaleString("pt-BR")}
+                          </span>
+                        </div>
+                        {i.author_id && (
+                          <p className="text-[10px] text-muted-foreground mt-1">
+                            Usuário: {profilesById.get(i.author_id) ?? i.author_id}
+                          </p>
+                        )}
+                        {i.content && (
+                          <p className="text-xs mt-1 whitespace-pre-wrap">{i.content}</p>
+                        )}
+                      </div>
+                    ))}
+                    {visibleInteractions.length === 0 && (
+                      <p className="text-xs text-muted-foreground">Sem interações.</p>
+                    )}
+                  </div>
+                </CardR>
+              </div>
+
+              {lead.contact_id ? <AnotacoesDoContato contactId={String(lead.contact_id)} /> : null}
+
+              <CardR titulo="Resultado da abordagem" className="p-5">
+                <h2 className="font-semibold mb-2">Resultado da abordagem</h2>
+                <Textarea
+                  defaultValue={lead.approach_result ?? ""}
+                  onBlur={(e) => {
+                    if (e.target.value !== (lead.approach_result ?? ""))
+                      update.mutate({ approach_result: e.target.value });
+                  }}
+                  rows={3}
+                />
+              </CardR>
+            </>
+          )}
+        </ColunaDeCartoes>
+      </div>
+    </ModoDaFichaProvider>
   );
 }
 
@@ -923,35 +1057,26 @@ function QuickLink({
   sublabel: string | null;
   url: string | null;
 }) {
-  if (url) {
-    return (
-      <a
-        href={url}
-        target="_blank"
-        rel="noreferrer"
-        className="flex items-center gap-3 rounded-lg border bg-background p-3 hover:border-primary hover:bg-primary/5 transition-colors group"
-      >
-        <div className="text-primary">{icon}</div>
-        <div className="flex-1 min-w-0">
-          <p className="text-sm font-medium">{label}</p>
-          <p className="text-xs text-muted-foreground truncate">{sublabel ?? url}</p>
-        </div>
-        <ExternalLink className="h-4 w-4 text-muted-foreground group-hover:text-primary shrink-0" />
-      </a>
-    );
-  }
+  if (!url) return null;
   return (
-    <div className="flex items-center gap-3 rounded-lg border border-dashed bg-muted/30 p-3">
-      <div className="text-muted-foreground/60">{icon}</div>
+    <a
+      href={url}
+      target="_blank"
+      rel="noreferrer"
+      className="flex items-center gap-3 rounded-lg border bg-background p-3 hover:border-primary hover:bg-primary/5 transition-colors group"
+    >
+      <div className="text-primary">{icon}</div>
       <div className="flex-1 min-w-0">
-        <p className="text-sm font-medium text-muted-foreground">{label}</p>
-        <p className="text-xs text-muted-foreground/70">Não encontrado — clique em Enriquecer</p>
+        <p className="text-sm font-medium">{label}</p>
+        <p className="text-xs text-muted-foreground truncate">{sublabel ?? url}</p>
       </div>
-    </div>
+      <ExternalLink className="h-4 w-4 text-muted-foreground group-hover:text-primary shrink-0" />
+    </a>
   );
 }
 
 function Info({ label, value }: { label: string; value: string | null }) {
+  if (valorVazio(value)) return null;
   return (
     <div>
       <p className="text-xs text-muted-foreground">{label}</p>
@@ -1067,9 +1192,13 @@ function LostReasonDialog({
 }
 
 /** Bloco da ficha do lead que recolhe (o estado fica guardado por pessoa). */
-function CardR({ titulo, ...props }: { titulo: string } & React.ComponentProps<typeof Card>) {
+function CardR({
+  titulo,
+  essencial,
+  ...props
+}: { titulo: string; essencial?: boolean } & React.ComponentProps<typeof Card>) {
   return (
-    <Recolhivel id={`lead:${titulo}`} titulo={titulo}>
+    <Recolhivel id={`lead:${titulo}`} titulo={titulo} essencial={essencial}>
       <Card {...props} />
     </Recolhivel>
   );

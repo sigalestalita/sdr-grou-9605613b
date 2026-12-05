@@ -54,9 +54,12 @@ export function CadastroContaAzulCard({
               <StickyNote className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-600" />
               <p className="whitespace-pre-wrap break-words">{c.observacoes}</p>
             </div>
-          ) : (
+          ) : c.emailsCobranca.length === 0 &&
+            !c.email &&
+            !c.telefone &&
+            c.outrosContatos.length === 0 ? (
             <p className="text-muted-foreground">Sem observações no cadastro.</p>
-          )}
+          ) : null}
           {c.emailsCobranca.length > 0 && (
             <p className="flex items-start gap-1.5">
               <Mail className="mt-0.5 h-3.5 w-3.5 shrink-0 text-muted-foreground" />
