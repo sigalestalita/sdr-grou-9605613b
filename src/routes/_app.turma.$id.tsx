@@ -1,4 +1,5 @@
 import { createFileRoute, Link, useParams } from "@tanstack/react-router";
+import { Voltar } from "@/components/voltar";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -65,12 +66,12 @@ function TurmaPage() {
 
   return (
     <div className="mx-auto max-w-[1000px] space-y-5 p-4 lg:p-8">
-      <Link
+      <Voltar
         to="/turmas"
         className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
       >
-        <ArrowLeft className="h-3 w-3" /> Turmas
-      </Link>
+        <ArrowLeft className="h-3 w-3" /> Voltar
+      </Voltar>
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="text-2xl font-semibold">{String(t.nome)}</h1>

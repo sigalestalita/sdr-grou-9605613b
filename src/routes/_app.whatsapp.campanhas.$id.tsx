@@ -1,7 +1,12 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { Voltar } from "@/components/voltar";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { getCampaign, launchCampaign, listCampaignReplies } from "@/lib/whatsapp-campaigns.functions";
+import {
+  getCampaign,
+  launchCampaign,
+  listCampaignReplies,
+} from "@/lib/whatsapp-campaigns.functions";
 import { Button } from "@/components/ui/button";
 import { useOwnerLabel } from "@/lib/use-owner-label";
 import { Badge } from "@/components/ui/badge";
@@ -63,17 +68,24 @@ function CampaignDetail() {
   return (
     <div className="p-6 max-w-5xl mx-auto space-y-4">
       <div className="flex items-center gap-3">
-        <Link to="/whatsapp/campanhas" className="text-xs text-muted-foreground hover:text-foreground flex items-center gap-1">
-          <ArrowLeft className="h-3 w-3" /> Campanhas
-        </Link>
+        <Voltar
+          to="/whatsapp/campanhas"
+          className="text-xs text-muted-foreground hover:text-foreground flex items-center gap-1"
+        >
+          <ArrowLeft className="h-3 w-3" /> Voltar
+        </Voltar>
       </div>
       <div className="flex items-start justify-between gap-3">
         <div>
           <h2 className="text-lg font-semibold">{c.name}</h2>
           <div className="flex items-center gap-2 mt-1">
-            <Badge variant="outline" className="text-[10px] capitalize">{c.status}</Badge>
+            <Badge variant="outline" className="text-[10px] capitalize">
+              {c.status}
+            </Badge>
             {c.whatsapp_templates && (
-              <span className="text-xs text-muted-foreground">Template: {c.whatsapp_templates.name}</span>
+              <span className="text-xs text-muted-foreground">
+                Template: {c.whatsapp_templates.name}
+              </span>
             )}
           </div>
         </div>
@@ -88,7 +100,8 @@ function CampaignDetail() {
       )}
       {launch.data && (
         <p className="text-xs text-muted-foreground">
-          Lote disparado: {launch.data.queued} · enviadas {launch.data.sent} · falhas {launch.data.failed}
+          Lote disparado: {launch.data.queued} · enviadas {launch.data.sent} · falhas{" "}
+          {launch.data.failed}
         </p>
       )}
 
@@ -138,7 +151,11 @@ function CampaignDetail() {
               {replies.map((r) => (
                 <tr key={r.id} className="border-t border-white/5 hover:bg-white/[0.02]">
                   <td className="px-3 py-2">
-                    <Link to="/lead/$id" params={{ id: r.lead_id }} className="hover:text-primary font-medium">
+                    <Link
+                      to="/lead/$id"
+                      params={{ id: r.lead_id }}
+                      className="hover:text-primary font-medium"
+                    >
                       {r.lead_name ?? (r.phone ? `+${r.phone}` : "—")}
                     </Link>
                     <div className="text-[10px] text-muted-foreground">
@@ -154,7 +171,9 @@ function CampaignDetail() {
                   <td className="px-3 py-2 text-muted-foreground whitespace-nowrap">
                     {new Date(r.received_at).toLocaleString("pt-BR")}
                   </td>
-                  <td className="px-3 py-2 text-muted-foreground">{r.sdr_name ?? "Sem responsável"}</td>
+                  <td className="px-3 py-2 text-muted-foreground">
+                    {r.sdr_name ?? "Sem responsável"}
+                  </td>
                   <td className="px-3 py-2 text-right">
                     <Button asChild size="sm" variant="ghost" className="h-7 px-2 text-[11px]">
                       <Link to="/lead/$id" params={{ id: r.lead_id }}>
@@ -171,7 +190,9 @@ function CampaignDetail() {
 
       {c.whatsapp_templates && (
         <div className="border border-white/5 rounded-lg p-4 bg-card/50">
-          <p className="text-xs font-medium text-muted-foreground uppercase mb-2">Corpo do template</p>
+          <p className="text-xs font-medium text-muted-foreground uppercase mb-2">
+            Corpo do template
+          </p>
           <p className="text-sm whitespace-pre-wrap">{c.whatsapp_templates.body}</p>
         </div>
       )}
@@ -191,24 +212,47 @@ function CampaignDetail() {
             </thead>
             <tbody>
               {data.messages.length === 0 && (
-                <tr><td colSpan={5} className="px-3 py-6 text-center text-muted-foreground">Nenhum envio ainda.</td></tr>
+                <tr>
+                  <td colSpan={5} className="px-3 py-6 text-center text-muted-foreground">
+                    Nenhum envio ainda.
+                  </td>
+                </tr>
               )}
               {data.messages.map((m) => {
-                const lead = (m as { leads: { id: string; name: string | null; company_name: string | null; phone: string | null } | null }).leads;
+                const lead = (
+                  m as {
+                    leads: {
+                      id: string;
+                      name: string | null;
+                      company_name: string | null;
+                      phone: string | null;
+                    } | null;
+                  }
+                ).leads;
                 return (
                   <tr key={m.id} className="border-t border-white/5">
                     <td className="px-3 py-2">
                       {lead ? (
-                        <Link to="/lead/$id" params={{ id: lead.id }} className="hover:text-primary">
+                        <Link
+                          to="/lead/$id"
+                          params={{ id: lead.id }}
+                          className="hover:text-primary"
+                        >
                           {lead.name ?? (lead.phone ? `+${lead.phone}` : "—")}
                         </Link>
-                      ) : "—"}
+                      ) : (
+                        "—"
+                      )}
                     </td>
                     <td className="px-3 py-2 text-muted-foreground font-mono text-[11px]">
                       {lead?.phone ? `+${lead.phone}` : "—"}
                     </td>
                     <td className="px-3 py-2 text-muted-foreground">{lead?.company_name ?? "—"}</td>
-                    <td className="px-3 py-2"><Badge variant="outline" className="text-[10px]">{m.status}</Badge></td>
+                    <td className="px-3 py-2">
+                      <Badge variant="outline" className="text-[10px]">
+                        {m.status}
+                      </Badge>
+                    </td>
                     <td className="px-3 py-2 text-muted-foreground">
                       {m.sent_at ? new Date(m.sent_at).toLocaleString("pt-BR") : "—"}
                     </td>

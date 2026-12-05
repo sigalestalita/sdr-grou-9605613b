@@ -1,4 +1,5 @@
 import { createFileRoute, Link, useParams } from "@tanstack/react-router";
+import { Voltar } from "@/components/voltar";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -93,12 +94,12 @@ function RequerimentoPage() {
 
   return (
     <div className="mx-auto max-w-[1100px] space-y-5 p-4 lg:p-8">
-      <Link
+      <Voltar
         to="/requerimentos"
         className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
       >
-        <ArrowLeft className="h-3 w-3" /> Requerimentos
-      </Link>
+        <ArrowLeft className="h-3 w-3" /> Voltar
+      </Voltar>
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="text-2xl font-semibold">

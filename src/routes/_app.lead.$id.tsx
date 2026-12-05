@@ -1,4 +1,5 @@
 import { createFileRoute, Link, useParams } from "@tanstack/react-router";
+import { Voltar } from "@/components/voltar";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useEffect, useRef, useState } from "react";
@@ -242,13 +243,13 @@ function LeadDetailPage() {
         )}
         <header className="page-header sticky top-0 z-20">
           <div className="flex min-w-0 items-center gap-3">
-            <Link
+            <Voltar
               to="/kanban"
-              title="Voltar para o pipeline"
+              title="Voltar"
               className="grid h-8 w-8 place-items-center rounded-md border border-border text-muted-foreground transition-colors hover:text-foreground"
             >
               <ArrowLeft className="h-4 w-4" />
-            </Link>
+            </Voltar>
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
                 <h1 className="page-title truncate">{lead.name}</h1>

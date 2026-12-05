@@ -1,4 +1,5 @@
-import { createFileRoute, Link, useParams } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate, useParams } from "@tanstack/react-router";
+import { Voltar, useVoltar } from "@/components/voltar";
 import { ReunioesDoNegocio } from "@/components/reunioes-analisadas";
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -111,6 +112,11 @@ function paraLocal(d: Date) {
 function NegocioPage() {
   const { id } = useParams({ from: "/_app/negocio/$id" });
   const { proposta: abrirProposta } = Route.useSearch();
+  const navegar = useNavigate();
+  // "Nova proposta" de outra tela: fechar o gerador volta para lá.
+  const voltarDaNovaProposta = useVoltar(() =>
+    navegar({ to: "/negocio/$id", params: { id }, search: {}, replace: true }),
+  );
   const qc = useQueryClient();
   const fn = useServerFn(getNegocio);
   const atividadeFn = useServerFn(registrarAtividade);
@@ -203,12 +209,12 @@ function NegocioPage() {
   return (
     <ModoDaFichaProvider>
       <div className="mx-auto max-w-[1000px] space-y-5 p-4 lg:p-8">
-        <Link
+        <Voltar
           to="/comercial-pipeline"
           className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
         >
-          <ArrowLeft className="h-3 w-3" /> Voltar para o pipeline
-        </Link>
+          <ArrowLeft className="h-3 w-3" /> Voltar
+        </Voltar>
 
         <header className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
@@ -568,7 +574,11 @@ function NegocioPage() {
             </Cartao>
 
             <Cartao id="propostas" titulo="Propostas" essencial>
-              <PropostasDoNegocio dealId={id} abrirGerar={abrirProposta === "nova"} />
+              <PropostasDoNegocio
+                dealId={id}
+                abrirGerar={abrirProposta === "nova"}
+                aoFecharNova={voltarDaNovaProposta}
+              />
             </Cartao>
 
             {n.status === "won" && <FaturamentoDoNegocio dealId={id} />}
