@@ -13,8 +13,10 @@ import { ehEnderecoInterno } from "@/lib/cs/email-entrada";
  * - O identificador é o mesmo do .ics: o que chegou antes como "Busy" é
  *   atualizado na mesma linha. Os "Busy" que não existem mais na agenda são
  *   apagados (ou cancelados, se uma reunião do CS aponta para eles).
- * - Erro do Google (autenticação, permissão, API desligada) fica no log e na
- *   tela daquela pessoa. Não há volta silenciosa para o endereço público.
+ * - Erro do Google (autenticação, permissão, API desligada) fica no log
+ *   (fonte delegacao, status erro) e na tela. Quem chama (syncGoogleCalendars)
+ *   é que tenta a conta Google da pessoa e, se essa falhar, o endereço iCal.
+ *   Esta função não engole o erro nem troca de fonte.
  * - Cada sincronização grava uma linha em google_agenda_sync_logs.
  */
 
@@ -104,7 +106,7 @@ export async function sincronizarPelaDelegacao(
   de: Date,
   ate: Date,
   origem: OrigemSync,
-): Promise<{ eventos: number; erro: string | null }> {
+): Promise<{ eventos: number; erro: string | null; detalhe: string | null }> {
   const inicio = Date.now();
   const { lerAgendaPelaDelegacao } = await import("@/lib/google/delegacao.server");
   try {
@@ -225,7 +227,7 @@ export async function sincronizarPelaDelegacao(
       removidos,
       inicio,
     });
-    return { eventos: linhas.length, erro: null };
+    return { eventos: linhas.length, erro: null, detalhe: null };
   } catch (e) {
     const erro = e instanceof Error ? e.message : String(e);
     await supabaseAdmin
@@ -247,7 +249,7 @@ export async function sincronizarPelaDelegacao(
       erro,
       inicio,
     });
-    return { eventos: 0, erro: `${c.nome}: ${erro}` };
+    return { eventos: 0, erro: `${c.nome}: ${erro}`, detalhe: erro };
   }
 }
 
