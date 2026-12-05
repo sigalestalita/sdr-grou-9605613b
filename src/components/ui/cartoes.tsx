@@ -40,9 +40,6 @@ type Vista = {
 };
 const CtxVista = createContext<Vista | null>(null);
 
-const VAZIO: Record<string, boolean> = {};
-/** Cartões sem informação que a pessoa abriu. */
-const lojaAbertos = criarLoja("compass:cartoes-abertos");
 /*
  * O que a pessoa abriu/recolheu fica no navegador (localStorage). Lido de
  * uma loja única e síncrona (useSyncExternalStore): antes cada cartão nascia
