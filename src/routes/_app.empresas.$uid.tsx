@@ -294,7 +294,11 @@ function FichaDoCliente({ clientUid }: { clientUid: string }) {
               {client.client_uid}
             </Badge>
             <Badge
-              className={`text-[10px] text-white ${CS_SIGNAL_CLASS[client.current_signal ?? "sem_dado"]}`}
+              className={`text-[10px] ${
+                (client.current_signal ?? "sem_dado") === "sem_dado"
+                  ? "border border-border bg-muted text-muted-foreground"
+                  : `text-white ${CS_SIGNAL_CLASS[client.current_signal ?? "sem_dado"]}`
+              }`}
             >
               {CS_SIGNAL_LABEL[client.current_signal ?? "sem_dado"]}
             </Badge>

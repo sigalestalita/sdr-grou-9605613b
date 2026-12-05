@@ -5,6 +5,7 @@ import {
   useEffect,
   useMemo,
   useState,
+  useSyncExternalStore,
   type ReactNode,
 } from "react";
 import { ChevronDown, ChevronRight, ChevronUp } from "lucide-react";
@@ -31,46 +32,70 @@ const CtxColuna = createContext<Coluna | null>(null);
 const CtxDentro = createContext(false);
 const CtxCartao = createContext<(vazio: boolean) => void>(() => undefined);
 
-const CHAVE = "compass:cartoes-abertos";
-function lerAbertos(): Record<string, boolean> {
-  try {
-    return JSON.parse(window.localStorage.getItem(CHAVE) ?? "{}") as Record<string, boolean>;
-  } catch {
-    return {};
-  }
+/*
+ * O que a pessoa abriu/recolheu fica no navegador (localStorage). Lido de
+ * uma loja única e síncrona (useSyncExternalStore): antes cada cartão nascia
+ * aberto e só depois de pintar lia o navegador e recolhia — a ficha piscava
+ * a cada carregamento (relato de 05/12/2026: "a tela tá dando glitch").
+ */
+function criarLoja(chave: string) {
+  let cache: Record<string, boolean> | null = null;
+  const ouvintes = new Set<() => void>();
+  const ler = (): Record<string, boolean> => {
+    if (cache) return cache;
+    try {
+      cache = JSON.parse(window.localStorage.getItem(chave) ?? "{}") as Record<string, boolean>;
+    } catch {
+      cache = {};
+    }
+    return cache;
+  };
+  const gravar = (novo: Record<string, boolean>) => {
+    cache = novo;
+    try {
+      window.localStorage.setItem(chave, JSON.stringify(novo));
+    } catch {
+      /* sem armazenamento: só nesta tela */
+    }
+    ouvintes.forEach((o) => o());
+  };
+  const assinar = (o: () => void) => {
+    ouvintes.add(o);
+    const deOutraAba = (e: StorageEvent) => {
+      if (e.key === chave) {
+        cache = null;
+        o();
+      }
+    };
+    window.addEventListener("storage", deOutraAba);
+    return () => {
+      ouvintes.delete(o);
+      window.removeEventListener("storage", deOutraAba);
+    };
+  };
+  return { ler, gravar, assinar };
 }
 
+const VAZIO: Record<string, boolean> = {};
+/** Cartões sem informação que a pessoa abriu. */
+const lojaAbertos = criarLoja("compass:cartoes-abertos");
 /*
  * Cartão com informação também recolhe (pedido de 04/12/2026: "toda e
- * qualquer aba de qualquer ficha deve ser recolhível"). Fica guardado por
- * pessoa, no navegador, pelo id do cartão.
+ * qualquer aba de qualquer ficha deve ser recolhível").
  */
-const CHAVE_RECOLHIDOS = "compass:cartoes-recolhidos";
-function lerRecolhidos(): Record<string, boolean> {
-  try {
-    return JSON.parse(window.localStorage.getItem(CHAVE_RECOLHIDOS) ?? "{}") as Record<
-      string,
-      boolean
-    >;
-  } catch {
-    return {};
-  }
-}
+const lojaRecolhidos = criarLoja("compass:cartoes-recolhidos");
+
 function useRecolhido(id: string): [boolean, () => void] {
-  const [recolhido, setRecolhido] = useState(false);
-  useEffect(() => setRecolhido(!!lerRecolhidos()[id]), [id]);
+  const recolhido = useSyncExternalStore(
+    lojaRecolhidos.assinar,
+    () => !!lojaRecolhidos.ler()[id],
+    () => false,
+  );
   const alternar = useCallback(() => {
-    setRecolhido((r) => {
-      const todos = lerRecolhidos();
-      if (r) delete todos[id];
-      else todos[id] = true;
-      try {
-        window.localStorage.setItem(CHAVE_RECOLHIDOS, JSON.stringify(todos));
-      } catch {
-        /* sem armazenamento: só nesta tela */
-      }
-      return !r;
-    });
+    const todos = { ...lojaRecolhidos.ler() };
+    if (todos[id]) delete todos[id];
+    else todos[id] = true;
+    lojaRecolhidos.gravar(todos);
   }, [id]);
   return [recolhido, alternar];
 }
@@ -113,7 +138,7 @@ function BotaoRecolher({ onClick, titulo }: { onClick: () => void; titulo: strin
       onClick={onClick}
       title={`Recolher ${titulo}`}
       aria-label={`Recolher ${titulo}`}
-      className="absolute -right-2 -top-2 z-10 flex h-5 w-5 items-center justify-center rounded-full border bg-background text-muted-foreground opacity-60 shadow-sm transition-opacity hover:text-foreground hover:opacity-100 focus-visible:opacity-100 group-hover/recolhivel:opacity-100"
+      className="absolute -right-2 -top-2 z-10 flex h-5 w-5 items-center justify-center rounded-full border bg-background text-muted-foreground opacity-0 shadow-sm transition-opacity hover:text-foreground hover:opacity-100 focus-visible:opacity-100 group-hover/recolhivel:opacity-100"
     >
       <ChevronUp className="h-3 w-3" />
     </button>
@@ -166,22 +191,14 @@ export function ColunaDeCartoes({
   className?: string;
 }) {
   const [vazios, setVazios] = useState<Record<string, boolean>>({});
-  const [abertos, setAbertos] = useState<Record<string, boolean>>({});
-  useEffect(() => setAbertos(lerAbertos()), []);
+  const abertos = useSyncExternalStore(lojaAbertos.assinar, lojaAbertos.ler, () => VAZIO);
   const marcar = useCallback(
     (id: string, vazio: boolean) => setVazios((v) => (v[id] === vazio ? v : { ...v, [id]: vazio })),
     [],
   );
   const alternar = useCallback((id: string) => {
-    setAbertos((a) => {
-      const n = { ...a, [id]: !a[id] };
-      try {
-        window.localStorage.setItem(CHAVE, JSON.stringify(n));
-      } catch {
-        /* sem armazenamento: só nesta tela */
-      }
-      return n;
-    });
+    const a = lojaAbertos.ler();
+    lojaAbertos.gravar({ ...a, [id]: !a[id] });
   }, []);
   const valor = useMemo(
     () => ({ vazios, marcar, abertos, alternar }),
