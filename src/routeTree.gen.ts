@@ -64,6 +64,7 @@ import { Route as AppOkrsRouteImport } from './routes/_app.okrs'
 import { Route as AppPlaybookRouteImport } from './routes/_app.playbook'
 import { Route as AppPropostasRouteImport } from './routes/_app.propostas'
 import { Route as AppRelatoriosRouteImport } from './routes/_app.relatorios'
+import { Route as AppRenovacoesRouteImport } from './routes/_app.renovacoes'
 import { Route as AppRequerimentosRouteImport } from './routes/_app.requerimentos'
 import { Route as AppRevisaoValoresRouteImport } from './routes/_app.revisao-valores'
 import { Route as AppTarefasRouteImport } from './routes/_app.tarefas'
@@ -418,6 +419,11 @@ const AppPropostasRoute = AppPropostasRouteImport.update({
 const AppRelatoriosRoute = AppRelatoriosRouteImport.update({
   id: '/relatorios',
   path: '/relatorios',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppRenovacoesRoute = AppRenovacoesRouteImport.update({
+  id: '/renovacoes',
+  path: '/renovacoes',
   getParentRoute: () => AppRoute,
 } as any)
 const AppRequerimentosRoute = AppRequerimentosRouteImport.update({
@@ -916,6 +922,7 @@ export interface FileRoutesByFullPath {
   '/playbook': typeof AppPlaybookRoute
   '/propostas': typeof AppPropostasRoute
   '/relatorios': typeof AppRelatoriosRoute
+  '/renovacoes': typeof AppRenovacoesRoute
   '/requerimentos': typeof AppRequerimentosRoute
   '/revisao-valores': typeof AppRevisaoValoresRoute
   '/tarefas': typeof AppTarefasRoute
@@ -1052,6 +1059,7 @@ export interface FileRoutesByTo {
   '/playbook': typeof AppPlaybookRoute
   '/propostas': typeof AppPropostasRoute
   '/relatorios': typeof AppRelatoriosRoute
+  '/renovacoes': typeof AppRenovacoesRoute
   '/requerimentos': typeof AppRequerimentosRoute
   '/revisao-valores': typeof AppRevisaoValoresRoute
   '/tarefas': typeof AppTarefasRoute
@@ -1190,6 +1198,7 @@ export interface FileRoutesById {
   '/_app/playbook': typeof AppPlaybookRoute
   '/_app/propostas': typeof AppPropostasRoute
   '/_app/relatorios': typeof AppRelatoriosRoute
+  '/_app/renovacoes': typeof AppRenovacoesRoute
   '/_app/requerimentos': typeof AppRequerimentosRoute
   '/_app/revisao-valores': typeof AppRevisaoValoresRoute
   '/_app/tarefas': typeof AppTarefasRoute
@@ -1329,6 +1338,7 @@ export interface FileRouteTypes {
     | '/playbook'
     | '/propostas'
     | '/relatorios'
+    | '/renovacoes'
     | '/requerimentos'
     | '/revisao-valores'
     | '/tarefas'
@@ -1465,6 +1475,7 @@ export interface FileRouteTypes {
     | '/playbook'
     | '/propostas'
     | '/relatorios'
+    | '/renovacoes'
     | '/requerimentos'
     | '/revisao-valores'
     | '/tarefas'
@@ -1602,6 +1613,7 @@ export interface FileRouteTypes {
     | '/_app/playbook'
     | '/_app/propostas'
     | '/_app/relatorios'
+    | '/_app/renovacoes'
     | '/_app/requerimentos'
     | '/_app/revisao-valores'
     | '/_app/tarefas'
@@ -2129,6 +2141,13 @@ declare module '@tanstack/react-router' {
       path: '/relatorios'
       fullPath: '/relatorios'
       preLoaderRoute: typeof AppRelatoriosRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/renovacoes': {
+      id: '/_app/renovacoes'
+      path: '/renovacoes'
+      fullPath: '/renovacoes'
+      preLoaderRoute: typeof AppRenovacoesRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/requerimentos': {
@@ -2822,6 +2841,7 @@ interface AppRouteChildren {
   AppPlaybookRoute: typeof AppPlaybookRoute
   AppPropostasRoute: typeof AppPropostasRoute
   AppRelatoriosRoute: typeof AppRelatoriosRoute
+  AppRenovacoesRoute: typeof AppRenovacoesRoute
   AppRequerimentosRoute: typeof AppRequerimentosRoute
   AppRevisaoValoresRoute: typeof AppRevisaoValoresRoute
   AppTarefasRoute: typeof AppTarefasRoute
@@ -2887,6 +2907,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppPlaybookRoute: AppPlaybookRoute,
   AppPropostasRoute: AppPropostasRoute,
   AppRelatoriosRoute: AppRelatoriosRoute,
+  AppRenovacoesRoute: AppRenovacoesRoute,
   AppRequerimentosRoute: AppRequerimentosRoute,
   AppRevisaoValoresRoute: AppRevisaoValoresRoute,
   AppTarefasRoute: AppTarefasRoute,

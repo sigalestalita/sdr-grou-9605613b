@@ -213,6 +213,8 @@ const ROUTE_ACCESS: RouteAccess[] = [
   { prefix: "/cs-emails", teams: ["cs"] },
   { prefix: "/cs-integracoes", teams: ["cs"], roles: ["executivo"] },
   { prefix: "/jornada", teams: ["comercial", "cs"], roles: ["executivo"] },
+  // Central de renovações: time de CS e executivo. A gestão entra por canAccessAll.
+  { prefix: "/renovacoes", teams: ["cs"], roles: ["executivo"] },
   { prefix: "/carteira-comercial", teams: ["comercial"], roles: ["executivo"] },
   { prefix: "/comercial-analise", teams: ["comercial"], roles: ["executivo"] },
   { prefix: "/comercial", teams: ["comercial"], roles: ["executivo"] },
