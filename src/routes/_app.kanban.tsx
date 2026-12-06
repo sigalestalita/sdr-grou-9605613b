@@ -92,6 +92,7 @@ import { formatDistanceToNow, format, differenceInDays } from "date-fns";
 import { FiltroPeriodo } from "@/components/filtro-periodo";
 import { EtapasVisiveis, useEtapasOcultas } from "@/components/kanban/etapas-ocultas";
 import { BarraDeFerramentas } from "@/components/layout/barra-de-ferramentas";
+import { PontoDeEstado } from "@/components/layout/lista-e-detalhe";
 import { useVisualLigado } from "@/lib/use-visual";
 import { ptBR } from "date-fns/locale";
 import { rotuloDaOrigem, VINDO_DO_WHATSAPP } from "@/lib/leads/origem";
@@ -1103,6 +1104,7 @@ function LeadCard({
   onUpdate: (id: string, patch: Record<string, unknown>) => void;
   overlay?: boolean;
 }) {
+  const minimal = useVisualLigado();
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
     id: lead.id,
     data: { stage_id: lead.stage_id },
@@ -1170,6 +1172,45 @@ function LeadCard({
     },
     onError: (e) => toast.error(e instanceof Error ? e.message : "Erro"),
   });
+
+  if (minimal) {
+    const contexto =
+      [lead.position, lead.company_size].filter(Boolean).join(" · ") ||
+      assignedLabel ||
+      "Sem mais contexto";
+    const ponto = esperandoDesde
+      ? { tom: "alerta" as const, rotulo: "Esperando resposta" }
+      : isHotIcp
+        ? { tom: "atencao" as const, rotulo: "Prioridade alta" }
+        : { tom: "neutro" as const, rotulo: PRIORITY_LABEL[lead.priority] };
+    const contentMin = (
+      <Card className="relative rounded-md border border-border bg-card p-3 shadow-none">
+        <Link
+          to="/lead/$id"
+          params={{ id: lead.id }}
+          search={{ aba: "qualificacao" }}
+          onClick={(e) => e.stopPropagation()}
+          onPointerDown={(e) => e.stopPropagation()}
+          className="block truncate text-[13px] font-semibold hover:underline"
+        >
+          {lead.name}
+        </Link>
+        {lead.company_name && (
+          <p className="truncate text-[12px] text-muted-foreground">{lead.company_name}</p>
+        )}
+        <p className="mt-1 truncate text-[11px] text-muted-foreground">{contexto}</p>
+        <div className="mt-1.5">
+          <PontoDeEstado tom={ponto.tom} rotulo={ponto.rotulo} />
+        </div>
+      </Card>
+    );
+    if (overlay) return contentMin;
+    return (
+      <div ref={setNodeRef} {...listeners} {...attributes}>
+        {contentMin}
+      </div>
+    );
+  }
 
   const content = (
     <Card
