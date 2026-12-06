@@ -94,6 +94,11 @@ import { EtapasVisiveis, useEtapasOcultas } from "@/components/kanban/etapas-ocu
 import { BarraDeFerramentas } from "@/components/layout/barra-de-ferramentas";
 import { PontoDeEstado } from "@/components/layout/lista-e-detalhe";
 import { useVisualLigado } from "@/lib/use-visual";
+import {
+  AlternarVistaDoQuadro,
+  TabelaDoQuadro,
+  useVistaDoQuadro,
+} from "@/components/quadros/vista-do-quadro";
 import { ptBR } from "date-fns/locale";
 import { rotuloDaOrigem, VINDO_DO_WHATSAPP } from "@/lib/leads/origem";
 import { comEsperandoNoTopo, tempoDeEspera } from "@/lib/leads/esperando-resposta";
@@ -139,6 +144,8 @@ function KanbanPage() {
   const sheetSyncFn = useServerFn(syncLeadsFromSheet);
   const qc = useQueryClient();
   const minimal = useVisualLigado();
+  const [vista, setVista] = useVistaDoQuadro("sdr");
+  const irParaLead = useNavigate();
   const [search, setSearch] = useState("");
   const [priority, setPriority] = useState<string>("all");
   const [showNew, setShowNew] = useState(false);
@@ -653,6 +660,7 @@ function KanbanPage() {
           </span>
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
+          <AlternarVistaDoQuadro valor={vista} onChange={setVista} />
           <div className="relative">
             <Search className="absolute left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
             <Input
@@ -903,88 +911,120 @@ function KanbanPage() {
         </div>
       )}
 
-      <DndContext
-        sensors={sensors}
-        onDragStart={(e) => setActiveId(e.active.id as string)}
-        onDragEnd={onDragEnd}
-        onDragCancel={() => setActiveId(null)}
-      >
-        <div ref={scrollerRef} className="flex gap-2.5 overflow-x-auto px-4 pb-4">
-          {data.stages
-            .filter((s) => !etapasOcultas.has(s.id))
-            .map((s, idx) => {
-              // Quantos cards o servidor chegou a mandar desta etapa — comparado
-              // com o total do banco, é o que diz se o teto cortou alguém.
-              const carregados = data.leads.filter((l) => l.stage_id === s.id).length;
-              let stageLeads = filtered.filter((l) => l.stage_id === s.id);
-              if (s.slug === "novo") {
-                stageLeads = [...stageLeads].sort((a, b) => {
-                  const fa = evaluateIcpFit(a).score;
-                  const fb = evaluateIcpFit(b).score;
-                  if (fb !== fa) return fb - fa;
-                  const ra = (a as { form_submitted_at?: string | null }).form_submitted_at;
-                  const rb = (b as { form_submitted_at?: string | null }).form_submitted_at;
-                  const ta = ra ? new Date(ra).getTime() : new Date(a.created_at).getTime();
-                  const tb = rb ? new Date(rb).getTime() : new Date(b.created_at).getTime();
-                  return tb - ta;
-                });
-              }
-              // Lead esperando resposta no WhatsApp sobe para o topo da coluna.
-              stageLeads = comEsperandoNoTopo(stageLeads, esperando);
-              return (
-                <Column
-                  key={s.id}
-                  stageId={s.id}
-                  name={s.slug === "novo" ? "Novo lead · Priorização" : s.name}
-                  color={s.color}
-                  /*
-                   * A contagem é a dos cards que estão na tela — era o total do
-                   * banco, e com qualquer filtro ligado ela mentia: filtrar um
-                   * dia e continuar lendo "1.162" na coluna. O total do banco
-                   * agora só aparece ao lado, e só quando o teto da coluna de
-                   * fato cortou alguém.
-                   */
-                  count={stageLeads.length}
-                  total={carregados}
-                  totalNoBanco={data.totalPorEtapa?.[s.id] ?? 0}
-                  index={idx}
-                  focused={idx === focusedCol}
-                >
-                  {stageLeads.map((l) => (
-                    <LeadCard
-                      key={l.id}
-                      lead={l}
-                      conversa={data.conversas?.[l.id] ?? null}
-                      esperandoDesde={esperando[l.id] ?? null}
-                      stageSlug={s.slug}
-                      stages={data.stages}
-                      profiles={data.profiles}
-                      executivoIds={data.executivoIds}
-                      onMoveTo={handleMoveTo}
-                      onUpdate={handleUpdateLead}
-                    />
-                  ))}
-                </Column>
-              );
-            })}
-        </div>
-        <DragOverlay>
-          {activeLead ? (
-            <LeadCard
-              lead={activeLead}
-              conversa={data.conversas?.[activeLead.id] ?? null}
-              esperandoDesde={esperando[activeLead.id] ?? null}
-              stageSlug={stageById.get(activeLead.stage_id ?? "")?.slug ?? ""}
-              stages={data.stages}
-              profiles={data.profiles}
-              executivoIds={data.executivoIds}
-              onMoveTo={handleMoveTo}
-              onUpdate={handleUpdateLead}
-              overlay
-            />
-          ) : null}
-        </DragOverlay>
-      </DndContext>
+      {vista === "lista" ? (
+        <TabelaDoQuadro
+          linhas={filtered}
+          vazio="Nenhum lead neste filtro."
+          onAbrir={(lead) =>
+            irParaLead({
+              to: "/lead/$id",
+              params: { id: lead.id },
+              search: { aba: "qualificacao" },
+            })
+          }
+          colunas={[
+            { id: "nome", titulo: "Nome", valor: (l) => l.name },
+            { id: "empresa", titulo: "Empresa", valor: (l) => l.company_name },
+            {
+              id: "etapa",
+              titulo: "Etapa",
+              valor: (l) => data.stages.find((s) => s.id === l.stage_id)?.name ?? "",
+            },
+            { id: "prioridade", titulo: "Prioridade", valor: (l) => PRIORITY_LABEL[l.priority] },
+            {
+              id: "responsavel",
+              titulo: "Responsável",
+              valor: (l) =>
+                data.profiles.find((p) => p.id === l.assigned_to)?.full_name ??
+                data.profiles.find((p) => p.id === l.assigned_to)?.email ??
+                "",
+            },
+          ]}
+        />
+      ) : (
+        <DndContext
+          sensors={sensors}
+          onDragStart={(e) => setActiveId(e.active.id as string)}
+          onDragEnd={onDragEnd}
+          onDragCancel={() => setActiveId(null)}
+        >
+          <div ref={scrollerRef} className="flex gap-2.5 overflow-x-auto px-4 pb-4">
+            {data.stages
+              .filter((s) => !etapasOcultas.has(s.id))
+              .map((s, idx) => {
+                // Quantos cards o servidor chegou a mandar desta etapa — comparado
+                // com o total do banco, é o que diz se o teto cortou alguém.
+                const carregados = data.leads.filter((l) => l.stage_id === s.id).length;
+                let stageLeads = filtered.filter((l) => l.stage_id === s.id);
+                if (s.slug === "novo") {
+                  stageLeads = [...stageLeads].sort((a, b) => {
+                    const fa = evaluateIcpFit(a).score;
+                    const fb = evaluateIcpFit(b).score;
+                    if (fb !== fa) return fb - fa;
+                    const ra = (a as { form_submitted_at?: string | null }).form_submitted_at;
+                    const rb = (b as { form_submitted_at?: string | null }).form_submitted_at;
+                    const ta = ra ? new Date(ra).getTime() : new Date(a.created_at).getTime();
+                    const tb = rb ? new Date(rb).getTime() : new Date(b.created_at).getTime();
+                    return tb - ta;
+                  });
+                }
+                // Lead esperando resposta no WhatsApp sobe para o topo da coluna.
+                stageLeads = comEsperandoNoTopo(stageLeads, esperando);
+                return (
+                  <Column
+                    key={s.id}
+                    stageId={s.id}
+                    name={s.slug === "novo" ? "Novo lead · Priorização" : s.name}
+                    color={s.color}
+                    /*
+                     * A contagem é a dos cards que estão na tela — era o total do
+                     * banco, e com qualquer filtro ligado ela mentia: filtrar um
+                     * dia e continuar lendo "1.162" na coluna. O total do banco
+                     * agora só aparece ao lado, e só quando o teto da coluna de
+                     * fato cortou alguém.
+                     */
+                    count={stageLeads.length}
+                    total={carregados}
+                    totalNoBanco={data.totalPorEtapa?.[s.id] ?? 0}
+                    index={idx}
+                    focused={idx === focusedCol}
+                  >
+                    {stageLeads.map((l) => (
+                      <LeadCard
+                        key={l.id}
+                        lead={l}
+                        conversa={data.conversas?.[l.id] ?? null}
+                        esperandoDesde={esperando[l.id] ?? null}
+                        stageSlug={s.slug}
+                        stages={data.stages}
+                        profiles={data.profiles}
+                        executivoIds={data.executivoIds}
+                        onMoveTo={handleMoveTo}
+                        onUpdate={handleUpdateLead}
+                      />
+                    ))}
+                  </Column>
+                );
+              })}
+          </div>
+          <DragOverlay>
+            {activeLead ? (
+              <LeadCard
+                lead={activeLead}
+                conversa={data.conversas?.[activeLead.id] ?? null}
+                esperandoDesde={esperando[activeLead.id] ?? null}
+                stageSlug={stageById.get(activeLead.stage_id ?? "")?.slug ?? ""}
+                stages={data.stages}
+                profiles={data.profiles}
+                executivoIds={data.executivoIds}
+                onMoveTo={handleMoveTo}
+                onUpdate={handleUpdateLead}
+                overlay
+              />
+            ) : null}
+          </DragOverlay>
+        </DndContext>
+      )}
 
       {showNew && (
         <NewLeadDialog

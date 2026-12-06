@@ -1,4 +1,4 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -49,6 +49,11 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { EtapasVisiveis, useEtapasOcultas } from "@/components/kanban/etapas-ocultas";
+import {
+  AlternarVistaDoQuadro,
+  TabelaDoQuadro,
+  useVistaDoQuadro,
+} from "@/components/quadros/vista-do-quadro";
 import { NovoNegocioButton } from "@/components/comercial/novo-negocio";
 import { useAuth } from "@/lib/use-auth";
 import { useSavedViews, ViewTabs, type SavedView } from "@/components/crm/list-controls";
@@ -157,6 +162,8 @@ const COR_TIPO: Record<string, string> = {
  * e quebra cada coluna pelo tipo de venda.
  */
 function PipelinePage() {
+  const irParaNegocio = useNavigate();
+  const [vista, setVista] = useVistaDoQuadro("comercial");
   const fn = useServerFn(listComercialDeals);
   const fnFiltro = useServerFn(interpretarFiltroDoPipeline);
   const [pipelineId, setPipelineId] = useState<string | undefined>(undefined);
@@ -483,6 +490,7 @@ function PipelinePage() {
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
+            <AlternarVistaDoQuadro valor={vista} onChange={setVista} />
             <NovoNegocioButton />
             <Select
               value={pipelineId ?? data?.pipelineId ?? ""}
@@ -617,6 +625,33 @@ function PipelinePage() {
             <>Nenhum negócio {mostrarFechados ? "" : "aberto "}neste tipo de venda.</>
           )}
         </p>
+      ) : vista === "lista" ? (
+        <TabelaDoQuadro
+          linhas={visiveis}
+          vazio="Nenhum negócio neste filtro."
+          onAbrir={(d) => irParaNegocio({ to: "/negocio/$id", params: { id: d.id } })}
+          colunas={[
+            { id: "nome", titulo: "Negócio", valor: (d) => d.nome },
+            { id: "empresa", titulo: "Empresa", valor: (d) => d.companies?.nome ?? "" },
+            {
+              id: "etapa",
+              titulo: "Etapa",
+              valor: (d) => stages.find((s) => s.id === d.stage_id)?.nome ?? "",
+            },
+            {
+              id: "valor",
+              titulo: "Valor",
+              valor: (d) => Number(d.amount ?? 0),
+              render: (d) => (Number(d.amount ?? 0) > 0 ? moeda(Number(d.amount)) : "—"),
+            },
+            {
+              id: "executivo",
+              titulo: "Responsável",
+              valor: (d) => (d.executivo_user_id ? (nomeDe.get(d.executivo_user_id) ?? "") : ""),
+            },
+            { id: "temperatura", titulo: "Temperatura", valor: (d) => d.temperatura },
+          ]}
+        />
       ) : (
         <div className="flex min-h-0 flex-1 gap-3 overflow-x-auto p-4 lg:p-6">
           {stagesVisiveis.map((s) => (

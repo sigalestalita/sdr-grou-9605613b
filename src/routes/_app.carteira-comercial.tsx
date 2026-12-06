@@ -1,4 +1,4 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -16,6 +16,11 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { EtapasVisiveis, useEtapasOcultas } from "@/components/kanban/etapas-ocultas";
+import {
+  AlternarVistaDoQuadro,
+  TabelaDoQuadro,
+  useVistaDoQuadro,
+} from "@/components/quadros/vista-do-quadro";
 
 export const Route = createFileRoute("/_app/carteira-comercial")({
   component: CarteiraPage,
@@ -30,6 +35,8 @@ const SEM_DONO = "__sem_dono__";
  * contas dele; venda nova nasce como negócio no funil de recompra/cross sell.
  */
 function CarteiraPage() {
+  const ir = useNavigate();
+  const [vista, setVista] = useVistaDoQuadro("carteira");
   const qc = useQueryClient();
   const fn = useServerFn(getCarteira);
   const moverFn = useServerFn(moverNaCarteira);
@@ -118,6 +125,7 @@ function CarteiraPage() {
             <SelectItem value="vencidas">Licença já vencida</SelectItem>
           </SelectContent>
         </Select>
+        <AlternarVistaDoQuadro valor={vista} onChange={setVista} />
         <EtapasVisiveis
           quadro="carteira-comercial"
           etapas={stages.map((s) => ({ id: s.id, nome: s.nome }))}
@@ -127,6 +135,32 @@ function CarteiraPage() {
 
       {isLoading ? (
         <p className="p-6 text-sm text-muted-foreground">Carregando carteira…</p>
+      ) : vista === "lista" ? (
+        <TabelaDoQuadro
+          linhas={cards}
+          vazio="Nenhuma conta neste filtro."
+          onAbrir={(c) => {
+            if (c.empresa.fichaCs) ir({ to: "/empresas/$uid", params: { uid: c.empresa.fichaCs } });
+          }}
+          colunas={[
+            { id: "empresa", titulo: "Empresa", valor: (c) => c.empresa.nome },
+            {
+              id: "etapa",
+              titulo: "Etapa",
+              valor: (c) => stages.find((s) => s.id === c.stageId)?.nome ?? "Sem etapa",
+            },
+            {
+              id: "dono",
+              titulo: "Dono",
+              valor: (c) => (c.ownerId ? (nomeDe.get(c.ownerId) ?? "") : ""),
+            },
+            {
+              id: "licenca",
+              titulo: "Licença",
+              valor: (c) => c.licencaVenceEm ?? "",
+            },
+          ]}
+        />
       ) : (
         <div className="flex min-h-0 flex-1 gap-3 overflow-x-auto p-4 lg:px-6">
           {colunas.map((col) => {
