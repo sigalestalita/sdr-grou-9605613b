@@ -1,9 +1,10 @@
 /*
  * A caixa ao vivo: escuta o realtime do backend e reordena a lista na hora.
  *
- * O nome do arquivo não usa ".client" de propósito: o build bloqueia todo import
- * de **/*.client.* no servidor, e as telas que usam isto são renderizadas lá.
- * Importar no servidor é seguro — o acesso ao browser acontece só dentro de useEffect.
+ * O nome do arquivo não usa ".client" de propósito: o build bloqueia no servidor
+ * todo import de módulo cujo nome tenha ".client" no meio, e as telas que usam
+ * isto são renderizadas no servidor. Importar lá é seguro — o acesso ao browser
+ * acontece só dentro de useEffect.
  */
 import { useEffect } from "react";
 import { useQueryClient, type QueryClient } from "@tanstack/react-query";
