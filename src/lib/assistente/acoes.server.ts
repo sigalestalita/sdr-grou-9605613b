@@ -350,7 +350,7 @@ async function criarNegocio(db: SupabaseClient, userId: string, a: Row) {
   return { ...r, link: `/negocio/${r.dealId}` };
 }
 
-async function definirItens(db: SupabaseClient, a: Row) {
+async function definirItens(db: SupabaseClient, userId: string, a: Row) {
   const { SalvarItensSchema, salvarItensNucleo } = await import("@/lib/catalogo.functions");
   const dealId = String(a.negocio_id ?? "");
   const brutos = (Array.isArray(a.itens) ? a.itens : []) as Row[];
@@ -395,7 +395,7 @@ async function definirItens(db: SupabaseClient, a: Row) {
     itens,
     valorImpostos: a.valor_impostos == null ? null : Number(a.valor_impostos),
   });
-  const r = await salvarItensNucleo(db, dados);
+  const r = await salvarItensNucleo(db, dados, userId);
   return { ...r, itens: itens.length, link: `/negocio/${dealId}` };
 }
 
@@ -613,7 +613,7 @@ export const FERRAMENTAS_ACOES = [
     function: {
       name: "definir_itens_negocio",
       description:
-        "Define (substitui) os itens do negócio: produto do catálogo pelo nome ou id (sem valor_unitario vale o preço de tabela), quantidade, desconto (pct ou valor), recorrência. Recalcula o valor do negócio. EXIGE confirmado: true.",
+        "Define (substitui) os itens do negócio: produto do catálogo pelo nome ou id (sem valor_unitario vale o preço de tabela), quantidade, desconto (pct ou valor), recorrência. Valor unitário diferente da tabela só para gestão e financeiro. Recalcula o valor do negócio. EXIGE confirmado: true.",
       parameters: {
         type: "object",
         properties: {
@@ -756,7 +756,7 @@ export async function executarAcao(
     case "criar_negocio":
       return criarNegocio(db, userId, a);
     case "definir_itens_negocio":
-      return definirItens(db, a);
+      return definirItens(db, userId, a);
     case "gerar_proposta":
       return gerarProposta(db, userId, a);
     case "catalogo_relatorios": {

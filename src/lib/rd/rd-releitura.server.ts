@@ -11,8 +11,9 @@ import { destinoDoFunilRd } from "./funis";
  *      fatias de algumas páginas (cursor next_page);
  *   2. transformar: atualiza os negócios comerciais do Compass em lotes,
  *      pulando campos marcados como 'manual' (mudados por alguém no Compass —
- *      trigger deals_marca_edicao_manual), sem reabrir negócio fechado aqui e
- *      sem regravar itens.
+ *      trigger deals_marca_edicao_manual), sem reabrir negócio fechado aqui.
+ *      Itens são regravados a partir do RD só quando não há proposta feita
+ *      no Compass e o valor não é manual.
  * Na primeira vez, antes do espelho novo, a fase "marcar" compara o Compass
  * com o espelho antigo (o da migração) e marca como 'manual' o que divergir:
  * são as edições feitas aqui desde então.

@@ -22,6 +22,7 @@ import { MAX_AVISOS_EMAILS, normalizarEmails } from "@/lib/propostas/avisos-emai
 import { valoresDosSlidesZ } from "@/lib/propostas/campo-valor-z";
 import { remetenteDaProposta } from "@/lib/propostas/remetente";
 import type { EtapaDoFunil } from "@/lib/comercial/etapa-proposta";
+import { notaDePropostaGerada } from "@/lib/comercial/notas-de-valor";
 import { desfechoDaProposta, tituloDaProposta, type Desfecho } from "@/lib/propostas/titulo";
 
 /*
@@ -520,6 +521,19 @@ export async function gerarPropostaNucleo(
     .select("id, token, numero")
     .single();
   if (error) throw new Error(error.message);
+  const criada = nova as { id: string; token: string; numero: number };
+  await db.from("deal_activities").insert({
+    deal_id: data.dealId,
+    tipo: "nota",
+    descricao: notaDePropostaGerada({
+      numero: criada.numero,
+      versao,
+      itens: conteudo.itens.length,
+      valor: conteudo.totais.final,
+    }),
+    author_id: userId,
+    occurred_at: new Date().toISOString(),
+  });
   // A versão nova substitui as anteriores que ainda não foram respondidas.
   await db
     .from("propostas")
@@ -527,7 +541,7 @@ export async function gerarPropostaNucleo(
     .eq("deal_id", data.dealId)
     .lt("versao", versao)
     .in("status", ["rascunho", "enviada", "visualizada"]);
-  return nova as { id: string; token: string; numero: number };
+  return criada;
 }
 
 /** O que o diálogo "Gerar proposta" precisa: contatos, modelos sugeridos, pagamento. */

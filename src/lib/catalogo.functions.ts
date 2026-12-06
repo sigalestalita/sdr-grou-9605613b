@@ -2,8 +2,15 @@ import { createServerFn } from "@tanstack/react-start";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
-import { podeFaturar } from "@/lib/faturamento/politica.server";
-import { carregarPolitica } from "@/lib/faturamento/politica.server";
+import { carregarPolitica, podeFaturar } from "@/lib/faturamento/politica.server";
+import { notaDeItens } from "@/lib/comercial/notas-de-valor";
+import { moedaComCentavos } from "@/lib/moeda-br";
+import {
+  composicaoIgual,
+  mudancasDePrecoUnitario,
+  precoUnitarioRecusado,
+  type LinhaSalva,
+} from "@/lib/catalogo/preco-unitario";
 import { totalRetencaoPct } from "@/lib/faturamento/politica";
 import {
   proposta,
@@ -121,10 +128,13 @@ export const getItensNegocio = createServerFn({ method: "GET" })
     ]);
     if (error) throw new Error(error.message);
     if (!deal) throw new Error("Negócio não encontrado");
+    const podeAlterarPreco = await podeFaturar(db, context.userId);
     const d = deal as Record<string, unknown>;
     // % de retenção da política do cliente, para sugerir os impostos.
     const pol = d.company_id ? await carregarPolitica(db, d.company_id as string) : null;
     return {
+      /** Gestão ou financeiro: pode digitar o valor unitário. Os demais usam a tabela. */
+      podeAlterarPreco,
       valor: Number(d.amount ?? 0),
       valorImpostos: d.valor_impostos == null ? null : Number(d.valor_impostos),
       retencaoPct: pol ? totalRetencaoPct(pol.efetiva) : 0,
@@ -187,14 +197,111 @@ export const SalvarItensSchema = z.object({
 });
 export type SalvarItensInput = z.infer<typeof SalvarItensSchema>;
 
-/** Núcleo (também usado pela assistente, com o acesso de quem pede). */
-export async function salvarItensNucleo(db: SupabaseClient, data: SalvarItensInput) {
+const comoLinha = (i: {
+  product_id: string | null;
+  nome: string;
+  quantidade: number;
+  valor_unitario: number;
+  desconto_tipo: string;
+  desconto: number;
+  recorrencia: string;
+}): LinhaSalva => ({
+  product_id: i.product_id,
+  nome: i.nome,
+  quantidade: Number(i.quantidade),
+  valor_unitario: Number(i.valor_unitario),
+  desconto_tipo: i.desconto_tipo === "valor" ? "valor" : "pct",
+  desconto: Number(i.desconto ?? 0),
+  recorrencia: i.recorrencia || "unico",
+});
+
+/**
+ * Núcleo (também usado pela assistente, com o acesso de quem pede).
+ * Gestão e financeiro podem mudar o valor unitário; os demais ficam no
+ * preço de tabela (ou no preço que a linha já tinha).
+ */
+export async function salvarItensNucleo(
+  db: SupabaseClient,
+  data: SalvarItensInput,
+  userId: string,
+) {
   const total = totalItens(data.itens);
   const p = proposta(total, data.valorImpostos);
+  const novos = data.itens.map(comoLinha);
+
+  const [
+    { data: antigos, error: errAntigos },
+    { data: negocio, error: errNegocio },
+    podeAlterarPreco,
+  ] = await Promise.all([
+    db
+      .from("deal_products")
+      .select(
+        "id, product_id, nome, quantidade, valor_unitario, desconto_tipo, desconto, recorrencia",
+      )
+      .eq("deal_id", data.dealId)
+      .order("ordem"),
+    db.from("deals").select("amount, valor_impostos").eq("id", data.dealId).maybeSingle(),
+    podeFaturar(db, userId),
+  ]);
+  if (errAntigos) throw new Error(errAntigos.message);
+  if (errNegocio) throw new Error(errNegocio.message);
+  const linhasAtuais = ((antigos ?? []) as Array<Record<string, unknown>>).map((i) =>
+    comoLinha({
+      product_id: (i.product_id as string | null) ?? null,
+      nome: String(i.nome ?? ""),
+      quantidade: Number(i.quantidade ?? 0),
+      valor_unitario: Number(i.valor_unitario ?? 0),
+      desconto_tipo: String(i.desconto_tipo ?? "pct"),
+      desconto: Number(i.desconto ?? 0),
+      recorrencia: String(i.recorrencia ?? "unico"),
+    }),
+  );
+  if (!podeAlterarPreco) {
+    const ids = [...new Set(novos.map((i) => i.product_id).filter((id): id is string => !!id))];
+    const tabela = new Map<string, number | null>();
+    if (ids.length) {
+      const { data: prods, error: pErr } = await db
+        .from("products")
+        .select("id, preco_tabela")
+        .in("id", ids);
+      if (pErr) throw new Error(pErr.message);
+      for (const prod of (prods ?? []) as Array<{ id: string; preco_tabela: number | null }>) {
+        tabela.set(prod.id, prod.preco_tabela == null ? null : Number(prod.preco_tabela));
+      }
+    }
+    const recusa = precoUnitarioRecusado(novos, linhasAtuais, tabela);
+    if (recusa) {
+      throw new Error(
+        `Só a gestão e o financeiro alteram o valor unitário de "${recusa.nome}" (pedido ${moedaComCentavos(recusa.pedido)}; preço de tabela ${moedaComCentavos(recusa.esperado)}).`,
+      );
+    }
+  }
+
+  const deal = negocio as { amount?: number | null; valor_impostos?: number | null } | null;
+  const valorAntes = Number(deal?.amount ?? 0);
+  const valorDepois = novos.length > 0 ? total : valorAntes;
+  const linhasMudaram = !composicaoIgual(linhasAtuais, novos);
+  const unitarios = podeAlterarPreco ? mudancasDePrecoUnitario(linhasAtuais, novos) : [];
+  const nota = notaDeItens({
+    antes: valorAntes,
+    depois: valorDepois,
+    qtd: novos.length,
+    linhasMudaram,
+    unitarios,
+  });
+  const impAntes = deal?.valor_impostos == null ? null : Number(deal.valor_impostos);
+  const impDepois = data.valorImpostos == null ? null : p.impostos;
+  const impostosIguais =
+    (impAntes == null && impDepois == null) ||
+    (impAntes != null &&
+      impDepois != null &&
+      Math.round(impAntes * 100) === Math.round(impDepois * 100));
+  // Nada mudou: não regrava (e não anota). Imposto sozinho ainda grava, sem nota de valor.
+  if (!linhasMudaram && impostosIguais) return { ok: true, ...p };
 
   // Grava os novos antes de apagar os antigos: se a gravação falhar, o
   // negócio não fica sem itens.
-  const { data: antigos } = await db.from("deal_products").select("id").eq("deal_id", data.dealId);
   if (data.itens.length > 0) {
     const { error } = await db.from("deal_products").insert(
       data.itens.map((i, idx) => ({
@@ -212,7 +319,7 @@ export async function salvarItensNucleo(db: SupabaseClient, data: SalvarItensInp
     );
     if (error) throw new Error(error.message);
   }
-  const idsAntigos = ((antigos ?? []) as Array<{ id: string }>).map((a) => a.id);
+  const idsAntigos = ((antigos ?? []) as Array<{ id: string }>).map((a) => a.id).filter(Boolean);
   if (idsAntigos.length > 0) {
     const { error: delErr } = await db.from("deal_products").delete().in("id", idsAntigos);
     if (delErr) throw new Error(delErr.message);
@@ -229,6 +336,15 @@ export async function salvarItensNucleo(db: SupabaseClient, data: SalvarItensInp
   }
   const { error } = await db.from("deals").update(patch).eq("id", data.dealId);
   if (error) throw new Error(error.message);
+  if (nota) {
+    await db.from("deal_activities").insert({
+      deal_id: data.dealId,
+      tipo: "nota",
+      descricao: nota,
+      author_id: userId,
+      occurred_at: new Date().toISOString(),
+    });
+  }
   return { ok: true, ...p };
 }
 
@@ -239,7 +355,9 @@ export async function salvarItensNucleo(db: SupabaseClient, data: SalvarItensInp
 export const salvarItensNegocio = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d) => SalvarItensSchema.parse(d))
-  .handler(async ({ data, context }) => salvarItensNucleo(solto(context.supabase), data));
+  .handler(async ({ data, context }) =>
+    salvarItensNucleo(solto(context.supabase), data, context.userId),
+  );
 
 // ---------------------------------------------------------------------------
 // Realizado dividido (tela de metas)

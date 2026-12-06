@@ -41,7 +41,16 @@ const ROTULO = Object.fromEntries(CLASSIFICACOES.map((c) => [c.v, c.rotulo]));
  * confirma o cliente: CPF/CNPJ, regime, município e a categoria especial de
  * ISS (só Porto Alegre). "Usar na proposta" grava no negócio.
  */
-export function CalculadoraImpostos({ dealId, onClose }: { dealId: string; onClose: () => void }) {
+export function CalculadoraImpostos({
+  dealId,
+  onClose,
+  podeAlterarPreco = false,
+}: {
+  dealId: string;
+  onClose: () => void;
+  /** Gestão ou financeiro: pode subir o valor unitário para chegar num líquido. */
+  podeAlterarPreco?: boolean;
+}) {
   const qc = useQueryClient();
   const dadosFn = useServerFn(dadosImpostos);
   const cnpjFn = useServerFn(consultarCnpj);
@@ -294,36 +303,45 @@ export function CalculadoraImpostos({ dealId, onClose }: { dealId: string; onClo
             </dl>
             <div className="space-y-2 rounded-lg border p-3 text-[13px]">
               <p className="font-medium">Partir do valor líquido</p>
-              <p className="text-[12px] text-muted-foreground">
-                Quando o cliente fixa quanto vai pagar líquido: informe o valor e o Compass calcula
-                o bruto da proposta (os itens sobem na mesma proporção).
-              </p>
-              <div className="flex flex-wrap items-center gap-2">
-                <CurrencyInput
-                  value={liquidoPedido}
-                  vazio="nulo"
-                  onValueChange={setLiquidoPedido}
-                  placeholder="0,00"
-                  aria-label="Líquido desejado"
-                  className="h-8 w-48"
-                />
-                {simulacao && (
-                  <span className="text-[12px]">
-                    Bruto necessário <strong>{moedaBr(simulacao.resultado.bruto)}</strong> ·
-                    impostos {moedaBr(simulacao.resultado.impostos)} · líquido{" "}
-                    {moedaBr(simulacao.resultado.liquido)}
-                  </span>
-                )}
-              </div>
-              {simulacao && (
-                <Button
-                  size="sm"
-                  variant="outline"
-                  disabled={!!falta || ajustar.isPending}
-                  onClick={() => ajustar.mutate()}
-                >
-                  {ajustar.isPending ? "Ajustando…" : "Ajustar os itens para este líquido"}
-                </Button>
+              {podeAlterarPreco ? (
+                <>
+                  <p className="text-[12px] text-muted-foreground">
+                    Quando o cliente fixa quanto vai pagar líquido: informe o valor e o Compass
+                    calcula o bruto da proposta (os itens sobem na mesma proporção).
+                  </p>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <CurrencyInput
+                      value={liquidoPedido}
+                      vazio="nulo"
+                      onValueChange={setLiquidoPedido}
+                      placeholder="0,00"
+                      aria-label="Líquido desejado"
+                      className="h-8 w-48"
+                    />
+                    {simulacao && (
+                      <span className="text-[12px]">
+                        Bruto necessário <strong>{moedaBr(simulacao.resultado.bruto)}</strong> ·
+                        impostos {moedaBr(simulacao.resultado.impostos)} · líquido{" "}
+                        {moedaBr(simulacao.resultado.liquido)}
+                      </span>
+                    )}
+                  </div>
+                  {simulacao && (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      disabled={!!falta || ajustar.isPending}
+                      onClick={() => ajustar.mutate()}
+                    >
+                      {ajustar.isPending ? "Ajustando…" : "Ajustar os itens para este líquido"}
+                    </Button>
+                  )}
+                </>
+              ) : (
+                <p className="text-[12px] text-muted-foreground">
+                  Subir o valor unitário para chegar num líquido é da gestão e do financeiro. O
+                  preço de tabela fica travado.
+                </p>
               )}
             </div>
             {r.semClassificacao > 0 && (

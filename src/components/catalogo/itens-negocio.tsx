@@ -155,6 +155,12 @@ export function ItensNegocio({ dealId, editavel }: { dealId: string; editavel: b
   return (
     <section className="surface-panel space-y-3 p-4">
       <p className="section-label">Itens da proposta</p>
+      {editavel && data.podeAlterarPreco === false && (
+        <p className="text-[11px] text-muted-foreground">
+          O valor unitário é o preço de tabela. Só a gestão e o financeiro alteram esse preço;
+          quantidade e desconto continuam editáveis.
+        </p>
+      )}
       {atual.length === 0 && (
         <p className="text-[12px] text-muted-foreground">
           Sem itens: o valor do negócio entra como “sem tipo” na meta. Adicione do catálogo para
@@ -192,9 +198,13 @@ export function ItensNegocio({ dealId, editavel }: { dealId: string; editavel: b
                 className="h-8"
                 value={l.valor_unitario}
                 vazio="zero"
-                disabled={!editavel}
+                disabled={!editavel || !data.podeAlterarPreco}
                 onValueChange={(v) => muda(idx, { valor_unitario: v ?? 0 })}
-                title="Valor unitário"
+                title={
+                  data.podeAlterarPreco
+                    ? "Valor unitário"
+                    : "Preço de tabela. Só a gestão e o financeiro alteram o valor unitário."
+                }
               />
               <span className="min-w-[7rem] shrink-0 text-right tabular-nums">
                 {moedaComCentavos(totalItem(l))}
@@ -373,7 +383,13 @@ export function ItensNegocio({ dealId, editavel }: { dealId: string; editavel: b
           {salvar.isPending ? "Salvando…" : "Salvar itens"}
         </Button>
       )}
-      {calculando && <CalculadoraImpostos dealId={dealId} onClose={() => setCalculando(false)} />}
+      {calculando && (
+        <CalculadoraImpostos
+          dealId={dealId}
+          podeAlterarPreco={!!data.podeAlterarPreco}
+          onClose={() => setCalculando(false)}
+        />
+      )}
     </section>
   );
 }
