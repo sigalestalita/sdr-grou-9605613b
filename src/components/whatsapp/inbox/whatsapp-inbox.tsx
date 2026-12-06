@@ -24,7 +24,7 @@ import {
 } from "@/components/ui/sheet";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { useAuth } from "@/lib/use-auth";
-import { useCaixaAoVivo } from "@/lib/whatsapp/caixa-ao-vivo.client";
+import { useCaixaAoVivo } from "@/lib/whatsapp/caixa-ao-vivo.realtime";
 import {
   assignConversation,
   assumeConversation,
