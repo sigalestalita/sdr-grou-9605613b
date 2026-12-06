@@ -40,6 +40,9 @@ export type AgendaEvento = {
   leadId: string | null;
   dealId: string | null;
   cancelado: boolean;
+  /** Resultado da reunião que o SDR marcou, quando o executivo já registrou. */
+  resultado?: string | null;
+  temperatura?: string | null;
 };
 
 /** Quem é executivo comercial: o papel derivado dos vínculos de time. */
@@ -110,6 +113,7 @@ export const getComercialAgenda = createServerFn({ method: "GET" })
         supabaseAdmin
           .from("deals")
           .select("id, nome, executivo_user_id, reuniao_em, companies:company_id(nome)")
+          .is("absorvido_por", null)
           .in("executivo_user_id", alvos)
           .gte("reuniao_em", data.from)
           .lte("reuniao_em", data.to),
@@ -170,10 +174,38 @@ export const getComercialAgenda = createServerFn({ method: "GET" })
       });
     }
 
+    const qualificacao = new Map<string, { resultado: string | null; temperatura: string | null }>();
+    const idsLead = (leads ?? []).map((l) => l.id as string);
+    if (idsLead.length) {
+      const extra = await (supabaseAdmin.from("leads") as unknown as {
+        select: (c: string) => {
+          in: (col: string, ids: string[]) => Promise<{
+            data: Array<{
+              id: string;
+              meeting_resultado: string | null;
+              meeting_temperatura: string | null;
+            }> | null;
+            error: { message: string } | null;
+          }>;
+        };
+      })
+        .select("id, meeting_resultado, meeting_temperatura")
+        .in("id", idsLead);
+      if (!extra.error) {
+        for (const r of extra.data ?? []) {
+          qualificacao.set(r.id, {
+            resultado: r.meeting_resultado,
+            temperatura: r.meeting_temperatura,
+          });
+        }
+      }
+    }
+
     for (const l of leads ?? []) {
       if (!l.meeting_at) continue;
       const inicio = new Date(l.meeting_at as string);
       const min = (l.meeting_duration_min as number | null) ?? 60;
+      const q = qualificacao.get(l.id as string);
       eventos.push({
         id: `l:${l.id}`,
         executivoId: l.executivo_id as string,
@@ -188,6 +220,8 @@ export const getComercialAgenda = createServerFn({ method: "GET" })
         leadId: l.id as string,
         dealId: (l.deal_id as string | null) ?? null,
         cancelado: false,
+        resultado: q?.resultado ?? null,
+        temperatura: q?.temperatura ?? null,
       });
     }
 

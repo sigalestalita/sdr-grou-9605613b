@@ -1,5 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { ContasComAlerta } from "@/components/inicio/contas-com-alerta";
+import { FaixaMetasSdr, TabelaMetasNoInicio } from "@/components/sdr/metas-sdr";
 import { OkrsNoInicio } from "@/components/okrs/okrs-no-inicio";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -248,6 +249,9 @@ function WelcomePage() {
 
       {/* ---------------- SDR ---------------- */}
       {d?.sdr && (
+        <FaixaMetasSdr userId={viewingSelf ? undefined : d.viewing.id} />
+      )}
+      {d?.sdr && (
         <Section
           icon={KanbanSquare}
           title={`SDR · ${PERIOD_LABEL[period].toLowerCase()}`}
@@ -399,6 +403,7 @@ function WelcomePage() {
               </table>
             </div>
           )}
+          <TabelaMetasNoInicio />
         </Section>
       )}
 

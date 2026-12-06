@@ -55,6 +55,7 @@ import {
   useVistaDoQuadro,
 } from "@/components/quadros/vista-do-quadro";
 import { NovoNegocioButton } from "@/components/comercial/novo-negocio";
+import { BotaoMesclar } from "@/components/mescla/mesclar-dialog";
 import { useAuth } from "@/lib/use-auth";
 import { useSavedViews, ViewTabs, type SavedView } from "@/components/crm/list-controls";
 import {
@@ -176,6 +177,7 @@ function PipelinePage() {
   const [mostrarCongelados, setMostrarCongelados] = useState(false);
   // Novo × carteira (up-sell, cross-sell): vale em qualquer funil.
   const [tipoNegocio, setTipoNegocio] = useState<FiltroDeTipo>("todos");
+  const [marcados, setMarcados] = useState<Set<string>>(new Set());
   const chaveVista = `${pipelineId ?? ""}|${executivo}|${mostrarFechados}|${mostrarCongelados}|${tipoNegocio}|${JSON.stringify(filtros)}`;
   const { user } = useAuth();
   const visoes = useSavedViews<VisaoPipeline>("pipeline-comercial", VISOES_PADRAO);
@@ -491,6 +493,17 @@ function PipelinePage() {
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <AlternarVistaDoQuadro valor={vista} onChange={setVista} />
+            <BotaoMesclar
+              entidade="negocio"
+              rotulo={marcados.size > 1 ? `Mesclar ${marcados.size}` : "Mesclar"}
+              selecionados={visiveis
+                .filter((d) => marcados.has(d.id))
+                .map((d) => ({
+                  id: d.id,
+                  nome: d.nome ?? "Negócio",
+                  detalhe: d.companies?.nome ?? undefined,
+                }))}
+            />
             <NovoNegocioButton />
             <Select
               value={pipelineId ?? data?.pipelineId ?? ""}
@@ -630,6 +643,16 @@ function PipelinePage() {
           linhas={visiveis}
           vazio="Nenhum negócio neste filtro."
           onAbrir={(d) => irParaNegocio({ to: "/negocio/$id", params: { id: d.id } })}
+          selecao={{
+            marcados,
+            onToggle: (d) =>
+              setMarcados((atual) => {
+                const proximo = new Set(atual);
+                if (proximo.has(d.id)) proximo.delete(d.id);
+                else proximo.add(d.id);
+                return proximo;
+              }),
+          }}
           colunas={[
             { id: "nome", titulo: "Negócio", valor: (d) => d.nome },
             { id: "empresa", titulo: "Empresa", valor: (d) => d.companies?.nome ?? "" },

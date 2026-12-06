@@ -29,6 +29,7 @@ import { Route as AppComercialAgendaRouteImport } from './routes/_app.comercial-
 import { Route as AppComercialAnaliseRouteImport } from './routes/_app.comercial-analise'
 import { Route as AppComercialMetasRouteImport } from './routes/_app.comercial-metas'
 import { Route as AppComercialPipelineRouteImport } from './routes/_app.comercial-pipeline'
+import { Route as AppComercialPrevisaoRouteImport } from './routes/_app.comercial-previsao'
 import { Route as AppComissaoRouteImport } from './routes/_app.comissao'
 import { Route as AppConfiguracoesRouteImport } from './routes/_app.configuracoes'
 import { Route as AppContatosRouteImport } from './routes/_app.contatos'
@@ -67,6 +68,7 @@ import { Route as AppRelatoriosRouteImport } from './routes/_app.relatorios'
 import { Route as AppRenovacoesRouteImport } from './routes/_app.renovacoes'
 import { Route as AppRequerimentosRouteImport } from './routes/_app.requerimentos'
 import { Route as AppRevisaoValoresRouteImport } from './routes/_app.revisao-valores'
+import { Route as AppSdrMetasRouteImport } from './routes/_app.sdr-metas'
 import { Route as AppTarefasRouteImport } from './routes/_app.tarefas'
 import { Route as AppTurmasRouteImport } from './routes/_app.turmas'
 import { Route as AppUsoRouteImport } from './routes/_app.uso'
@@ -244,6 +246,11 @@ const AppComercialMetasRoute = AppComercialMetasRouteImport.update({
 const AppComercialPipelineRoute = AppComercialPipelineRouteImport.update({
   id: '/comercial-pipeline',
   path: '/comercial-pipeline',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppComercialPrevisaoRoute = AppComercialPrevisaoRouteImport.update({
+  id: '/comercial-previsao',
+  path: '/comercial-previsao',
   getParentRoute: () => AppRoute,
 } as any)
 const AppComissaoRoute = AppComissaoRouteImport.update({
@@ -434,6 +441,11 @@ const AppRequerimentosRoute = AppRequerimentosRouteImport.update({
 const AppRevisaoValoresRoute = AppRevisaoValoresRouteImport.update({
   id: '/revisao-valores',
   path: '/revisao-valores',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppSdrMetasRoute = AppSdrMetasRouteImport.update({
+  id: '/sdr-metas',
+  path: '/sdr-metas',
   getParentRoute: () => AppRoute,
 } as any)
 const AppTarefasRoute = AppTarefasRouteImport.update({
@@ -887,6 +899,7 @@ export interface FileRoutesByFullPath {
   '/comercial-analise': typeof AppComercialAnaliseRoute
   '/comercial-metas': typeof AppComercialMetasRoute
   '/comercial-pipeline': typeof AppComercialPipelineRoute
+  '/comercial-previsao': typeof AppComercialPrevisaoRoute
   '/comissao': typeof AppComissaoRoute
   '/configuracoes': typeof AppConfiguracoesRoute
   '/contatos': typeof AppContatosRoute
@@ -925,6 +938,7 @@ export interface FileRoutesByFullPath {
   '/renovacoes': typeof AppRenovacoesRoute
   '/requerimentos': typeof AppRequerimentosRoute
   '/revisao-valores': typeof AppRevisaoValoresRoute
+  '/sdr-metas': typeof AppSdrMetasRoute
   '/tarefas': typeof AppTarefasRoute
   '/turmas': typeof AppTurmasRoute
   '/uso': typeof AppUsoRoute
@@ -1025,6 +1039,7 @@ export interface FileRoutesByTo {
   '/comercial-analise': typeof AppComercialAnaliseRoute
   '/comercial-metas': typeof AppComercialMetasRoute
   '/comercial-pipeline': typeof AppComercialPipelineRoute
+  '/comercial-previsao': typeof AppComercialPrevisaoRoute
   '/comissao': typeof AppComissaoRoute
   '/configuracoes': typeof AppConfiguracoesRoute
   '/contatos': typeof AppContatosRoute
@@ -1062,6 +1077,7 @@ export interface FileRoutesByTo {
   '/renovacoes': typeof AppRenovacoesRoute
   '/requerimentos': typeof AppRequerimentosRoute
   '/revisao-valores': typeof AppRevisaoValoresRoute
+  '/sdr-metas': typeof AppSdrMetasRoute
   '/tarefas': typeof AppTarefasRoute
   '/turmas': typeof AppTurmasRoute
   '/uso': typeof AppUsoRoute
@@ -1163,6 +1179,7 @@ export interface FileRoutesById {
   '/_app/comercial-analise': typeof AppComercialAnaliseRoute
   '/_app/comercial-metas': typeof AppComercialMetasRoute
   '/_app/comercial-pipeline': typeof AppComercialPipelineRoute
+  '/_app/comercial-previsao': typeof AppComercialPrevisaoRoute
   '/_app/comissao': typeof AppComissaoRoute
   '/_app/configuracoes': typeof AppConfiguracoesRoute
   '/_app/contatos': typeof AppContatosRoute
@@ -1201,6 +1218,7 @@ export interface FileRoutesById {
   '/_app/renovacoes': typeof AppRenovacoesRoute
   '/_app/requerimentos': typeof AppRequerimentosRoute
   '/_app/revisao-valores': typeof AppRevisaoValoresRoute
+  '/_app/sdr-metas': typeof AppSdrMetasRoute
   '/_app/tarefas': typeof AppTarefasRoute
   '/_app/turmas': typeof AppTurmasRoute
   '/_app/uso': typeof AppUsoRoute
@@ -1303,6 +1321,7 @@ export interface FileRouteTypes {
     | '/comercial-analise'
     | '/comercial-metas'
     | '/comercial-pipeline'
+    | '/comercial-previsao'
     | '/comissao'
     | '/configuracoes'
     | '/contatos'
@@ -1341,6 +1360,7 @@ export interface FileRouteTypes {
     | '/renovacoes'
     | '/requerimentos'
     | '/revisao-valores'
+    | '/sdr-metas'
     | '/tarefas'
     | '/turmas'
     | '/uso'
@@ -1441,6 +1461,7 @@ export interface FileRouteTypes {
     | '/comercial-analise'
     | '/comercial-metas'
     | '/comercial-pipeline'
+    | '/comercial-previsao'
     | '/comissao'
     | '/configuracoes'
     | '/contatos'
@@ -1478,6 +1499,7 @@ export interface FileRouteTypes {
     | '/renovacoes'
     | '/requerimentos'
     | '/revisao-valores'
+    | '/sdr-metas'
     | '/tarefas'
     | '/turmas'
     | '/uso'
@@ -1578,6 +1600,7 @@ export interface FileRouteTypes {
     | '/_app/comercial-analise'
     | '/_app/comercial-metas'
     | '/_app/comercial-pipeline'
+    | '/_app/comercial-previsao'
     | '/_app/comissao'
     | '/_app/configuracoes'
     | '/_app/contatos'
@@ -1616,6 +1639,7 @@ export interface FileRouteTypes {
     | '/_app/renovacoes'
     | '/_app/requerimentos'
     | '/_app/revisao-valores'
+    | '/_app/sdr-metas'
     | '/_app/tarefas'
     | '/_app/turmas'
     | '/_app/uso'
@@ -1898,6 +1922,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppComercialPipelineRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/comercial-previsao': {
+      id: '/_app/comercial-previsao'
+      path: '/comercial-previsao'
+      fullPath: '/comercial-previsao'
+      preLoaderRoute: typeof AppComercialPrevisaoRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/comissao': {
       id: '/_app/comissao'
       path: '/comissao'
@@ -2162,6 +2193,13 @@ declare module '@tanstack/react-router' {
       path: '/revisao-valores'
       fullPath: '/revisao-valores'
       preLoaderRoute: typeof AppRevisaoValoresRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/sdr-metas': {
+      id: '/_app/sdr-metas'
+      path: '/sdr-metas'
+      fullPath: '/sdr-metas'
+      preLoaderRoute: typeof AppSdrMetasRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/tarefas': {
@@ -2806,6 +2844,7 @@ interface AppRouteChildren {
   AppComercialAnaliseRoute: typeof AppComercialAnaliseRoute
   AppComercialMetasRoute: typeof AppComercialMetasRoute
   AppComercialPipelineRoute: typeof AppComercialPipelineRoute
+  AppComercialPrevisaoRoute: typeof AppComercialPrevisaoRoute
   AppComissaoRoute: typeof AppComissaoRoute
   AppConfiguracoesRoute: typeof AppConfiguracoesRoute
   AppContatosRoute: typeof AppContatosRoute
@@ -2844,6 +2883,7 @@ interface AppRouteChildren {
   AppRenovacoesRoute: typeof AppRenovacoesRoute
   AppRequerimentosRoute: typeof AppRequerimentosRoute
   AppRevisaoValoresRoute: typeof AppRevisaoValoresRoute
+  AppSdrMetasRoute: typeof AppSdrMetasRoute
   AppTarefasRoute: typeof AppTarefasRoute
   AppTurmasRoute: typeof AppTurmasRoute
   AppUsoRoute: typeof AppUsoRoute
@@ -2872,6 +2912,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppComercialAnaliseRoute: AppComercialAnaliseRoute,
   AppComercialMetasRoute: AppComercialMetasRoute,
   AppComercialPipelineRoute: AppComercialPipelineRoute,
+  AppComercialPrevisaoRoute: AppComercialPrevisaoRoute,
   AppComissaoRoute: AppComissaoRoute,
   AppConfiguracoesRoute: AppConfiguracoesRoute,
   AppContatosRoute: AppContatosRoute,
@@ -2910,6 +2951,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppRenovacoesRoute: AppRenovacoesRoute,
   AppRequerimentosRoute: AppRequerimentosRoute,
   AppRevisaoValoresRoute: AppRevisaoValoresRoute,
+  AppSdrMetasRoute: AppSdrMetasRoute,
   AppTarefasRoute: AppTarefasRoute,
   AppTurmasRoute: AppTurmasRoute,
   AppUsoRoute: AppUsoRoute,

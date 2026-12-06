@@ -1,6 +1,7 @@
 import { createFileRoute, Link, useNavigate, useParams } from "@tanstack/react-router";
 import { Voltar, useVoltar } from "@/components/voltar";
 import { ReunioesDoNegocio } from "@/components/reunioes-analisadas";
+import { ResultadoNaFichaDoNegocio } from "@/components/sdr/registrar-resultado";
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -42,6 +43,7 @@ import {
 } from "@/lib/faturamento/politica";
 import { PoliticaFaturamentoCard } from "@/components/faturamento/politica-card";
 import { ContaAzulDoNegocio } from "@/components/faturamento/conta-azul";
+import { BotaoMesclar, FaixaArquivado } from "@/components/mescla/mesclar-dialog";
 import { RateioCnpjs } from "@/components/faturamento/jornada";
 import { ultimoGanhoDaEmpresa } from "@/lib/jornada-faturamento.functions";
 import { FaturamentoDoNegocio } from "@/components/faturamento/faturamento-do-negocio";
@@ -149,6 +151,7 @@ function NegocioPage() {
     qc.invalidateQueries({ queryKey: ["comercial"] });
     qc.invalidateQueries({ queryKey: ["comercial-pipeline"] });
     qc.invalidateQueries({ queryKey: ["comercial-fila"] });
+    qc.invalidateQueries({ queryKey: ["previsao"] });
   };
 
   const registrar = useMutation({
@@ -255,6 +258,7 @@ function NegocioPage() {
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
+            <BotaoMesclar entidade="negocio" registro={{ id, nome: String(n.nome ?? "Negócio") }} />
             <AlternarVistaDaFicha />
             {!aberto && (
               <Badge
@@ -315,6 +319,8 @@ function NegocioPage() {
               ))}
           </div>
         </header>
+
+        <FaixaArquivado entidade="negocio" id={id} />
 
         {aberto && n.congelado_ate ? (
           <FaixaCongelado
@@ -472,7 +478,8 @@ function NegocioPage() {
                           <p className="text-[12px] font-medium">
                             {a.tipo === "etapa"
                               ? `Mudou de etapa${a.deEtapa ? ` · ${a.deEtapa}` : ""} → ${a.paraEtapa ?? "—"}`
-                              : (TIPOS_ATIVIDADE.find((t) => t.valor === a.tipo)?.rotulo ?? a.tipo)}
+                              : (TIPOS_ATIVIDADE.find((t) => t.valor === a.tipo)?.rotulo ??
+                                (a.tipo === "mescla" ? "Mescla" : a.tipo))}
                           </p>
                           {a.descricao && (
                             <p className="mt-0.5 whitespace-pre-wrap text-[12px] leading-relaxed text-muted-foreground">
@@ -563,6 +570,29 @@ function NegocioPage() {
                   </div>
                 </div>
 
+                {aberto && "previsao_fechamento" in n && (
+                  <div className="space-y-1">
+                    <Label className="text-[11px]">Previsão de fechamento</Label>
+                    <Input
+                      type="date"
+                      key={String(n.previsao_fechamento ?? "")}
+                      defaultValue={
+                        n.previsao_fechamento ? String(n.previsao_fechamento).slice(0, 10) : ""
+                      }
+                      onBlur={(e) => {
+                        const v = e.target.value || null;
+                        const atual = n.previsao_fechamento
+                          ? String(n.previsao_fechamento).slice(0, 10)
+                          : null;
+                        if (v !== atual) salvarCampo.mutate({ previsao_fechamento: v });
+                      }}
+                    />
+                    <p className="text-[10px] text-muted-foreground">
+                      Mês em que este negócio deve fechar. Entra na previsão de vendas.
+                    </p>
+                  </div>
+                )}
+
                 {n.reuniao_em || mostrarReuniao ? (
                   <div className="space-y-1">
                     <Label className="text-[11px]">Reunião marcada</Label>
@@ -591,6 +621,8 @@ function NegocioPage() {
                     + adicionar reunião marcada
                   </button>
                 )}
+
+                <ResultadoNaFichaDoNegocio dealId={id} />
 
                 <dl className="space-y-1 text-[11px] text-muted-foreground">
                   {etapaAtual && (

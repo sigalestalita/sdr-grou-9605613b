@@ -1,4 +1,5 @@
 import { CicloDeVidaDaEmpresa } from "@/components/empresa/ciclo-de-vida";
+import { BotaoMesclar, FaixaArquivado } from "@/components/mescla/mesclar-dialog";
 import { useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -72,9 +73,10 @@ const ICONE: Record<string, typeof StickyNote> = {
   email: Mail,
   reuniao: Users,
 };
-const ROTULO_ATIVIDADE: Record<string, string> = Object.fromEntries(
-  TIPOS_ATIVIDADE_EMPRESA.map((t) => [t.valor, t.rotulo]),
-);
+const ROTULO_ATIVIDADE: Record<string, string> = {
+  ...Object.fromEntries(TIPOS_ATIVIDADE_EMPRESA.map((t) => [t.valor, t.rotulo])),
+  mescla: "Mescla",
+};
 const TIPO_EMPRESA: Record<string, string> = {
   empresa: "Empresa",
   pessoa_fisica: "Pessoa física",
@@ -233,6 +235,11 @@ export function FichaDaEmpresa({ companyId }: { companyId: string }) {
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <AlternarVistaDaFicha />
+            <BotaoMesclar
+              entidade="empresa"
+              registro={{ id: e.id, nome: e.nome }}
+              ocultar={e.tipo_lead === "consultoria"}
+            />
             <NovoNegocioButton
               variant="outline"
               className="h-8"
@@ -249,6 +256,8 @@ export function FichaDaEmpresa({ companyId }: { companyId: string }) {
             </Button>
           </div>
         </div>
+
+        <FaixaArquivado entidade="empresa" id={e.id} />
 
         <ResumoDaConta companyId={companyId} />
 

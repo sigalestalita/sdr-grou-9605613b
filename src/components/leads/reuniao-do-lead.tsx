@@ -8,6 +8,7 @@ import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { MeetingInviteDialog } from "@/components/leads/meeting-invite-dialog";
+import { RegistrarResultadoReuniao } from "@/components/sdr/registrar-resultado";
 import { getExecutivoAvailability } from "@/lib/meeting-invite.functions";
 
 /*
@@ -193,6 +194,13 @@ export function ReuniaoDoLead({
           )}
         </div>
       </div>
+
+      {meetingAt && (
+        <div className="mt-4 border-t pt-3">
+          <p className="mb-2 text-[12px] font-medium">Resultado para a meta da SDR</p>
+          <RegistrarResultadoReuniao leadId={lead.id} />
+        </div>
+      )}
 
       <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t pt-3">
         <span className="text-[12px] text-muted-foreground">

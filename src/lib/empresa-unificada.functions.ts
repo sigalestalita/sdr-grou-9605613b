@@ -84,6 +84,7 @@ async function tudoDaEmpresaHandler(
           "id, nome, status, amount, stage_id, executivo_user_id, owner_user_id, closed_at, created_at, congelado_ate",
         )
         .eq("company_id", companyId)
+        .is("absorvido_por", null)
         .order("created_at", { ascending: false })
         .limit(50),
       sb

@@ -78,11 +78,14 @@ export function TabelaDoQuadro<T extends { id: string }>({
   colunas,
   onAbrir,
   vazio = "Nada neste filtro.",
+  selecao,
 }: {
   linhas: T[];
   colunas: ColunaDaLista<T>[];
   onAbrir?: (row: T) => void;
   vazio?: string;
+  /** Marca linhas para uma ação da tela (mesclar, por exemplo). O clique na caixa não abre o registro. */
+  selecao?: { marcados: ReadonlySet<string>; onToggle: (row: T) => void };
 }) {
   const [ordem, setOrdem] = useState<{ id: string; dir: Direcao } | null>(null);
   const coluna = colunas.find((c) => c.id === ordem?.id);
@@ -101,6 +104,7 @@ export function TabelaDoQuadro<T extends { id: string }>({
       <table data-slot="table" className="data-table">
         <thead>
           <tr>
+            {selecao && <th className="w-8" />}
             {colunas.map((c) => (
               <th key={c.id}>
                 <button type="button" className="font-semibold" onClick={() => ordenar(c.id)}>
@@ -118,6 +122,16 @@ export function TabelaDoQuadro<T extends { id: string }>({
               className={onAbrir ? "cursor-pointer" : undefined}
               onClick={onAbrir ? () => onAbrir(row) : undefined}
             >
+              {selecao && (
+                <td onClick={(e) => e.stopPropagation()} onAuxClick={(e) => e.stopPropagation()}>
+                  <input
+                    type="checkbox"
+                    aria-label="Selecionar"
+                    checked={selecao.marcados.has(row.id)}
+                    onChange={() => selecao.onToggle(row)}
+                  />
+                </td>
+              )}
               {colunas.map((c) => (
                 <td key={c.id}>{c.render ? c.render(row) : (c.valor(row) ?? "—")}</td>
               ))}

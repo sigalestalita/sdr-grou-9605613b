@@ -14,6 +14,7 @@ import {
   type SavedView,
 } from "@/components/crm/list-controls";
 import { listContatos } from "@/lib/contatos.functions";
+import { BotaoMesclar } from "@/components/mescla/mesclar-dialog";
 
 export const Route = createFileRoute("/_app/contatos")({
   head: () => ({ meta: [{ title: "Contatos · Compass" }] }),
@@ -46,6 +47,7 @@ function ContatosPage() {
   const [f, setF] = useState<Filtros>(VAZIO);
   const [busca, setBusca] = useState("");
   const [pagina, setPagina] = useState(0);
+  const [marcados, setMarcados] = useState<Set<string>>(new Set());
 
   const ativa = visoes.views.find((v) => v.id === viewId) ?? null;
   const dirty = ativa
@@ -181,6 +183,17 @@ function ContatosPage() {
           {chip("Dono", "meus", "Meus contatos")}
           {chip("E-mail", "comEmail", "Com e-mail")}
           {chip("Empresa", "semEmpresa", "Sem empresa")}
+          <BotaoMesclar
+            entidade="contato"
+            rotulo={marcados.size > 1 ? `Mesclar ${marcados.size}` : "Mesclar"}
+            selecionados={(data?.contatos ?? [])
+              .filter((c) => marcados.has(c.id))
+              .map((c) => ({
+                id: c.id,
+                nome: c.nome ?? "Sem nome",
+                detalhe: [c.cargo, c.email].filter(Boolean).join(" · ") || undefined,
+              }))}
+          />
           {(dirty || busca) && (
             <button
               type="button"
@@ -196,6 +209,7 @@ function ContatosPage() {
           <table className="data-table">
             <thead>
               <tr>
+                <th className="w-8" />
                 <th>Nome</th>
                 <th>Cargo</th>
                 <th>Empresa</th>
@@ -208,13 +222,28 @@ function ContatosPage() {
             <tbody>
               {!isLoading && (data?.contatos.length ?? 0) === 0 && (
                 <tr>
-                  <td colSpan={7} className="text-muted-foreground">
+                  <td colSpan={8} className="text-muted-foreground">
                     Nenhum contato nesta visão.
                   </td>
                 </tr>
               )}
               {(data?.contatos ?? []).map((c) => (
                 <tr key={c.id}>
+                  <td>
+                    <input
+                      type="checkbox"
+                      aria-label={`Selecionar ${c.nome ?? "contato"}`}
+                      checked={marcados.has(c.id)}
+                      onChange={() =>
+                        setMarcados((atual) => {
+                          const proximo = new Set(atual);
+                          if (proximo.has(c.id)) proximo.delete(c.id);
+                          else proximo.add(c.id);
+                          return proximo;
+                        })
+                      }
+                    />
+                  </td>
                   <td className="font-medium">
                     {c.nome ?? "—"}
                     {c.analista_pda && (

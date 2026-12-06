@@ -20,6 +20,7 @@ type Negocio = {
   updated_at: string;
   amount: number;
   created_at?: string;
+  absorvido_por?: string | null;
 };
 
 const NOVOS = "11111111-1111-4111-8111-111111111111";
@@ -153,6 +154,22 @@ function faixa(
 const cols = "id, pipeline_id, status, amount, updated_at";
 
 describe("listagem do pipeline comercial", () => {
+  it("não lista negócio arquivado numa mescla", async () => {
+    const vivo = negocio(1, NOVOS, "open");
+    const arquivado = negocio(2, NOVOS, "open", {
+      absorvido_por: "22222222-2222-4222-8222-222222222222",
+    });
+    const db = banco([vivo, arquivado]);
+    const { negocios } = await carregarNegociosDoFunil<Negocio>(db.criar, {
+      cols,
+      pipelineIds: [NOVOS],
+      semResponsavel: false,
+      executivoId: null,
+      incluirFechados: false,
+    });
+    expect(negocios.map((n) => n.id)).toEqual([vivo.id]);
+  });
+
   it("traz os 1.141 abertos de Novos Negócios, sem parar em 600 nem em 1.000", async () => {
     const rows = [
       ...faixa(1141, NOVOS, "open"),

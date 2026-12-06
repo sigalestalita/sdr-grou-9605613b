@@ -69,6 +69,7 @@ import {
   Combine,
 } from "lucide-react";
 import { EtapasVisiveis, useEtapasOcultas } from "@/components/kanban/etapas-ocultas";
+import { BotaoMesclar } from "@/components/mescla/mesclar-dialog";
 
 export const Route = createFileRoute("/_app/cs")({
   component: CsPage,
@@ -624,6 +625,7 @@ function CsPage() {
           </p>
         </div>
         <div className="flex items-center gap-2">
+          <BotaoMesclar entidade="empresa" rotulo="Mesclar empresas" />
           {minimal ? (
             <BarraDeFerramentas
               acoes={[
