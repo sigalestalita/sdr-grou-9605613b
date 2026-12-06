@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
+import { totalItem } from "@/lib/catalogo/itens";
 import {
   deveImportarItens,
+  itensIguais,
   planejarCatalogo,
   resolverItem,
   type ItemProdutoRd,
@@ -149,38 +151,102 @@ describe("quantidade e preço do item do RD", () => {
   });
 });
 
-describe("itens na releitura", () => {
-  it("importa quando o negócio existe e ainda não tem item", () => {
-    expect(
-      deveImportarItens({
-        releitura: true,
-        marcarEdicoes: false,
-        negocioExiste: true,
-        compassTemItens: false,
-        temItensNoRd: true,
-      }),
-    ).toBe(true);
+describe("desconto e recorrência do RD", () => {
+  it("percentual: 20% sobre 3 × 1.023 fecha em 2.455,20", () => {
+    const linha = resolverItem(
+      {
+        name: "Pacote Adic. 10 PDA",
+        price: 1023,
+        amount: 3,
+        discount: 20,
+        discount_type: "percent",
+        recurrence: "spare",
+        total: 2455.2,
+      },
+      [],
+    );
+    expect(linha).toMatchObject({
+      quantidade: 3,
+      valor_unitario: 1023,
+      desconto_tipo: "pct",
+      desconto: 20,
+      recorrencia: "unico",
+      total: 2455.2,
+    });
+    expect(totalItem(linha!)).toBe(2455.2);
   });
 
-  it("não regrava negócio que já tem item, nem a marcação inicial", () => {
+  it("valor em R$: 8 × 294 menos 624 fecha em 1.728", () => {
+    const linha = resolverItem(
+      {
+        name: "PDA AVULSO",
+        price: 294,
+        amount: 8,
+        discount: 624,
+        discount_type: "value",
+        recurrence: "spare",
+        total: 1728,
+      },
+      [],
+    );
+    expect(linha).toMatchObject({ desconto_tipo: "valor", desconto: 624, total: 1728 });
+    expect(totalItem(linha!)).toBe(1728);
+  });
+
+  it("monthly vira mensal e yearly vira anual", () => {
     expect(
-      deveImportarItens({
-        releitura: true,
-        marcarEdicoes: false,
-        negocioExiste: true,
-        compassTemItens: true,
-        temItensNoRd: true,
-      }),
-    ).toBe(false);
+      resolverItem({ name: "Mensal", price: 10, quantity: 1, recurrence: "monthly" }, []),
+    ).toMatchObject({ recorrencia: "mensal", desconto: 0 });
     expect(
-      deveImportarItens({
-        releitura: true,
-        marcarEdicoes: true,
-        negocioExiste: true,
-        compassTemItens: false,
-        temItensNoRd: true,
-      }),
-    ).toBe(false);
+      resolverItem({ name: "Anual", price: 10, quantity: 1, recurrence: "yearly" }, []),
+    ).toMatchObject({ recorrencia: "anual" });
+  });
+
+  it("sem tipo de desconto, a diferença até o total do RD vira desconto em R$", () => {
+    const linha = resolverItem({ name: "Licença", price: 100, amount: 1, total: 80 }, []);
+    expect(linha).toMatchObject({ desconto_tipo: "valor", desconto: 20, total: 80 });
+    expect(totalItem(linha!)).toBe(80);
+  });
+
+  it("desconto zero não inventa diferença", () => {
+    const linha = resolverItem(
+      { name: "Licença", price: 132, amount: 5, discount: 0, discount_type: "percent", total: 660 },
+      [],
+    );
+    expect(linha).toMatchObject({ desconto_tipo: "pct", desconto: 0, total: 660 });
+    expect(totalItem(linha!)).toBe(660);
+  });
+});
+
+describe("itens na releitura", () => {
+  const base = {
+    releitura: true,
+    marcarEdicoes: false,
+    negocioExiste: true,
+    temItensNoRd: true,
+  };
+
+  it("reescreve negócio que já tem item, sem proposta do Compass e sem valor manual", () => {
+    expect(deveImportarItens({ ...base, temPropostaCompass: false, amountManual: false })).toBe(
+      true,
+    );
+  });
+
+  it("não mexe em proposta do Compass nem em valor manual (caso Roval)", () => {
+    expect(deveImportarItens({ ...base, temPropostaCompass: true, amountManual: false })).toBe(
+      false,
+    );
+    expect(deveImportarItens({ ...base, temPropostaCompass: false, amountManual: true })).toBe(
+      false,
+    );
+    expect(deveImportarItens({ ...base, temPropostaCompass: true, amountManual: true })).toBe(
+      false,
+    );
+  });
+
+  it("não regrava na marcação inicial e não apaga quando o RD não tem item", () => {
+    expect(deveImportarItens({ ...base, marcarEdicoes: true })).toBe(false);
+    expect(deveImportarItens({ ...base, temItensNoRd: false })).toBe(false);
   });
 
   it("negócio novo continua recebendo os itens fora da releitura", () => {
@@ -189,9 +255,24 @@ describe("itens na releitura", () => {
         releitura: false,
         marcarEdicoes: false,
         negocioExiste: false,
-        compassTemItens: false,
         temItensNoRd: true,
       }),
     ).toBe(true);
+  });
+
+  it("linhas iguais não são regravação; desconto diferente é", () => {
+    const linha = {
+      nome: "Licença",
+      product_id: "p1",
+      quantidade: 1,
+      valor_unitario: 1000,
+      desconto_tipo: "pct",
+      desconto: 0,
+      recorrencia: "unico",
+      total: 1000,
+    };
+    expect(itensIguais([linha], [{ ...linha, valor_unitario: 1000.001 }])).toBe(true);
+    expect(itensIguais([linha], [{ ...linha, desconto: 10, total: 900 }])).toBe(false);
+    expect(itensIguais([linha], [])).toBe(false);
   });
 });

@@ -11,11 +11,14 @@ import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import fieldMap from "../../../docs/rd-field-map.json";
 import { rdId, type Json, type RdCustomField } from "./rd-api.server";
 import { destinoDoFunilRd, slugDaEtapa, type DestinoRd } from "./funis";
+import { notaDaReleitura } from "@/lib/comercial/notas-de-valor";
 import {
   deveImportarItens,
   itensDeProdutosRd,
+  itensIguais,
   planejarCatalogo,
   resolverItem,
+  type LinhaDeItemRd,
   type ProdutoConhecido,
 } from "./produtos-rd";
 
@@ -91,25 +94,60 @@ const chunk = <T>(arr: T[], size: number): T[][] => {
   return out;
 };
 
-/** deal_id que já têm ao menos uma linha em deal_products. */
-async function dealsComItens(ids: string[]): Promise<Set<string>> {
-  const tem = new Set<string>();
-  for (const part of chunk(ids, 80)) {
-    const falta = new Set(part);
-    for (let from = 0; falta.size > 0 && from < 20000; from += 1000) {
+type LinhaGravada = LinhaDeItemRd & { ordem: number };
+
+/** Itens já gravados, por negócio, na ordem da ficha. */
+async function linhasDeItens(ids: string[]): Promise<Map<string, LinhaGravada[]>> {
+  const map = new Map<string, LinhaGravada[]>();
+  for (const part of chunk(ids, 50)) {
+    for (let from = 0; from < 20000; from += 1000) {
       const { data, error } = await supabaseAdmin
         .from("deal_products")
+        .select(
+          "deal_id, nome, product_id, quantidade, valor_unitario, desconto_tipo, desconto, recorrencia, total, ordem",
+        )
+        .in("deal_id", part)
+        .order("deal_id")
+        .order("ordem")
+        .range(from, from + 999);
+      if (error) throw new Error(error.message);
+      const rows = (data ?? []) as Array<LinhaGravada & { deal_id: string }>;
+      for (const r of rows) {
+        const list = map.get(r.deal_id) ?? [];
+        list.push({
+          nome: String(r.nome ?? ""),
+          product_id: r.product_id ?? null,
+          quantidade: Number(r.quantidade ?? 0),
+          valor_unitario: Number(r.valor_unitario ?? 0),
+          desconto_tipo: r.desconto_tipo,
+          desconto: Number(r.desconto ?? 0),
+          recorrencia: r.recorrencia,
+          total: Number(r.total ?? 0),
+          ordem: Number(r.ordem ?? 0),
+        });
+        map.set(r.deal_id, list);
+      }
+      if (rows.length < 1000) break;
+    }
+  }
+  for (const list of map.values()) list.sort((a, b) => a.ordem - b.ordem);
+  return map;
+}
+
+/** Negócios com ao menos uma proposta feita no Compass (sem rd_proposal_id). */
+async function dealsComPropostaCompass(ids: string[]): Promise<Set<string>> {
+  const tem = new Set<string>();
+  for (const part of chunk(ids, 80)) {
+    for (let from = 0; from < 20000; from += 1000) {
+      const { data, error } = await supabaseAdmin
+        .from("propostas")
         .select("deal_id")
         .in("deal_id", part)
-        .order("id")
+        .is("rd_proposal_id", null)
         .range(from, from + 999);
       if (error) throw new Error(error.message);
       const rows = (data ?? []) as Array<{ deal_id: string }>;
-      for (const r of rows) {
-        if (!falta.has(r.deal_id)) continue;
-        tem.add(r.deal_id);
-        falta.delete(r.deal_id);
-      }
+      for (const r of rows) if (r.deal_id) tem.add(r.deal_id);
       if (rows.length < 1000) break;
     }
   }
@@ -454,9 +492,9 @@ export async function transformRdToObjects(opts?: {
    */
   soCriar?: boolean;
   /**
-   * Releitura diária: só negócios (sem carteira/CS), sem regravar os itens de
-   * negócios que já têm itens no Compass (quem está sem nenhum recebe os do
-   * RD) e sem reabrir negócio fechado no Compass.
+   * Releitura diária: só negócios (sem carteira/CS). Regrava os itens a partir
+   * do RD quando não há proposta feita no Compass e o valor não é manual;
+   * não reabre negócio fechado no Compass.
    */
   releitura?: boolean;
   /**
@@ -1147,6 +1185,8 @@ export async function transformRdToObjects(opts?: {
     const inserts: Row[] = [];
     const updates: Array<{ id: string; patch: Row }> = [];
     const productLines = new Map<string, Row[]>(); // rd_deal_id -> linhas
+    /** Valor que a releitura de fato vai trocar (antes → depois), por deal id. */
+    const valorNaReleitura = new Map<string, { antes: number; depois: number }>();
     const contactLinks = new Map<string, string[]>(); // rd_deal_id -> contact ids
     const companyOfDeal = new Map<string, string>(); // rd_deal_id -> companies.id
     for (const d of rdDeals) {
@@ -1236,7 +1276,11 @@ export async function transformRdToObjects(opts?: {
           product_id: linha.product_id,
           quantidade: linha.quantidade,
           valor_unitario: linha.valor_unitario,
+          desconto_tipo: linha.desconto_tipo,
+          desconto: linha.desconto,
+          recorrencia: linha.recorrencia,
           total: linha.total,
+          ordem: lines.length,
         });
       }
       if (lines.length) productLines.set(String(d.rd_id), lines);
@@ -1262,7 +1306,16 @@ export async function transformRdToObjects(opts?: {
             mudou = true;
           }
           if (mudou) updates.push({ id: String(existing.id), patch: { provenance: prov } });
-        } else if (Object.keys(patch).length > 0) updates.push({ id: String(existing.id), patch });
+        } else if (Object.keys(patch).length > 0) {
+          const id = String(existing.id);
+          updates.push({ id, patch });
+          if (releitura && patch.amount !== undefined) {
+            valorNaReleitura.set(id, {
+              antes: Number(existing.amount ?? 0),
+              depois: Number(patch.amount ?? 0),
+            });
+          }
+        }
       } else if (marcarEdicoes) {
         continue;
       } else {
@@ -1295,13 +1348,17 @@ export async function transformRdToObjects(opts?: {
               .from("deals")
               .update(patch as never)
               .eq("id", id);
-            if (error) errors.push(`deals update ${id}: ${error.message}`);
-            else result.deals.updated++;
+            if (error) {
+              errors.push(`deals update ${id}: ${error.message}`);
+              valorNaReleitura.delete(id);
+            } else result.deals.updated++;
           }),
         );
       }
-      // Releitura não apaga item que o Compass já tem. Negócio sem nenhum
-      // item recebe os do RD. A marcação inicial não grava item.
+      // Releitura reescreve item quando não há proposta do Compass e o valor
+      // não é manual. Linha igual à que já está gravada não é regravada (a
+      // releitura roda a cada poucos minutos). A marcação inicial não grava.
+      const itensAlterados = new Set<string>();
       if (marcarEdicoes) productLines.clear();
       else if (releitura) {
         const idsExistentes: string[] = [];
@@ -1309,26 +1366,46 @@ export async function transformRdToObjects(opts?: {
           const ex = byRdD.get(rd);
           if (ex) idsExistentes.push(String(ex.id));
         }
-        let comItens = new Set<string>();
+        let propostasCompass = new Set<string>();
+        let atuais = new Map<string, LinhaGravada[]>();
+        let comparou = true;
         try {
-          comItens = await dealsComItens(idsExistentes);
+          propostasCompass = await dealsComPropostaCompass(idsExistentes);
+        } catch (e) {
+          errors.push(`propostas na releitura: ${e instanceof Error ? e.message : String(e)}`);
+          propostasCompass = new Set(idsExistentes);
+        }
+        try {
+          atuais = await linhasDeItens(idsExistentes);
         } catch (e) {
           errors.push(`itens na releitura: ${e instanceof Error ? e.message : String(e)}`);
-          comItens = new Set(idsExistentes);
+          comparou = false;
         }
         for (const rd of [...productLines.keys()]) {
           const ex = byRdD.get(rd);
+          if (!ex) continue;
+          const id = String(ex.id);
+          const prov = (ex.provenance ?? {}) as Record<string, string>;
           if (
+            !comparou ||
             !deveImportarItens({
               releitura: true,
               marcarEdicoes: false,
-              negocioExiste: !!ex,
-              compassTemItens: ex ? comItens.has(String(ex.id)) : false,
+              negocioExiste: true,
               temItensNoRd: true,
+              temPropostaCompass: propostasCompass.has(id),
+              amountManual: prov.amount === "manual",
             })
           ) {
             productLines.delete(rd);
+            continue;
           }
+          const novas = (productLines.get(rd) ?? []) as LinhaDeItemRd[];
+          if (itensIguais(atuais.get(id) ?? [], novas)) {
+            productLines.delete(rd);
+            continue;
+          }
+          itensAlterados.add(id);
         }
       }
       // produtos por negócio (substitui as linhas do negócio)
@@ -1339,6 +1416,7 @@ export async function transformRdToObjects(opts?: {
         for (const l of lines) prodRows.push({ ...l, deal_id: dealId });
       }
       const dealIdsWithProducts = [...new Set(prodRows.map((r) => String(r.deal_id)))];
+      const errosAntesDosItens = errors.length;
       for (const part of chunk(dealIdsWithProducts, 500)) {
         const { error } = await supabaseAdmin.from("deal_products").delete().in("deal_id", part);
         if (error) errors.push(`deal_products delete: ${error.message}`);
@@ -1346,6 +1424,38 @@ export async function transformRdToObjects(opts?: {
       for (const part of chunk(prodRows, 500)) {
         const { error } = await supabaseAdmin.from("deal_products").insert(part as never);
         if (error) errors.push(`deal_products insert: ${error.message}`);
+      }
+      const gravouItens = errors.length === errosAntesDosItens;
+      if (releitura) {
+        const amountPorId = new Map<string, number>();
+        for (const ex of byRdD.values()) amountPorId.set(String(ex.id), Number(ex.amount ?? 0));
+        const notas: Row[] = [];
+        const ids = new Set<string>([
+          ...valorNaReleitura.keys(),
+          ...(gravouItens ? itensAlterados : []),
+        ]);
+        for (const id of ids) {
+          const valor = valorNaReleitura.get(id);
+          const antes = valor?.antes ?? amountPorId.get(id) ?? 0;
+          const depois = valor?.depois ?? antes;
+          const texto = notaDaReleitura({
+            antes,
+            depois,
+            itensMudaram: gravouItens && itensAlterados.has(id),
+          });
+          if (!texto) continue;
+          notas.push({
+            deal_id: id,
+            tipo: "nota",
+            descricao: texto,
+            author_id: null,
+            occurred_at: new Date().toISOString(),
+          });
+        }
+        for (const part of chunk(notas, 200)) {
+          const { error } = await supabaseAdmin.from("deal_activities").insert(part as never);
+          if (error) errors.push(`histórico do RD: ${error.message}`);
+        }
       }
       if (!marcarEdicoes && inserts.length) {
         const novos = inserts

@@ -7,6 +7,7 @@ import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { conferirGanho, resolverPolitica, soDigitos } from "@/lib/faturamento/politica";
 import { carregarPolitica, type Db } from "@/lib/faturamento/politica.server";
 import { notificar } from "@/lib/notificacoes.server";
+import { notaDeValor } from "@/lib/comercial/notas-de-valor";
 
 /*
  * O que o executivo comercial roda no dia a dia.
@@ -201,8 +202,17 @@ export async function salvarNegocioNucleo(
   context: CtxNucleo,
   data: z.infer<typeof salvarNegocioSchema>,
 ) {
-  const { supabase } = context;
+  const { supabase, userId } = context;
   const { id, ...campos } = data;
+  let valorAntes: number | null = null;
+  if (campos.amount !== undefined) {
+    const { data: atual } = await supabase
+      .from("deals")
+      .select("amount")
+      .eq("id", id)
+      .maybeSingle();
+    valorAntes = Number((atual as { amount?: number | null } | null)?.amount ?? 0);
+  }
   const patch: Record<string, unknown> = { updated_at: new Date().toISOString() };
   for (const [k, v] of Object.entries(campos)) if (v !== undefined) patch[k] = v;
   const { error } = await supabase
@@ -210,6 +220,19 @@ export async function salvarNegocioNucleo(
     .update(patch as never)
     .eq("id", id);
   if (error) throw new Error(error.message);
+  const nota =
+    valorAntes != null && campos.amount !== undefined
+      ? notaDeValor(valorAntes, campos.amount)
+      : null;
+  if (nota) {
+    await supabase.from("deal_activities").insert({
+      deal_id: id,
+      tipo: "nota",
+      descricao: nota,
+      author_id: userId,
+      occurred_at: new Date().toISOString(),
+    } as never);
+  }
   return { ok: true };
 }
 

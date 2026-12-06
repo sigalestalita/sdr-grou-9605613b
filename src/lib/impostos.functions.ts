@@ -3,6 +3,9 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { totalItem } from "@/lib/catalogo/itens";
+import { podeFaturar } from "@/lib/faturamento/politica.server";
+import { notaDeItens } from "@/lib/comercial/notas-de-valor";
+import { mudancasDePrecoUnitario } from "@/lib/catalogo/preco-unitario";
 import {
   calcular,
   fatorParaLiquido,
@@ -269,13 +272,18 @@ export const ajustarItensParaLiquido = createServerFn({ method: "POST" })
   )
   .handler(async ({ data, context }) => {
     const db = solto(context.supabase);
-    const { data: rows, error } = await db
-      .from("deal_products")
-      .select(
-        "id, nome, quantidade, valor_unitario, desconto_tipo, desconto, product_id, products:product_id(classificacao_fiscal)",
-      )
-      .eq("deal_id", data.dealId)
-      .order("ordem");
+    if (!(await podeFaturar(db, context.userId)))
+      throw new Error("Só a gestão e o financeiro alteram o valor unitário dos itens.");
+    const [{ data: rows, error }, { data: dealAntes }] = await Promise.all([
+      db
+        .from("deal_products")
+        .select(
+          "id, nome, quantidade, valor_unitario, desconto_tipo, desconto, product_id, products:product_id(classificacao_fiscal)",
+        )
+        .eq("deal_id", data.dealId)
+        .order("ordem"),
+      db.from("deals").select("amount").eq("id", data.dealId).maybeSingle(),
+    ]);
     if (error) throw new Error(error.message);
     const itens = (rows ?? []) as unknown as Array<ItemRow & { id: string }>;
     if (!itens.length) throw new Error("O negócio não tem itens");
@@ -345,5 +353,23 @@ export const ajustarItensParaLiquido = createServerFn({ method: "POST" })
       })
       .eq("id", data.dealId);
     if (e2) throw new Error(e2.message);
+    const antes = Number((dealAntes as { amount?: number | null } | null)?.amount ?? 0);
+    const unitarios = mudancasDePrecoUnitario(itens, novos);
+    const nota = notaDeItens({
+      antes,
+      depois: r.bruto,
+      qtd: novos.length,
+      linhasMudaram: unitarios.length > 0,
+      unitarios,
+    });
+    if (nota) {
+      await db.from("deal_activities").insert({
+        deal_id: data.dealId,
+        tipo: "nota",
+        descricao: nota,
+        author_id: context.userId,
+        occurred_at: agora,
+      });
+    }
     return { bruto: r.bruto, impostos: r.impostos, liquido: r.liquido, fator };
   });

@@ -3,8 +3,10 @@
  *
  * O produto do RD casa primeiro pelo rd_product_id. Sem isso, pelo nome
  * normalizado, e se houver dois com o mesmo nome fica o ativo. Na releitura,
- * negócio que já tem item no Compass não é reescrito; negócio sem nenhum item
- * recebe os do RD.
+ * os itens são reescritos a partir do RD quando o negócio não tem proposta
+ * feita no Compass e o valor não está marcado como manual. Fora isso, ficam
+ * como estão. Desconto (% ou R$) e recorrência entram junto, para o total da
+ * linha bater com o do RD.
  */
 
 export type ProdutoConhecido = {
@@ -30,6 +32,12 @@ export type ItemProdutoRd = {
   total?: number | string | null;
   /** v2: total da linha. */
   total_price?: number | string | null;
+  /** Desconto da linha. Com `discount_type` percent é %, com value é R$. */
+  discount?: number | string | null;
+  /** "percent" ou "value" no payload do RD. */
+  discount_type?: string | null;
+  /** "spare" (único), "monthly" ou "yearly". */
+  recurrence?: string | null;
 };
 
 export function limparNome(s: unknown): string {
@@ -153,9 +161,40 @@ function quantidadeDoItem(item: ItemProdutoRd): number {
   return n > 0 ? n : 1;
 }
 
+const centavos = (v: number) => Math.round((Number(v) || 0) * 100);
+
+/** Desconto do RD: percent vira %, value vira R$. Sem tipo, a diferença até o total vira R$. */
+export function descontoDoItemRd(
+  item: ItemProdutoRd,
+  qtd: number,
+  unit: number,
+  total: number,
+): { desconto_tipo: "pct" | "valor"; desconto: number } {
+  const tipo = String(item.discount_type ?? "").toLowerCase();
+  const informado = numero(item.discount, 0);
+  if (tipo === "percent" || tipo === "percentage" || tipo === "pct") {
+    return { desconto_tipo: "pct", desconto: Math.min(100, Math.max(0, informado)) };
+  }
+  if (tipo === "value" || tipo === "amount" || tipo === "valor") {
+    return { desconto_tipo: "valor", desconto: Math.max(0, informado) };
+  }
+  const diff = (centavos(unit * qtd) - centavos(total)) / 100;
+  if (diff > 0) return { desconto_tipo: "valor", desconto: diff };
+  return { desconto_tipo: "pct", desconto: 0 };
+}
+
+/** spare = único. monthly e yearly são os outros dois que o Compass guarda. */
+export function recorrenciaDoItemRd(item: ItemProdutoRd): "unico" | "mensal" | "anual" {
+  const r = String(item.recurrence ?? "").toLowerCase();
+  if (r === "monthly" || r === "mensal") return "mensal";
+  if (r === "annual" || r === "yearly" || r === "anual" || r === "annually") return "anual";
+  return "unico";
+}
+
 /**
  * Linha de deal_products a partir do item do RD. Null se não houver nome.
  * O preço unitário é só `price` — `amount` é quantidade no v1, nunca o preço.
+ * Desconto e recorrência entram para o total da linha bater com o do RD.
  */
 export function resolverItem(item: ItemProdutoRd, produtos: ProdutoConhecido[]) {
   const nome = nomeDoProdutoRd(item);
@@ -166,29 +205,80 @@ export function resolverItem(item: ItemProdutoRd, produtos: ProdutoConhecido[]) 
     (rdId ? indice.porRd.get(rdId) : undefined) ?? indice.porNome.get(normNome(nome));
   const qtd = quantidadeDoItem(item);
   const unit = numero(item.price, 0);
+  const total = numero(item.total ?? item.total_price, unit * qtd);
   return {
     nome,
     product_id: escolhido?.id ?? null,
     rd_product_id: rdId,
     quantidade: qtd,
     valor_unitario: unit,
-    total: numero(item.total ?? item.total_price, unit * qtd),
+    ...descontoDoItemRd(item, qtd, unit, total),
+    recorrencia: recorrenciaDoItemRd(item),
+    total,
   };
 }
 
 /**
- * Releitura não regrava item que o Compass já tem. Negócio existente sem
- * nenhum item, e negócio novo, recebem os itens do RD. A marcação inicial
- * não grava nada.
+ * Releitura reescreve os itens do RD quando o negócio não tem proposta feita
+ * no Compass (proposta sem rd_proposal_id) e o valor não é manual. Com
+ * proposta do Compass ou valor manual, os itens ficam. Fora da releitura,
+ * negócio novo ou ainda sem essa trava recebe os itens. A marcação inicial
+ * não grava nada. Sem item no RD, não apaga o que está aqui.
  */
 export function deveImportarItens(opts: {
   releitura: boolean;
   marcarEdicoes: boolean;
   negocioExiste: boolean;
-  compassTemItens: boolean;
   temItensNoRd: boolean;
+  /** Pelo menos uma proposta criada no Compass (rd_proposal_id vazio). */
+  temPropostaCompass?: boolean;
+  /** provenance.amount = 'manual'. */
+  amountManual?: boolean;
 }): boolean {
   if (!opts.temItensNoRd || opts.marcarEdicoes) return false;
   if (!opts.releitura || !opts.negocioExiste) return true;
-  return !opts.compassTemItens;
+  if (opts.temPropostaCompass || opts.amountManual) return false;
+  return true;
+}
+
+export type LinhaDeItemRd = {
+  nome: string;
+  product_id?: string | null;
+  quantidade: number;
+  valor_unitario: number;
+  desconto_tipo?: string | null;
+  desconto?: number | null;
+  recorrencia?: string | null;
+  total?: number | null;
+};
+
+const qtdChave = (n: number) => Math.round((Number(n) || 0) * 10000);
+const tipoDesc = (t: string | null | undefined) =>
+  t === "valor" || t === "value" ? "valor" : "pct";
+const tipoRec = (t: string | null | undefined) => {
+  const r = String(t ?? "").toLowerCase();
+  if (r === "mensal" || r === "monthly") return "mensal";
+  if (r === "anual" || r === "annual" || r === "yearly") return "anual";
+  return "unico";
+};
+
+/**
+ * True quando as linhas já gravadas são as mesmas que o RD mandaria agora.
+ * A releitura não regrava nem anota nesse caso.
+ */
+export function itensIguais(atuais: LinhaDeItemRd[], novos: LinhaDeItemRd[]): boolean {
+  if (atuais.length !== novos.length) return false;
+  return atuais.every((a, i) => {
+    const b = novos[i]!;
+    return (
+      normNome(a.nome) === normNome(b.nome) &&
+      (a.product_id ?? null) === (b.product_id ?? null) &&
+      qtdChave(a.quantidade) === qtdChave(b.quantidade) &&
+      centavos(a.valor_unitario) === centavos(b.valor_unitario) &&
+      tipoDesc(a.desconto_tipo) === tipoDesc(b.desconto_tipo) &&
+      centavos(a.desconto ?? 0) === centavos(b.desconto ?? 0) &&
+      tipoRec(a.recorrencia) === tipoRec(b.recorrencia) &&
+      centavos(a.total ?? 0) === centavos(b.total ?? 0)
+    );
+  });
 }
