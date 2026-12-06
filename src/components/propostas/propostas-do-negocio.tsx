@@ -34,6 +34,17 @@ import {
   type PropostaLista,
 } from "@/lib/propostas.functions";
 import { dataBr, moedaBr, STATUS_PROPOSTA, type Apresentacao } from "@/lib/propostas/render";
+import { propostasParaBasear } from "@/lib/propostas/basear.functions";
+import { EditorDeItens, useItensDoNegocio } from "@/components/catalogo/editor-de-itens";
+import { getItensNegocio } from "@/lib/catalogo.functions";
+import { totalItem } from "@/lib/catalogo/itens";
+import {
+  chaveRascunhoProposta,
+  diasDeValidade,
+  itensMudaram,
+  lerRascunhoProposta,
+  linhasDaPropostaAnterior,
+} from "@/lib/comercial/fluxo-proposta";
 import { EscolherDoAcervo } from "@/components/propostas/acervo-slides";
 import { duracao, type Rastreio } from "@/lib/propostas/visitas";
 import { PUBLIC_SITE_URL } from "@/lib/propostas/site";
@@ -84,6 +95,52 @@ export function PropostasDoNegocio({
   const vigentes = lista.filter((p) => !["substituida", "cancelada"].includes(p.status));
   const antigas = lista.filter((p) => ["substituida", "cancelada"].includes(p.status));
   const [verAntigas, setVerAntigas] = useState(false);
+  const qcBanner = useQueryClient();
+  const itensSalvosFn = useServerFn(getItensNegocio);
+  const editarDireto = useServerFn(editarProposta);
+  const itensSalvos = useQuery({
+    queryKey: ["itens-negocio", dealId],
+    queryFn: () => itensSalvosFn({ data: { dealId } }),
+    refetchOnWindowFocus: false,
+  });
+  const ultima = [...vigentes].sort((a, b) => b.versao - a.versao)[0];
+  const mudaram =
+    !!ultima &&
+    !ultima.rdProposalId &&
+    !!itensSalvos.data &&
+    itensMudaram(
+      itensSalvos.data.itens.map((i) => ({
+        nome: i.nome,
+        quantidade: i.quantidade,
+        valor_unitario: i.valor_unitario,
+        total: totalItem(i),
+      })),
+      ultima.conteudo.itens ?? [],
+    );
+  const atualizarEsta = useMutation({
+    mutationFn: () => {
+      if (!ultima) throw new Error("Sem proposta");
+      const ids = (ultima.conteudo.modelos ?? []).map((m) => m.id);
+      if (!ids.length) throw new Error("Esta proposta não tem modelo para atualizar");
+      return editarDireto({
+        data: {
+          id: ultima.id,
+          modeloIds: ids,
+          contactId: ultima.contatoId,
+          pagamento: ultima.conteudo.pagamento,
+          validadeDias: diasDeValidade(ultima.conteudo.emitidaEm, ultima.conteudo.validadeAte, 10),
+          observacoes: ultima.conteudo.observacoes ?? "",
+        },
+      });
+    },
+    onSuccess: () => {
+      toast.success(
+        "Proposta atualizada com os itens de agora. Quem já tem o link vê esta versão.",
+      );
+      qcBanner.invalidateQueries({ queryKey: ["propostas", dealId] });
+    },
+    onError: (e) => toast.error(e instanceof Error ? e.message : "Erro ao atualizar"),
+  });
 
   return (
     <section className="surface-panel space-y-3 p-4">
@@ -95,6 +152,30 @@ export function PropostasDoNegocio({
           <Plus className="mr-1 h-3.5 w-3.5" /> {lista.length ? "Nova versão" : "Gerar proposta"}
         </Button>
       </div>
+      {mudaram && ultima && (
+        <div className="space-y-1.5 rounded-md border px-3 py-2 text-[13px]">
+          <p>Os itens mudaram desde a v{ultima.versao}.</p>
+          <p className="text-[11px] text-muted-foreground">
+            Atualizar esta muda o que o cliente vê no link que já recebeu. Gerar uma versão nova
+            deixa a anterior como substituída.
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <Button size="sm" variant="outline" onClick={() => setGerando(true)}>
+              Gerar v{ultima.versao + 1}
+            </Button>
+            {ultima.status !== "aceita" && (
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={atualizarEsta.isPending || !(ultima.conteudo.modelos ?? []).length}
+                onClick={() => atualizarEsta.mutate()}
+              >
+                {atualizarEsta.isPending ? "Atualizando…" : "Atualizar esta"}
+              </Button>
+            )}
+          </div>
+        </div>
+      )}
       {lista.length === 0 && (
         <p className="text-[12px] text-muted-foreground">
           Nenhuma proposta ainda. Ela sai dos itens acima e do modelo de cada produto.
@@ -727,11 +808,19 @@ function GerarPropostaDialog({
   const [apAcervo, setApAcervo] = useState<Apresentacao | null>(null);
   const [vendoValores, setVendoValores] = useState(false);
   const salvarApFn = useServerFn(salvarApresentacao);
+  const itens = useItensDoNegocio(dealId, true);
+  const basearFn = useServerFn(propostasParaBasear);
+  const basear = useQuery({
+    queryKey: ["propostas-base", dealId],
+    queryFn: () => basearFn({ data: { dealId } }),
+    enabled: !editar,
+  });
+  const iniciou = useRef(false);
 
   useEffect(() => {
-    if (!data) return;
+    if (!data || !itens.pronto || iniciou.current) return;
+    iniciou.current = true;
     if (editar) {
-      // Começa com o que a proposta tem hoje.
       const ids = (editar.conteudo.modelos ?? []).map((m) => m.id);
       setModelos(ids.length ? ids : data.sugeridos);
       setContato(editar.contatoId ?? "");
@@ -743,14 +832,24 @@ function GerarPropostaDialog({
       setObs(editar.conteudo.observacoes ?? "");
       return;
     }
-    setModelos(data.sugeridos);
-    setContato(data.contatos[0]?.id ?? "");
-    setPagamento(data.pagamentoSugerido);
-    setValidade(data.validadeDias);
-  }, [data, editar]);
+    const r = lerRascunhoProposta(sessionStorage.getItem(chaveRascunhoProposta(dealId)));
+    if (r) sessionStorage.removeItem(chaveRascunhoProposta(dealId));
+    if (r && itens.qtdGravada === 0 && r.itens.length) itens.editar(r.itens);
+    setModelos(r?.modeloIds.length ? r.modeloIds : data.sugeridos);
+    setContato(r?.contactId ?? data.contatos[0]?.id ?? "");
+    setPagamento(r?.pagamento || data.pagamentoSugerido);
+    setValidade(r?.validadeDias || data.validadeDias);
+    setObs(r?.observacoes ?? "");
+    // Só na primeira carga: um refetch não pode apagar o que a pessoa editou.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [data, editar, itens.pronto, dealId]);
 
   const gerar = useMutation({
     mutationFn: async () => {
+      if (!itens.linhas.some((l) => l.nome.trim())) {
+        throw new Error("Adicione ao menos um item do catálogo");
+      }
+      if (itens.sujo) await itens.salvar(itens.valorImpostos);
       const comum = {
         modeloIds: modelos,
         contactId: contato || null,
@@ -825,18 +924,68 @@ function GerarPropostaDialog({
           </DialogTitle>
           <DialogDescription>
             {editar
-              ? "Refaz a proposta com os itens atuais do negócio e o que você mudar aqui. Mantém o número e o link: quem já recebeu vê a versão corrigida."
-              : "Itens, descontos e impostos vêm do negócio. O texto vem do modelo de cada produto."}
+              ? "Refaz a proposta com os itens daqui e o que você mudar. Mantém o número e o link: quem já recebeu vê a versão corrigida."
+              : "Os itens se escolhem aqui. O texto vem do modelo de cada produto."}
           </DialogDescription>
         </DialogHeader>
-        {!data ? (
+        {!data || !itens.pronto ? (
           <p className="text-[13px] text-muted-foreground">Carregando…</p>
-        ) : !data.temItens ? (
-          <p className="text-[13px] text-destructive">
-            Adicione os itens do negócio (catálogo) antes de gerar a proposta.
-          </p>
         ) : (
           <div className="space-y-4">
+            <EditorDeItens
+              linhas={itens.linhas}
+              onChange={itens.editar}
+              editavel
+              podeAlterarPreco={itens.podeAlterarPreco}
+              mostrarAvisoPreco={itens.catalogoPronto && !itens.podeAlterarPreco}
+              produtos={itens.produtos}
+              valorAvulso={itens.linhas.length === 0 ? itens.valor : 0}
+            />
+            {!editar && (basear.data?.length ?? 0) > 0 && (
+              <details className="rounded-md border px-3 py-2">
+                <summary className="cursor-pointer text-[13px]">
+                  Basear em proposta anterior
+                </summary>
+                <ul className="mt-2 space-y-1">
+                  {basear.data!.map((p) => (
+                    <li key={p.id}>
+                      <button
+                        type="button"
+                        className="text-left text-[13px] text-muted-foreground hover:text-foreground"
+                        onClick={() => {
+                          const mapa = new Map(
+                            itens.produtos
+                              .filter((x) => x.ativo)
+                              .map((x) => [
+                                x.nome.trim().toLowerCase(),
+                                { id: x.id, tipo: x.tipo, preco: x.preco_tabela },
+                              ]),
+                          );
+                          itens.editar(
+                            linhasDaPropostaAnterior(p.itens, mapa, itens.podeAlterarPreco),
+                          );
+                          const ids = p.modeloIds.filter((id) =>
+                            data.modelos.some((m) => m.id === id),
+                          );
+                          if (ids.length) setModelos(ids);
+                          if (p.pagamento) setPagamento(p.pagamento);
+                          if (p.validadeDias >= 1) setValidade(p.validadeDias);
+                          setObs(p.observacoes);
+                        }}
+                      >
+                        nº {p.numero} · v{p.versao} · {p.negocio}
+                        {p.empresa ? ` · ${p.empresa}` : ""}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            )}
+            {data.herdado && data.versaoAnterior != null && (
+              <p className="text-[11px] text-muted-foreground">
+                Pagamento e validade herdados da v{data.versaoAnterior}.
+              </p>
+            )}
             <div className="space-y-1.5">
               <Label className="text-[11px]">
                 Modelo (o primeiro dá o cabeçalho; os outros somam seções)
@@ -975,7 +1124,11 @@ function GerarPropostaDialog({
                   </div>
                 ) : (
                   <EscolherDoAcervo
-                    itens={data.itensNomes ?? []}
+                    itens={
+                      itens.linhas.some((l) => l.nome.trim())
+                        ? itens.linhas.map((l) => l.nome).filter(Boolean)
+                        : (data.itensNomes ?? [])
+                    }
                     ocupado={gerar.isPending}
                     onUsar={(ap) => {
                       setApAcervo(ap);
@@ -992,7 +1145,9 @@ function GerarPropostaDialog({
             Fechar
           </Button>
           <Button
-            disabled={!data?.temItens || modelos.length === 0 || gerar.isPending}
+            disabled={
+              !itens.linhas.some((l) => l.nome.trim()) || modelos.length === 0 || gerar.isPending
+            }
             onClick={() => gerar.mutate()}
           >
             {gerar.isPending || progresso

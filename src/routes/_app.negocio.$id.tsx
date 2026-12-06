@@ -46,6 +46,9 @@ import { RateioCnpjs } from "@/components/faturamento/jornada";
 import { ultimoGanhoDaEmpresa } from "@/lib/jornada-faturamento.functions";
 import { FaturamentoDoNegocio } from "@/components/faturamento/faturamento-do-negocio";
 import { ItensNegocio } from "@/components/catalogo/itens-negocio";
+import { getItensNegocio } from "@/lib/catalogo.functions";
+import { totalItens } from "@/lib/catalogo/itens";
+import { moedaComCentavos } from "@/lib/moeda-br";
 import { ContratoDoNegocio } from "@/components/faturamento/contrato-e-turma";
 import { PropostasDoNegocio } from "@/components/propostas/propostas-do-negocio";
 import { FichaCadastralCard } from "@/components/fichas/ficha-cadastral";
@@ -182,6 +185,13 @@ function NegocioPage() {
       recarrega();
     },
     onError: (e) => toast.error(e instanceof Error ? e.message : "Erro"),
+  });
+
+  const itensNegocioFn = useServerFn(getItensNegocio);
+  const itensNegocio = useQuery({
+    queryKey: ["itens-negocio", id],
+    queryFn: () => itensNegocioFn({ data: { dealId: id } }),
+    refetchOnWindowFocus: false,
   });
 
   const salvarCampo = useMutation({
@@ -491,19 +501,46 @@ function NegocioPage() {
 
                 <div className="space-y-1">
                   <Label className="text-[11px]">Valor</Label>
-                  <CurrencyInput
-                    // com itens, o valor é a soma deles: recarrega quando mudar
-                    key={String(n.amount ?? 0)}
-                    value={Number(n.amount ?? 0)}
-                    vazio="zero"
-                    title="Valor do negócio"
-                    onCommit={(v) => {
-                      const nro = v ?? 0;
-                      if (centavosDeNumero(nro) !== centavosDeNumero(Number(n.amount ?? 0))) {
-                        salvarCampo.mutate({ amount: nro });
-                      }
-                    }}
-                  />
+                  {(itensNegocio.data?.itens.length ?? 0) > 0 ? (
+                    <div className="space-y-1">
+                      <p className="text-[13px] tabular-nums">
+                        {moedaComCentavos(Number(n.amount ?? 0))}
+                      </p>
+                      <p className="text-[11px] text-muted-foreground">
+                        O valor vem dos itens.{" "}
+                        <button
+                          type="button"
+                          className="underline"
+                          onClick={() =>
+                            document
+                              .getElementById("itens-da-proposta")
+                              ?.scrollIntoView({ behavior: "smooth", block: "center" })
+                          }
+                        >
+                          Editar itens
+                        </button>
+                        {itensNegocio.data &&
+                        centavosDeNumero(totalItens(itensNegocio.data.itens)) !==
+                          centavosDeNumero(Number(n.amount ?? 0))
+                          ? ` A soma dos itens é ${moedaComCentavos(totalItens(itensNegocio.data.itens))}; salvar os itens atualiza o valor.`
+                          : ""}
+                      </p>
+                    </div>
+                  ) : (
+                    <CurrencyInput
+                      key={String(n.amount ?? 0)}
+                      value={Number(n.amount ?? 0)}
+                      vazio="zero"
+                      title="Valor do negócio"
+                      disabled={itensNegocio.isLoading}
+                      onCommit={(v) => {
+                        const nro = v ?? 0;
+                        if (centavosDeNumero(nro) !== centavosDeNumero(Number(n.amount ?? 0))) {
+                          salvarCampo.mutate({ amount: nro });
+                        }
+                      }}
+                    />
+                  )}
                 </div>
 
                 <div className="space-y-1">

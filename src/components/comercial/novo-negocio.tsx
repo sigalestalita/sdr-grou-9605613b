@@ -1,19 +1,32 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
-import { Building2, Loader2, Plus, Star, X } from "lucide-react";
+import { Building2, ChevronDown, Loader2, Plus, Star, X } from "lucide-react";
 import {
   contatosDaEmpresaParaNegocio,
-  criarNegocio,
   FONTES_NEGOCIO_DO_EXECUTIVO,
   opcoesNovoNegocio,
 } from "@/lib/comercial-negocio.functions";
+import {
+  criarNegocioEProposta,
+  padroesParaNovaProposta,
+} from "@/lib/comercial/criar-com-proposta.functions";
+import { listarCatalogo } from "@/lib/catalogo.functions";
 import { buscarEmpresaParaFicha } from "@/lib/fichas.functions";
+import {
+  chaveRascunhoProposta,
+  nomePadraoDoNegocio,
+  type RascunhoProposta,
+} from "@/lib/comercial/fluxo-proposta";
+import { totalItens } from "@/lib/catalogo/itens";
+import { PUBLIC_SITE_URL } from "@/lib/propostas/site";
+import { EditorDeItens, type LinhaEditor } from "@/components/catalogo/editor-de-itens";
 import { Button } from "@/components/ui/button";
-import { CurrencyInput } from "@/components/ui/currency-input";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
 import {
   Dialog,
   DialogContent,
@@ -78,11 +91,12 @@ export function NovoNegocioDialog({
   propostaInicial?: boolean;
 }) {
   const navigate = useNavigate();
-  const [gerarProposta, setGerarProposta] = useState(propostaInicial);
   const qc = useQueryClient();
   const opcoesFn = useServerFn(opcoesNovoNegocio);
-  const criarFn = useServerFn(criarNegocio);
+  const criarFn = useServerFn(criarNegocioEProposta);
   const buscarFn = useServerFn(buscarEmpresaParaFicha);
+  const catalogoFn = useServerFn(listarCatalogo);
+  const padroesFn = useServerFn(padroesParaNovaProposta);
   const { data: opcoes } = useQuery({
     queryKey: ["novo-negocio", "opcoes"],
     queryFn: () => opcoesFn(),
@@ -102,13 +116,47 @@ export function NovoNegocioDialog({
   const [buscaContato, setBuscaContato] = useState("");
   const [novoContatoAberto, setNovoContatoAberto] = useState(false);
   const [nome, setNome] = useState("");
+  const [nomeTocado, setNomeTocado] = useState(false);
   const [pipelineId, setPipelineId] = useState("");
-  const [valor, setValor] = useState<number | null>(null);
-  const [produtos, setProdutos] = useState("");
+  const [linhas, setLinhas] = useState<LinhaEditor[]>([]);
   const [fonte, setFonte] = useState<string>(FONTES_NEGOCIO_DO_EXECUTIVO[0]);
   const [executivoId, setExecutivoId] = useState("");
   const [proximoPasso, setProximoPasso] = useState("");
   const [proximoPassoEm, setProximoPassoEm] = useState("");
+  const [modelos, setModelos] = useState<string[]>([]);
+  const [pagamento, setPagamento] = useState("");
+  const [validade, setValidade] = useState(10);
+  const [obs, setObs] = useState("");
+  const [ajusteAberto, setAjusteAberto] = useState(propostaInicial);
+  const mexeuModelo = useRef(false);
+  const mexeuPagamento = useRef(false);
+  const mexeuValidade = useRef(false);
+
+  const { data: catalogo } = useQuery({
+    queryKey: ["catalogo"],
+    queryFn: () => catalogoFn(),
+    staleTime: 5 * 60_000,
+  });
+  const podeAlterarPreco = catalogo?.podeEditar === true;
+  const primeiroItem = linhas.find((l) => l.nome.trim())?.nome ?? "";
+  const empresaNome = empresa?.nome || termo.trim();
+  const padraoNome = nomePadraoDoNegocio(primeiroItem, empresaNome);
+  useEffect(() => {
+    if (!nomeTocado) setNome(padraoNome);
+  }, [padraoNome, nomeTocado]);
+
+  const productIds = linhas.flatMap((l) => (l.product_id ? [l.product_id] : []));
+  const { data: padroes } = useQuery({
+    queryKey: ["padroes-proposta", empresa?.id ?? null, productIds.join(",")],
+    queryFn: () => padroesFn({ data: { companyId: empresa?.id ?? null, productIds } }),
+    enabled: !!empresa?.id || productIds.length > 0,
+  });
+  useEffect(() => {
+    if (!padroes) return;
+    if (!mexeuModelo.current) setModelos(padroes.sugeridos);
+    if (!mexeuPagamento.current) setPagamento(padroes.pagamento);
+    if (!mexeuValidade.current) setValidade(padroes.validadeDias);
+  }, [padroes]);
 
   useEffect(() => {
     const t = setTimeout(() => setAtrasado(termo.trim()), 300);
@@ -143,17 +191,40 @@ export function NovoNegocioDialog({
     return !q || `${c.nome} ${c.cargo ?? ""} ${c.email ?? ""}`.toLowerCase().includes(q);
   });
 
+  const itensProntos = linhas.filter((l) => l.nome.trim() && l.product_id);
+  const podeCriar = (!!empresa || termo.trim().length >= 2) && itensProntos.length > 0;
+
+  const rascunho = (): RascunhoProposta => ({
+    itens: linhas
+      .filter((l) => l.nome.trim())
+      .map((l) => ({
+        product_id: l.product_id,
+        nome: l.nome,
+        quantidade: l.quantidade,
+        valor_unitario: l.valor_unitario,
+        tipo: l.tipo,
+        ativo: l.ativo,
+        desconto_tipo: l.desconto_tipo,
+        desconto: l.desconto,
+        recorrencia: l.recorrencia,
+      })),
+    modeloIds: modelos,
+    pagamento,
+    validadeDias: validade,
+    observacoes: obs,
+    contactId: principalId,
+  });
+
   const criar = useMutation({
-    mutationFn: () => {
-      const empresaNome = empresa ? "" : termo.trim();
-      if (!empresa && empresaNome.length < 2) throw new Error("Escolha ou digite a empresa");
+    mutationFn: (gerar: boolean) => {
+      const empresaNova = empresa ? "" : termo.trim();
+      if (!empresa && empresaNova.length < 2) throw new Error("Escolha ou digite a empresa");
+      if (!itensProntos.length) throw new Error("Adicione ao menos um item do catálogo");
       const temContato = contato.nome.trim() || contato.email.trim();
-      const v = valor ?? 0;
-      if (!Number.isFinite(v) || v < 0) throw new Error("Valor inválido");
       return criarFn({
         data: {
           empresaId: empresa?.id ?? null,
-          empresaNome,
+          empresaNome: empresaNova,
           tipoEmpresa,
           contato: temContato
             ? {
@@ -163,10 +234,10 @@ export function NovoNegocioDialog({
                 cargo: contato.cargo.trim() || null,
               }
             : null,
-          nome: nome.trim(),
+          nome: nomeTocado ? nome.trim() : "",
           pipelineId: pipelineId || null,
-          valor: v,
-          produtos: produtos.trim() || null,
+          valor: totalItens(itensProntos),
+          produtos: null,
           fonte,
           executivoId: executivoId || null,
           proximoPasso: proximoPasso.trim() || null,
@@ -175,19 +246,51 @@ export function NovoNegocioDialog({
             : null,
           contatosIds: empresa ? marcados : [],
           principalId: empresa ? principalId : null,
+          itens: itensProntos.map((l) => ({
+            product_id: l.product_id!,
+            nome: l.nome,
+            quantidade: l.quantidade,
+            valor_unitario: l.valor_unitario,
+            desconto_tipo: l.desconto_tipo,
+            desconto: l.desconto,
+            recorrencia: l.recorrencia,
+          })),
+          gerar,
+          ajuste: {
+            modeloIds: modelos,
+            contactId: temContato ? null : principalId,
+            pagamento,
+            validadeDias: validade,
+            observacoes: obs,
+          },
         },
       });
     },
     onSuccess: (r) => {
-      toast.success("Negócio criado");
       qc.invalidateQueries({ queryKey: ["comercial-pipeline"] });
-      onClose();
-      // Com "gerar proposta em seguida", o negócio já abre com o gerador de proposta.
-      navigate({
-        to: "/negocio/$id",
-        params: { id: r.dealId },
-        search: gerarProposta ? { proposta: "nova" } : {},
-      });
+      const abrir = (id: string, proposta: boolean) => {
+        onClose();
+        navigate({
+          to: "/negocio/$id",
+          params: { id },
+          search: proposta ? { proposta: "nova" } : {},
+        });
+      };
+      if (!r.ok) {
+        sessionStorage.setItem(chaveRascunhoProposta(r.dealId), JSON.stringify(rascunho()));
+        toast.error(
+          r.etapa === "itens"
+            ? `Negócio criado, mas os itens não foram salvos: ${r.erro}`
+            : `Negócio criado, mas a proposta não saiu: ${r.erro}`,
+        );
+        abrir(r.dealId, true);
+        return;
+      }
+      toast.success(r.proposta ? `Proposta nº ${r.proposta.numero} gerada` : "Negócio criado");
+      if (r.proposta?.token) {
+        window.open(`${PUBLIC_SITE_URL}/proposta/${r.proposta.token}?previa=1`, "_blank");
+      }
+      abrir(r.dealId, false);
     },
     onError: (e) => toast.error(e instanceof Error ? e.message : "Erro ao criar o negócio"),
   });
@@ -196,12 +299,11 @@ export function NovoNegocioDialog({
 
   return (
     <Dialog open onOpenChange={(v) => !v && onClose()}>
-      <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-[560px]">
+      <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle>Novo negócio</DialogTitle>
           <DialogDescription>
-            Para prospecção sua, indicação ou evento. Depois de criado, a proposta sai da ficha do
-            negócio.
+            Os itens do catálogo definem o valor e o nome. A proposta sai no mesmo passo.
           </DialogDescription>
         </DialogHeader>
 
@@ -407,15 +509,41 @@ export function NovoNegocioDialog({
             )}
           </Bloco>
 
+          <Bloco titulo="Itens">
+            <EditorDeItens
+              linhas={linhas}
+              onChange={setLinhas}
+              editavel
+              podeAlterarPreco={podeAlterarPreco}
+              mostrarAvisoPreco={!!catalogo && !catalogo.podeEditar}
+              produtos={catalogo?.produtos ?? []}
+            />
+          </Bloco>
+
           <Bloco titulo="Negócio">
             <div className="grid gap-2 sm:grid-cols-2">
-              <Input
-                value={nome}
-                onChange={(e) => setNome(e.target.value)}
-                placeholder={`Nome (padrão: ${empresa?.nome || termo.trim() || "a empresa"})`}
-                className="text-[13px] sm:col-span-2"
-                maxLength={200}
-              />
+              <div className="space-y-1 sm:col-span-2">
+                <Input
+                  value={nome}
+                  onChange={(e) => {
+                    setNomeTocado(true);
+                    setNome(e.target.value);
+                  }}
+                  placeholder={padraoNome || "Nome do negócio"}
+                  aria-label="Nome do negócio"
+                  className="text-[13px]"
+                  maxLength={200}
+                />
+                {nomeTocado && padraoNome && (
+                  <button
+                    type="button"
+                    className="text-[11px] text-muted-foreground hover:text-foreground"
+                    onClick={() => setNomeTocado(false)}
+                  >
+                    Usar o padrão: {padraoNome}
+                  </button>
+                )}
+              </div>
               <select
                 className={SELECT}
                 value={pipelineId}
@@ -443,14 +571,6 @@ export function NovoNegocioDialog({
                   </option>
                 ))}
               </select>
-              <CurrencyInput
-                value={valor}
-                vazio="nulo"
-                onValueChange={setValor}
-                placeholder="0,00"
-                aria-label="Valor estimado"
-                className="text-[13px]"
-              />
               {opcoes?.isManager ? (
                 <select
                   className={SELECT}
@@ -467,18 +587,98 @@ export function NovoNegocioDialog({
                       </option>
                     ))}
                 </select>
-              ) : (
-                <div />
-              )}
-              <Input
-                value={produtos}
-                onChange={(e) => setProdutos(e.target.value)}
-                placeholder="Produtos/serviços de interesse (ex.: PDA Assessment, Master Líder)"
-                className="text-[13px] sm:col-span-2"
-                maxLength={1000}
-              />
+              ) : null}
             </div>
           </Bloco>
+
+          <details
+            className="rounded-md border px-3 py-2"
+            open={ajusteAberto}
+            onToggle={(e) => setAjusteAberto(e.currentTarget.open)}
+          >
+            <summary className="flex cursor-pointer list-none items-center gap-1 text-[13px] font-medium">
+              <ChevronDown className="h-3.5 w-3.5 text-muted-foreground" />
+              Ajustar proposta
+              {padroes?.herdado ? (
+                <span className="font-normal text-muted-foreground">
+                  · condição da última proposta desta empresa
+                </span>
+              ) : null}
+            </summary>
+            <div className="mt-3 space-y-3">
+              <div className="space-y-1">
+                <Label className="text-[11px]">Modelo</Label>
+                <div className="flex flex-wrap gap-1.5">
+                  {(padroes?.modelos ?? []).map((m) => {
+                    const ordem = modelos.indexOf(m.id);
+                    return (
+                      <button
+                        key={m.id}
+                        type="button"
+                        onClick={() => {
+                          mexeuModelo.current = true;
+                          setModelos((atual) =>
+                            atual.includes(m.id)
+                              ? atual.filter((x) => x !== m.id)
+                              : [...atual, m.id],
+                          );
+                        }}
+                        className={`rounded-full border px-2.5 py-1 text-[12px] ${
+                          ordem >= 0
+                            ? "border-primary bg-primary/10 text-primary"
+                            : "border-border text-muted-foreground"
+                        }`}
+                      >
+                        {ordem >= 0 ? `${ordem + 1}. ` : ""}
+                        {m.nome}
+                      </button>
+                    );
+                  })}
+                  {!padroes && (
+                    <span className="text-[11px] text-muted-foreground">
+                      Escolha a empresa e um item para sugerir o modelo.
+                    </span>
+                  )}
+                </div>
+              </div>
+              <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_8rem]">
+                <div className="space-y-1">
+                  <Label className="text-[11px]">Forma de pagamento</Label>
+                  <Input
+                    value={pagamento}
+                    onChange={(e) => {
+                      mexeuPagamento.current = true;
+                      setPagamento(e.target.value);
+                    }}
+                    className="text-[13px]"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <Label className="text-[11px]">Validade (dias)</Label>
+                  <Input
+                    type="number"
+                    min={1}
+                    max={365}
+                    value={validade}
+                    onChange={(e) => {
+                      mexeuValidade.current = true;
+                      setValidade(Number(e.target.value) || 1);
+                    }}
+                    className="text-[13px]"
+                  />
+                </div>
+              </div>
+              <div className="space-y-1">
+                <Label className="text-[11px]">Observações</Label>
+                <Textarea
+                  rows={2}
+                  value={obs}
+                  onChange={(e) => setObs(e.target.value)}
+                  className="text-[13px]"
+                />
+              </div>
+            </div>
+          </details>
 
           <Bloco titulo="Próximo passo (opcional)">
             <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_150px]">
@@ -499,22 +699,21 @@ export function NovoNegocioDialog({
           </Bloco>
         </div>
 
-        <DialogFooter className="items-center gap-2 sm:justify-between">
-          <label className="flex cursor-pointer items-center gap-2 text-[12px]">
-            <input
-              type="checkbox"
-              checked={gerarProposta}
-              onChange={(e) => setGerarProposta(e.target.checked)}
-            />
-            Gerar a proposta em seguida
-          </label>
-          <div className="flex gap-2">
-            <Button variant="ghost" onClick={onClose}>
-              Cancelar
+        <DialogFooter className="gap-2 sm:justify-between">
+          <Button variant="ghost" onClick={onClose}>
+            Cancelar
+          </Button>
+          <div className="flex flex-wrap justify-end gap-2">
+            <Button
+              variant="outline"
+              onClick={() => criar.mutate(false)}
+              disabled={criar.isPending || !podeCriar}
+            >
+              Só criar negócio
             </Button>
-            <Button onClick={() => criar.mutate()} disabled={criar.isPending}>
+            <Button onClick={() => criar.mutate(true)} disabled={criar.isPending || !podeCriar}>
               {criar.isPending && <Loader2 className="mr-1 h-3.5 w-3.5 animate-spin" />}
-              {gerarProposta ? "Criar e gerar proposta" : "Criar negócio"}
+              Criar negócio e gerar proposta
             </Button>
           </div>
         </DialogFooter>
