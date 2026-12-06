@@ -12,6 +12,7 @@ import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { BarraDeFerramentas } from "@/components/layout/barra-de-ferramentas";
+import { useVistaDoQuadro } from "@/components/quadros/vista-do-quadro";
 import { useVisualLigado } from "@/lib/use-visual";
 import { Input } from "@/components/ui/input";
 import { CsClientCard } from "@/components/cs/cs-client-card";
@@ -195,7 +196,9 @@ function CsPage() {
   // Sinaleira, alertas e configurações são do CS; a lista é de todos.
   const ehCs = useCurrentRole().canAccessTeam("cs");
 
-  const [mode, setMode] = useState<"lista" | "board">("lista");
+  const [vistaEmpresas, setVistaEmpresas] = useVistaDoQuadro("empresas", "lista");
+  const mode: "lista" | "board" = vistaEmpresas === "kanban" ? "board" : "lista";
+  const setMode = (m: "lista" | "board") => setVistaEmpresas(m === "board" ? "kanban" : "lista");
   const [openAlert, setOpenAlert] = useState<string | null>(null);
   const [newOpen, setNewOpen] = useState(false);
   const [sort, setSort] = useState<{ key: SortKey; dir: "asc" | "desc" }>({

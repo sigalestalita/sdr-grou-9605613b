@@ -37,6 +37,11 @@ import {
 import { CADENCE_URGENCY_LABEL, URGENCY_TONE, WEEKDAY_LABEL } from "@/lib/cs/cadence";
 import { CS_SIGNAL_LABEL, CS_STAGE_LABEL, mondayOf, type CsSignal } from "@/lib/cs-types";
 import { useAuth } from "@/lib/use-auth";
+import {
+  AlternarVistaDoQuadro,
+  TabelaDoQuadro,
+  useVistaDoQuadro,
+} from "@/components/quadros/vista-do-quadro";
 import { useCurrentRole } from "@/lib/use-role";
 import {
   CalendarClock,
@@ -293,6 +298,7 @@ function CsKanbanPage() {
   const [search, setSearch] = useState("");
   const [hideDone, setHideDone] = useState(false);
   const navigate = useNavigate();
+  const [vista, setVista] = useVistaDoQuadro("cs-semana");
   const setOpenUid = (uid: string | null, e?: React.MouseEvent) => {
     if (uid)
       abrirOuNovaAba(e, `/empresas/${uid}`, () =>
@@ -518,6 +524,7 @@ function CsKanbanPage() {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          <AlternarVistaDoQuadro valor={vista} onChange={setVista} />
           <Button
             size="icon"
             variant="outline"
@@ -588,6 +595,25 @@ function CsKanbanPage() {
           <CalendarClock className="h-4 w-4" />
           Nenhuma ação de cadência nesta carteira/semana.
         </Card>
+      ) : vista === "lista" ? (
+        <TabelaDoQuadro
+          linhas={cards.map((c) => ({
+            id: `${c.row.clientUid}-${c.weekday}`,
+            card: c,
+          }))}
+          vazio="Nenhuma ação neste filtro."
+          onAbrir={(linha) => setOpenUid(linha.card.row.clientUid)}
+          colunas={[
+            { id: "cliente", titulo: "Cliente", valor: (l) => l.card.row.clientName },
+            { id: "dia", titulo: "Dia", valor: (l) => WEEKDAY_LABEL[l.card.weekday] ?? "" },
+            { id: "acao", titulo: "Ação", valor: (l) => l.card.row.plan.action },
+            {
+              id: "feito",
+              titulo: "Feito",
+              valor: (l) => (l.card.done ? "sim" : "não"),
+            },
+          ]}
+        />
       ) : (
         <div className="grid min-w-0 gap-3 lg:grid-cols-5">
           {[1, 2, 3, 4, 5].map((d) => (
