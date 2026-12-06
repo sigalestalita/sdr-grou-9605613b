@@ -217,6 +217,8 @@ const ROUTE_ACCESS: RouteAccess[] = [
   { prefix: "/comercial-analise", teams: ["comercial"], roles: ["executivo"] },
   { prefix: "/comercial", teams: ["comercial"], roles: ["executivo"] },
   { prefix: "/comercial-metas", teams: ["comercial"], roles: ["executivo"] },
+  // Previsão: executivo vê a própria; gestão e Administrativo abrem pelo módulo.
+  { prefix: "/comercial-previsao", teams: ["comercial", "administrativo"], roles: ["executivo"] },
   { prefix: "/comercial-agenda", teams: ["comercial"], roles: ["executivo"] },
   { prefix: "/dashboard", teams: ["comercial"] },
   { prefix: "/kanban", teams: ["comercial"] },

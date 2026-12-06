@@ -67,6 +67,8 @@ export function consultarPagina(
   if (filtro.semResponsavel) q = q.is("executivo_user_id", null).is("owner_user_id", null);
   else if (filtro.executivoId) q = q.or(filtroDoResponsavel(filtro.executivoId));
   q = filtro.status === "open" ? q.eq("status", "open") : q.neq("status", "open");
+  // Negócio arquivado numa mescla não volta para o funil.
+  q = q.is("absorvido_por", null);
   if (filtro.criadoDesde) q = q.gte("created_at", filtro.criadoDesde);
   if (filtro.criadoAntes) q = q.lt("created_at", filtro.criadoAntes);
   return q.range(de, ate);

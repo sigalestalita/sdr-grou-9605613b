@@ -79,6 +79,7 @@ async function todosOsNegocios(
     const { data, error } = await supabase
       .from("deals")
       .select(DEAL_COLS)
+      .is("absorvido_por", null)
       .or(
         `status.eq.open,created_at.gte.${filtros.de.toISOString()},closed_at.gte.${filtros.de.toISOString()}`,
       )

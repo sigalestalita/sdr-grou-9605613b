@@ -35,6 +35,7 @@ import {
   Handshake,
   ListChecks,
   LineChart,
+  TrendingUp,
   Megaphone,
   Bot,
   Activity,
@@ -198,6 +199,13 @@ const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
         roles: ["executivo"],
       },
       {
+        to: "/comercial-previsao",
+        label: "Previsão",
+        icon: TrendingUp,
+        team: "comercial",
+        roles: ["executivo"],
+      },
+      {
         to: "/comissao",
         label: "Comissão",
         icon: BadgeDollarSign,
@@ -249,6 +257,12 @@ const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
     label: "Administrativo",
     items: [
       { to: "/faturamento", label: "Faturamento", icon: Receipt, team: "administrativo" },
+      {
+        to: "/comercial-previsao",
+        label: "Previsão de vendas",
+        icon: TrendingUp,
+        team: "administrativo",
+      },
       {
         to: "/impostos",
         label: "Calculadora de impostos",

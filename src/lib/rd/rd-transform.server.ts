@@ -12,6 +12,7 @@ import fieldMap from "../../../docs/rd-field-map.json";
 import { rdId, type Json, type RdCustomField } from "./rd-api.server";
 import { destinoDoFunilRd, slugDaEtapa, type DestinoRd } from "./funis";
 import { notaDaReleitura } from "@/lib/comercial/notas-de-valor";
+import { destinoDoRd, type RegistroRd } from "@/lib/mescla/regras";
 import { valorDoNegocioRd } from "./valor-do-negocio";
 import {
   deveImportarItens,
@@ -479,6 +480,63 @@ async function fetchIntervalo<T = Row>(
   return out;
 }
 
+type AliasesMescla = {
+  empresa: Map<string, string>;
+  contato: Map<string, string>;
+  negocio: Map<string, string>;
+};
+
+/** Apelidos gravados na mescla: o id do RD do registro arquivado aponta para o principal. */
+async function carregarAliasesDeMescla(erros: string[]): Promise<AliasesMescla> {
+  const out: AliasesMescla = { empresa: new Map(), contato: new Map(), negocio: new Map() };
+  try {
+    const rows = await fetchAll<{ entidade: string; sai_rd_id: string | null; fica_id: string }>(
+      "registros_mesclados",
+      "entidade, sai_rd_id, fica_id",
+    );
+    for (const r of rows) {
+      if (!r.sai_rd_id || !r.fica_id) continue;
+      const mapa =
+        r.entidade === "empresa"
+          ? out.empresa
+          : r.entidade === "contato"
+            ? out.contato
+            : r.entidade === "negocio"
+              ? out.negocio
+              : null;
+      mapa?.set(String(r.sai_rd_id), String(r.fica_id));
+    }
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : String(e);
+    if (/registros_mesclados|does not exist|42P01|schema cache/i.test(msg)) {
+      erros.push(`mescla: apelidos do RD indisponíveis até a migration (${msg})`);
+    } else throw e;
+  }
+  return out;
+}
+
+async function fetchComAbsorvido(table: string, cols: string, erros: string[]) {
+  try {
+    return await fetchAll(table, `${cols}, absorvido_por`);
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : String(e);
+    if (!/absorvido_por/i.test(msg)) throw e;
+    erros.push(`${table}: sem coluna absorvido_por; a mescla não segura o RD até a migration`);
+    return await fetchAll(table, cols);
+  }
+}
+
+function mapaRd(linhas: ReadonlyMap<string, Row>): Map<string, RegistroRd> {
+  const out = new Map<string, RegistroRd>();
+  for (const [k, row] of linhas) {
+    out.set(k, {
+      id: String(row.id),
+      absorvidoPor: (row.absorvido_por as string | null) ?? null,
+    });
+  }
+  return out;
+}
+
 const RD_PIPELINE_TO_SLUG: Array<[RegExp, string]> = [
   [/cross/i, "cross-sell-cliente"],
   [/up ?sell|recompra/i, "up-sell-recompra"],
@@ -534,6 +592,7 @@ export async function transformRdToObjects(opts?: {
     return limit ? fetchIntervalo<T>(table, select, offset, limit) : fetchAll<T>(table, select);
   };
   const errors: string[] = [];
+  const aliasesMescla = await carregarAliasesDeMescla(errors);
   const result: RdTransformResult = {
     companies: { total: 0, created: 0, updated: 0, linkedByKey: 0, csClientsUpdated: 0 },
     contacts: { total: 0, created: 0, updated: 0, semEmpresa: 0 },
@@ -563,9 +622,10 @@ export async function transformRdToObjects(opts?: {
   const userOf = userMatcher(profiles, await carregarRegrasDeDono());
 
   // ------------------------------------------------------------ empresas
-  const existingCompanies = await fetchAll(
+  const existingCompanies = await fetchComAbsorvido(
     "companies",
     "id, uid, rd_org_id, cnpj, dominio, nome, nome_normalizado, parent_company_id, provenance",
+    errors,
   );
   const byRd = new Map<string, Row>();
   const byCnpj = new Map<string, Row>();
@@ -594,6 +654,9 @@ export async function transformRdToObjects(opts?: {
       .filter((m) => m.sai_rd_org_id)
       .map((m) => [String(m.sai_rd_org_id), String(m.fica_id)] as const),
   );
+  for (const [org, empresa] of aliasesMescla.empresa) {
+    if (!aliasRd.has(org)) aliasRd.set(org, empresa);
+  }
   for (const [org, empresa] of aliasRd) orgToCompany.set(org, empresa);
   // Com filtro, as organizações fora dele continuam valendo para os negócios.
   if (filtro)
@@ -606,6 +669,7 @@ export async function transformRdToObjects(opts?: {
     const updates: Array<{ id: string; patch: Row }> = [];
     // campos do mapa com destino cs_clients.* (tag_uso, produtos_ativos…), por organização do RD
     const csPatches = new Map<string, Row>();
+    const porRdEmpresa = mapaRd(byRd);
     for (const o of rdOrgs) {
       const raw = (o.raw ?? {}) as Json;
       const cf = customFields(raw);
@@ -668,8 +732,17 @@ export async function transformRdToObjects(opts?: {
       semUuidInvalido(fields);
 
       const key = String(o.rd_id);
-      if (!byRd.has(key) && aliasRd.has(key)) continue; // mesclada: já vai para a que ficou
-      let existing = byRd.get(key) ?? null;
+      const destinoEmpresa = destinoDoRd({
+        rdId: key,
+        porRd: porRdEmpresa,
+        alias: aliasRd,
+      });
+      // Arquivada na mescla: não recria e não reabre. O id segue valendo a que ficou.
+      if (destinoEmpresa.acao === "ignorar") {
+        orgToCompany.set(key, destinoEmpresa.ficaId);
+        continue;
+      }
+      let existing = destinoEmpresa.acao === "atualizar" ? (byRd.get(key) ?? null) : null;
       if (!existing) {
         existing =
           (fields.cnpj ? byCnpj.get(String(fields.cnpj)) : undefined) ??
@@ -679,6 +752,10 @@ export async function transformRdToObjects(opts?: {
         if (existing) result.companies.linkedByKey++;
       }
       if (existing) {
+        if (existing.absorvido_por) {
+          orgToCompany.set(key, String(existing.absorvido_por));
+          continue;
+        }
         if (existing.rd_org_id && existing.rd_org_id !== key) {
           // já ligada a outra organização do RD: candidata a duplicata, não sobrescrever
           continue;
@@ -689,6 +766,7 @@ export async function transformRdToObjects(opts?: {
         if (!existing.rd_org_id) {
           existing.rd_org_id = key;
           byRd.set(key, existing);
+          porRdEmpresa.set(key, { id: String(existing.id), absorvidoPor: null });
         }
       } else {
         const prov: Record<string, string> = {};
@@ -795,13 +873,15 @@ export async function transformRdToObjects(opts?: {
   // ------------------------------------------------------------ contatos
   const contactByRd = new Map<string, string>();
   if (only.has("contacts")) {
-    const existingContacts = await fetchAll(
+    const existingContacts = await fetchComAbsorvido(
       "contacts",
       "id, rd_contact_id, email, company_id, provenance",
+      errors,
     );
     const byRdC = new Map(
       existingContacts.filter((c) => c.rd_contact_id).map((c) => [String(c.rd_contact_id), c]),
     );
+    const porRdContato = mapaRd(byRdC);
     const rdContacts = await fatiaDo(
       "rd_contacts",
       "rd_id, name, email, phone, position, linkedin_url, rd_org_id, owner_name, raw",
@@ -850,7 +930,21 @@ export async function transformRdToObjects(opts?: {
       }
 
       semUuidInvalido(fields);
-      const existing = byRdC.get(String(c.rd_id)) ?? null;
+      const destinoContato = destinoDoRd({
+        rdId: String(c.rd_id),
+        porRd: porRdContato,
+        alias: aliasesMescla.contato,
+      });
+      if (destinoContato.acao === "ignorar") {
+        contactByRd.set(String(c.rd_id), destinoContato.ficaId);
+        continue;
+      }
+      const existing =
+        destinoContato.acao === "atualizar" ? (byRdC.get(String(c.rd_id)) ?? null) : null;
+      if (existing?.absorvido_por) {
+        contactByRd.set(String(c.rd_id), String(existing.absorvido_por));
+        continue;
+      }
       if (existing) {
         const patch = soCriar ? {} : applyWithProvenance(existing, fields);
         if (Object.keys(patch).length > 0) updates.push({ id: String(existing.id), patch });
@@ -981,13 +1075,15 @@ export async function transformRdToObjects(opts?: {
       }
     };
 
-    const existingDeals = await fetchAll(
+    const existingDeals = await fetchComAbsorvido(
       "deals",
       "id, rd_deal_id, provenance, nome, status, amount, closed_at, rd_pipeline, rd_stage, fonte, campanha, pipeline_id, stage_id, owner_user_id, owner_original, sdr_user_id, executivo_user_id, devolutiva_user_id, company_id, contact_id, agendado_em, closed_at_original, created_at_original, devolutiva_em, fonte_original, lost_note, lost_reason, motivo_venda, observacao_adm, reuniao_em, status_reuniao, temperatura, tipo_venda, trilha",
+      errors,
     );
     const byRdD = new Map(
       existingDeals.filter((d) => d.rd_deal_id).map((d) => [String(d.rd_deal_id), d]),
     );
+    const porRdNegocio = mapaRd(byRdD);
     let catalogo: ProdutoConhecido[] = (
       await fetchAll("products", "id, nome, ativo, rd_product_id")
     ).map((p) => ({
@@ -1198,6 +1294,13 @@ export async function transformRdToObjects(opts?: {
     const companyOfDeal = new Map<string, string>(); // rd_deal_id -> companies.id
     for (const d of rdDeals) {
       if (destinoDe.get(String(d.rd_id))?.tipo !== "negocio") continue;
+      const destinoNegocio = destinoDoRd({
+        rdId: String(d.rd_id),
+        porRd: porRdNegocio,
+        alias: aliasesMescla.negocio,
+      });
+      // Negócio arquivado na mescla: não recria, não reabre e não regrava os itens no principal.
+      if (destinoNegocio.acao === "ignorar") continue;
       if (soCriar && byRdD.has(String(d.rd_id))) continue;
       const raw = (d.raw ?? {}) as Json;
       const cf = customFields(raw);
