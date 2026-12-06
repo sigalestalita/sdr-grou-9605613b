@@ -67,6 +67,7 @@ import { Route as AppPropostasRouteImport } from './routes/_app.propostas'
 import { Route as AppRelatoriosRouteImport } from './routes/_app.relatorios'
 import { Route as AppRequerimentosRouteImport } from './routes/_app.requerimentos'
 import { Route as AppRevisaoValoresRouteImport } from './routes/_app.revisao-valores'
+import { Route as AppSdrMetasRouteImport } from './routes/_app.sdr-metas'
 import { Route as AppTarefasRouteImport } from './routes/_app.tarefas'
 import { Route as AppTurmasRouteImport } from './routes/_app.turmas'
 import { Route as AppUsoRouteImport } from './routes/_app.uso'
@@ -434,6 +435,11 @@ const AppRequerimentosRoute = AppRequerimentosRouteImport.update({
 const AppRevisaoValoresRoute = AppRevisaoValoresRouteImport.update({
   id: '/revisao-valores',
   path: '/revisao-valores',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppSdrMetasRoute = AppSdrMetasRouteImport.update({
+  id: '/sdr-metas',
+  path: '/sdr-metas',
   getParentRoute: () => AppRoute,
 } as any)
 const AppTarefasRoute = AppTarefasRouteImport.update({
@@ -925,6 +931,7 @@ export interface FileRoutesByFullPath {
   '/relatorios': typeof AppRelatoriosRoute
   '/requerimentos': typeof AppRequerimentosRoute
   '/revisao-valores': typeof AppRevisaoValoresRoute
+  '/sdr-metas': typeof AppSdrMetasRoute
   '/tarefas': typeof AppTarefasRoute
   '/turmas': typeof AppTurmasRoute
   '/uso': typeof AppUsoRoute
@@ -1062,6 +1069,7 @@ export interface FileRoutesByTo {
   '/relatorios': typeof AppRelatoriosRoute
   '/requerimentos': typeof AppRequerimentosRoute
   '/revisao-valores': typeof AppRevisaoValoresRoute
+  '/sdr-metas': typeof AppSdrMetasRoute
   '/tarefas': typeof AppTarefasRoute
   '/turmas': typeof AppTurmasRoute
   '/uso': typeof AppUsoRoute
@@ -1201,6 +1209,7 @@ export interface FileRoutesById {
   '/_app/relatorios': typeof AppRelatoriosRoute
   '/_app/requerimentos': typeof AppRequerimentosRoute
   '/_app/revisao-valores': typeof AppRevisaoValoresRoute
+  '/_app/sdr-metas': typeof AppSdrMetasRoute
   '/_app/tarefas': typeof AppTarefasRoute
   '/_app/turmas': typeof AppTurmasRoute
   '/_app/uso': typeof AppUsoRoute
@@ -1341,6 +1350,7 @@ export interface FileRouteTypes {
     | '/relatorios'
     | '/requerimentos'
     | '/revisao-valores'
+    | '/sdr-metas'
     | '/tarefas'
     | '/turmas'
     | '/uso'
@@ -1478,6 +1488,7 @@ export interface FileRouteTypes {
     | '/relatorios'
     | '/requerimentos'
     | '/revisao-valores'
+    | '/sdr-metas'
     | '/tarefas'
     | '/turmas'
     | '/uso'
@@ -1616,6 +1627,7 @@ export interface FileRouteTypes {
     | '/_app/relatorios'
     | '/_app/requerimentos'
     | '/_app/revisao-valores'
+    | '/_app/sdr-metas'
     | '/_app/tarefas'
     | '/_app/turmas'
     | '/_app/uso'
@@ -2162,6 +2174,13 @@ declare module '@tanstack/react-router' {
       path: '/revisao-valores'
       fullPath: '/revisao-valores'
       preLoaderRoute: typeof AppRevisaoValoresRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/sdr-metas': {
+      id: '/_app/sdr-metas'
+      path: '/sdr-metas'
+      fullPath: '/sdr-metas'
+      preLoaderRoute: typeof AppSdrMetasRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/tarefas': {
@@ -2844,6 +2863,7 @@ interface AppRouteChildren {
   AppRelatoriosRoute: typeof AppRelatoriosRoute
   AppRequerimentosRoute: typeof AppRequerimentosRoute
   AppRevisaoValoresRoute: typeof AppRevisaoValoresRoute
+  AppSdrMetasRoute: typeof AppSdrMetasRoute
   AppTarefasRoute: typeof AppTarefasRoute
   AppTurmasRoute: typeof AppTurmasRoute
   AppUsoRoute: typeof AppUsoRoute
@@ -2910,6 +2930,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppRelatoriosRoute: AppRelatoriosRoute,
   AppRequerimentosRoute: AppRequerimentosRoute,
   AppRevisaoValoresRoute: AppRevisaoValoresRoute,
+  AppSdrMetasRoute: AppSdrMetasRoute,
   AppTarefasRoute: AppTarefasRoute,
   AppTurmasRoute: AppTurmasRoute,
   AppUsoRoute: AppUsoRoute,

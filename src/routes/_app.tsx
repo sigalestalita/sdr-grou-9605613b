@@ -130,6 +130,7 @@ const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
     label: "SDR",
     items: [
       { to: "/dashboard", label: "Visão geral", icon: BarChart3, team: "comercial" },
+      { to: "/sdr-metas", label: "Metas", icon: Target, team: "comercial" },
       { to: "/kanban", label: "Pipeline", icon: KanbanIcon, team: "comercial", also: ["/lead"] },
       { to: "/agenda", label: "Agenda de FUPs", icon: CalendarDays, team: "comercial" },
       { to: "/cadencia", label: "Cadência", icon: Activity, team: "comercial" },

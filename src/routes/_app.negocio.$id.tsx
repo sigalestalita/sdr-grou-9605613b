@@ -1,6 +1,7 @@
 import { createFileRoute, Link, useNavigate, useParams } from "@tanstack/react-router";
 import { Voltar, useVoltar } from "@/components/voltar";
 import { ReunioesDoNegocio } from "@/components/reunioes-analisadas";
+import { ResultadoNaFichaDoNegocio } from "@/components/sdr/registrar-resultado";
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -620,6 +621,8 @@ function NegocioPage() {
                     + adicionar reunião marcada
                   </button>
                 )}
+
+                <ResultadoNaFichaDoNegocio dealId={id} />
 
                 <dl className="space-y-1 text-[11px] text-muted-foreground">
                   {etapaAtual && (

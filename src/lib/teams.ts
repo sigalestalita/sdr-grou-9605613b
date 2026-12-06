@@ -221,6 +221,7 @@ const ROUTE_ACCESS: RouteAccess[] = [
   { prefix: "/comercial-previsao", teams: ["comercial", "administrativo"], roles: ["executivo"] },
   { prefix: "/comercial-agenda", teams: ["comercial"], roles: ["executivo"] },
   { prefix: "/dashboard", teams: ["comercial"] },
+  { prefix: "/sdr-metas", teams: ["comercial"], roles: ["executivo"] },
   { prefix: "/kanban", teams: ["comercial"] },
   { prefix: "/agenda", teams: ["comercial"] },
   { prefix: "/cadencia", teams: ["comercial"] },

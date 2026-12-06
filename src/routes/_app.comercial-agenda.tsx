@@ -18,6 +18,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { getComercialAgenda } from "@/lib/comercial-agenda.functions";
+import { RegistrarResultadoReuniao } from "@/components/sdr/registrar-resultado";
 import { connectCsGoogleCalendar, syncCsCalendly } from "@/lib/cs-integrations.functions";
 
 export const Route = createFileRoute("/_app/comercial-agenda")({
@@ -403,6 +404,14 @@ function ComercialAgendaPage() {
                         >
                           Ver negócio
                         </Link>
+                      )}
+                      {e.origem === "sdr" && e.leadId && (
+                        <RegistrarResultadoReuniao
+                          leadId={e.leadId}
+                          compacto
+                          resultadoInicial={e.resultado}
+                          temperaturaInicial={e.temperatura}
+                        />
                       )}
                     </div>
                   </Card>
