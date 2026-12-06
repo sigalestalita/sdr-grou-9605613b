@@ -342,7 +342,7 @@ describe("histórico", () => {
 
 describe("a migration usa as mesmas regras", () => {
   const sql = readFileSync(
-    resolve("supabase/migrations/20261206120000_mesclar_registros.sql"),
+    resolve("supabase/migrations/20261206130000_mesclar_registros.sql"),
     "utf8",
   );
 

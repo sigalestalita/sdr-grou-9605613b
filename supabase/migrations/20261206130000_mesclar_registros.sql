@@ -18,7 +18,15 @@
 -- A tela antiga de empresas parecidas (mesclar_empresas) continua apagando a
 -- duplicata. Esta função é o fluxo novo, que arquiva.
 --
--- ROLLBACK: supabase/rollbacks/20261206120000_mesclar_registros.sql
+-- Versão 20261206130000: a 20261206120000 já é a da previsão de vendas
+-- (deals.previsao_fechamento). Esta migration não mexe nessa coluna, nem no
+-- gatilho deals_marca_edicao_manual, nem em previsao_ajustes. Em deals ela só
+-- acrescenta absorvido_por e arquivado_em.
+--
+-- Pode rodar de novo: coluna, índice, tabela e política usam IF NOT EXISTS
+-- ou DROP IF EXISTS antes de criar.
+--
+-- ROLLBACK: supabase/rollbacks/20261206130000_mesclar_registros.sql
 
 CREATE OR REPLACE FUNCTION public.pode_mesclar_registros(_user_id uuid DEFAULT auth.uid())
 RETURNS boolean

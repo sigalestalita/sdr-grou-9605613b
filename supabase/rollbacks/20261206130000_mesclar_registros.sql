@@ -1,5 +1,6 @@
--- Desfaz 20261206120000_mesclar_registros.sql
+-- Desfaz 20261206130000_mesclar_registros.sql
 -- Não apaga empresas, contatos nem negócios. Tira só o que a mescla nova criou.
+-- Não mexe em deals.previsao_fechamento (previsão de vendas).
 -- Registros já arquivados continuam arquivados: as colunas absorvido_por e
 -- arquivado_em saem, e o histórico em company_activities / deal_activities fica.
 
