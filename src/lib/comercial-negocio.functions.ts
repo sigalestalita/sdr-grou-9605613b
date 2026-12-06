@@ -47,6 +47,17 @@ export const getNegocio = createServerFn({ method: "GET" })
     if (error) throw new Error(error.message);
     if (!negocio) throw new Error("Negócio não encontrado");
 
+    // A coluna nasce na migration da previsão. Sem ela, a ficha segue sem o campo.
+    const previsao = await supabase
+      .from("deals")
+      .select("previsao_fechamento" as "id")
+      .eq("id", data.id)
+      .maybeSingle();
+    if (!previsao.error && previsao.data) {
+      const dia = (previsao.data as { previsao_fechamento?: string | null }).previsao_fechamento;
+      Object.assign(negocio, { previsao_fechamento: dia ?? null });
+    }
+
     const [{ data: etapas }, { data: atividades }, { data: profiles }] = await Promise.all([
       supabase
         .from("pipeline_stages")
@@ -195,6 +206,12 @@ export const salvarNegocioSchema = z.object({
   proximo_passo_em: z.string().datetime().nullable().optional(),
   // Reunião que o próprio executivo marcou (vai para o Início e a agenda).
   reuniao_em: z.string().datetime().nullable().optional(),
+  // Dia em que o negócio deve fechar. A previsão de vendas agrupa por esse mês.
+  previsao_fechamento: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/)
+    .nullable()
+    .optional(),
 });
 
 /** Núcleo de salvarNegocio: a mesma regra para a tela e para a assistente. */
