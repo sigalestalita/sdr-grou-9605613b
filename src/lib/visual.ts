@@ -34,6 +34,23 @@ export function temCorCrua(className: string | null | undefined): boolean {
   return RE_COR_CRUA.test(className ?? "");
 }
 
+export type TomDeSelo = "ambar" | "verde" | "cru";
+
+const RE_AMBAR = /(?:^|\s)(?:[\w:/.-]*:)?(?:bg|text|border)-amber(?:-|\/|\s|$)/;
+const RE_VERDE = /(?:^|\s)(?:[\w:/.-]*:)?(?:bg|text|border)-(?:emerald|green|lime)(?:-|\/|\s|$)/;
+
+/**
+ * Âmbar e verde viram ponto colorido no visual novo. As outras cores cruas
+ * (vermelho de perda, violeta, azul de dado) continuam no selo.
+ */
+export function tomDoSelo(className: string | null | undefined): TomDeSelo | null {
+  const classe = className ?? "";
+  if (RE_AMBAR.test(classe)) return "ambar";
+  if (RE_VERDE.test(classe)) return "verde";
+  if (RE_COR_CRUA.test(classe)) return "cru";
+  return null;
+}
+
 export function paramVisualDaBusca(search: string | null | undefined): string | null {
   if (!search) return null;
   const q = search.startsWith("?") ? search.slice(1) : search;

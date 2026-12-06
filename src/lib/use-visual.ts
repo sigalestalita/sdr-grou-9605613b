@@ -1,4 +1,4 @@
-import { useCallback, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   aplicarVisual,
   gravarVisual,
@@ -59,4 +59,17 @@ export function useVisual(searchStr: string): {
   };
 
   return { visual, setVisual, pronto };
+}
+
+/** Lê o modo já aplicado no <html>, para uma tela reagir sem gravar de novo. */
+export function useVisualLigado(): boolean {
+  const [ligado, setLigado] = useState(false);
+  useEffect(() => {
+    const ler = () => setLigado(document.documentElement.dataset.ui === "minimal");
+    ler();
+    const obs = new MutationObserver(ler);
+    obs.observe(document.documentElement, { attributes: true, attributeFilter: ["data-ui"] });
+    return () => obs.disconnect();
+  }, []);
+  return ligado;
 }
