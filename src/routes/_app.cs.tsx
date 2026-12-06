@@ -64,6 +64,7 @@ import {
   RefreshCw,
   Search,
   Settings2,
+  SlidersHorizontal,
   X,
   Combine,
 } from "lucide-react";
@@ -114,6 +115,23 @@ type Filters = {
   /** Clientes (com ficha do CS), a base inteira ou só quem ainda não é cliente. */
   base?: "clientes" | "todas" | "nao_clientes";
 };
+
+function contarFiltros(f: Filters): number {
+  let n = 0;
+  if (f.owner) n += 1;
+  if (f.exec) n += 1;
+  if (f.signal) n += 1;
+  if (f.stage) n += 1;
+  if (f.tag) n += 1;
+  if (f.tipo) n += 1;
+  if (f.tagUso) n += 1;
+  if (f.ativo === "todos") n += 1;
+  if (f.mine) n += 1;
+  if (f.redWeeks) n += 1;
+  if (f.renewalDays) n += 1;
+  if (f.base && f.base !== "clientes") n += 1;
+  return n;
+}
 
 const EMPTY: Filters = {
   q: "",
@@ -196,6 +214,7 @@ function CsPage() {
   // Sinaleira, alertas e configurações são do CS; a lista é de todos.
   const ehCs = useCurrentRole().canAccessTeam("cs");
 
+  const [filtrosAbertos, setFiltrosAbertos] = useState(false);
   const [vistaEmpresas, setVistaEmpresas] = useVistaDoQuadro("empresas", "lista");
   const mode: "lista" | "board" = vistaEmpresas === "kanban" ? "board" : "lista";
   const setMode = (m: "lista" | "board") => setVistaEmpresas(m === "board" ? "kanban" : "lista");
@@ -716,83 +735,100 @@ function CsPage() {
               onChange={(e) => set("q", e.target.value)}
             />
           </div>
-          <FilterChip
-            label="Empresas"
-            value={filters.base && filters.base !== "clientes" ? filters.base : ""}
-            options={[
-              { value: "todas", label: "Base inteira" },
-              { value: "nao_clientes", label: "Só quem não é cliente" },
-            ]}
-            onChange={(v) => set("base", (v || "clientes") as Filters["base"])}
-          />
-          <FilterChip
-            label="Responsável CS"
-            value={filters.owner}
-            options={csOptions}
-            onChange={(v) => set("owner", v)}
-          />
-          <FilterChip
-            label="Executivo"
-            value={filters.exec}
-            options={execOptions}
-            onChange={(v) => set("exec", v)}
-          />
-          <FilterChip
-            label="Sinaleira"
-            value={filters.signal}
-            options={CS_SIGNALS.map((s) => ({
-              value: s,
-              label: `${CS_SIGNAL_LABEL[s]} (${signalCounts[s] ?? 0})`,
-            }))}
-            onChange={(v) => set("signal", v)}
-          />
-          <FilterChip
-            label="Etapa"
-            value={filters.stage}
-            options={CS_STAGES.map((s) => ({ value: s, label: CS_STAGE_LABEL[s] }))}
-            onChange={(v) => set("stage", v)}
-          />
-          <FilterChip
-            label="Renovação"
-            value={filters.renewalDays ? String(filters.renewalDays) : ""}
-            options={[15, 30, 45, 60, 90, 120, 180, 365].map((d) => ({
-              value: String(d),
-              label: `Nos próximos ${d} dias`,
-            }))}
-            onChange={(v) => set("renewalDays", Number(v) || 0)}
-          />
-          <FilterChip
-            label="Tag"
-            value={filters.tag}
-            options={tagOptions.map((t) => ({ value: t, label: CS_AGENDA_TYPE_LABEL[t] ?? t }))}
-            onChange={(v) => set("tag", v)}
-          />
-          <FilterChip
-            label="Uso do PDA"
-            value={filters.tagUso}
-            options={CS_TAG_USO.map((t) => ({ value: t, label: CS_TAG_USO_LABEL[t] ?? t }))}
-            onChange={(v) => set("tagUso", v)}
-          />
-          <FilterChip
-            label="Tipo"
-            value={filters.tipo}
-            options={CS_CLIENT_TYPES.map((t) => ({ value: t, label: CS_CLIENT_TYPE_LABEL[t] }))}
-            onChange={(v) => set("tipo", v)}
-          />
-          <FilterChip
-            label="Status"
-            value={filters.ativo === "todos" ? "todos" : ""}
-            options={[{ value: "todos", label: "Ativas e inativas" }]}
-            onChange={(v) => set("ativo", v === "todos" ? "todos" : "ativos")}
-          />
-          {hasFilter && (
-            <button
+          {minimal && (
+            <Button
               type="button"
-              onClick={() => (activeView ? selectView(activeView) : setFilters(EMPTY))}
-              className="inline-flex h-8 items-center gap-1 px-2 text-[13px] text-muted-foreground hover:text-foreground"
+              size="sm"
+              variant={filtrosAbertos ? "secondary" : "outline"}
+              className="h-8"
+              onClick={() => setFiltrosAbertos((v) => !v)}
             >
-              <X className="h-3.5 w-3.5" /> Limpar
-            </button>
+              <SlidersHorizontal className="mr-1 h-3.5 w-3.5" />
+              Filtros
+              {contarFiltros(filters) > 0 ? ` (${contarFiltros(filters)})` : ""}
+            </Button>
+          )}
+          {(!minimal || filtrosAbertos) && (
+            <>
+              <FilterChip
+                label="Empresas"
+                value={filters.base && filters.base !== "clientes" ? filters.base : ""}
+                options={[
+                  { value: "todas", label: "Base inteira" },
+                  { value: "nao_clientes", label: "Só quem não é cliente" },
+                ]}
+                onChange={(v) => set("base", (v || "clientes") as Filters["base"])}
+              />
+              <FilterChip
+                label="Responsável CS"
+                value={filters.owner}
+                options={csOptions}
+                onChange={(v) => set("owner", v)}
+              />
+              <FilterChip
+                label="Executivo"
+                value={filters.exec}
+                options={execOptions}
+                onChange={(v) => set("exec", v)}
+              />
+              <FilterChip
+                label="Sinaleira"
+                value={filters.signal}
+                options={CS_SIGNALS.map((s) => ({
+                  value: s,
+                  label: `${CS_SIGNAL_LABEL[s]} (${signalCounts[s] ?? 0})`,
+                }))}
+                onChange={(v) => set("signal", v)}
+              />
+              <FilterChip
+                label="Etapa"
+                value={filters.stage}
+                options={CS_STAGES.map((s) => ({ value: s, label: CS_STAGE_LABEL[s] }))}
+                onChange={(v) => set("stage", v)}
+              />
+              <FilterChip
+                label="Renovação"
+                value={filters.renewalDays ? String(filters.renewalDays) : ""}
+                options={[15, 30, 45, 60, 90, 120, 180, 365].map((d) => ({
+                  value: String(d),
+                  label: `Nos próximos ${d} dias`,
+                }))}
+                onChange={(v) => set("renewalDays", Number(v) || 0)}
+              />
+              <FilterChip
+                label="Tag"
+                value={filters.tag}
+                options={tagOptions.map((t) => ({ value: t, label: CS_AGENDA_TYPE_LABEL[t] ?? t }))}
+                onChange={(v) => set("tag", v)}
+              />
+              <FilterChip
+                label="Uso do PDA"
+                value={filters.tagUso}
+                options={CS_TAG_USO.map((t) => ({ value: t, label: CS_TAG_USO_LABEL[t] ?? t }))}
+                onChange={(v) => set("tagUso", v)}
+              />
+              <FilterChip
+                label="Tipo"
+                value={filters.tipo}
+                options={CS_CLIENT_TYPES.map((t) => ({ value: t, label: CS_CLIENT_TYPE_LABEL[t] }))}
+                onChange={(v) => set("tipo", v)}
+              />
+              <FilterChip
+                label="Status"
+                value={filters.ativo === "todos" ? "todos" : ""}
+                options={[{ value: "todos", label: "Ativas e inativas" }]}
+                onChange={(v) => set("ativo", v === "todos" ? "todos" : "ativos")}
+              />
+              {hasFilter && (
+                <button
+                  type="button"
+                  onClick={() => (activeView ? selectView(activeView) : setFilters(EMPTY))}
+                  className="inline-flex h-8 items-center gap-1 px-2 text-[13px] text-muted-foreground hover:text-foreground"
+                >
+                  <X className="h-3.5 w-3.5" /> Limpar
+                </button>
+              )}
+            </>
           )}
 
           <div className="ml-auto flex items-center gap-2">

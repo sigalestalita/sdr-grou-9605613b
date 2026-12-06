@@ -18,6 +18,8 @@ import { toast } from "sonner";
 import { enriquecerEmpresa } from "@/lib/enriquecer.functions";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { PontoDeEstado } from "@/components/layout/lista-e-detalhe";
+import { useVisualLigado } from "@/lib/use-visual";
 import {
   addCsRecord,
   addCsTag,
@@ -129,6 +131,7 @@ function CompanyPage() {
  * CS, mostra negócios, propostas, leads, faturas e requerimentos da empresa.
  */
 function FichaDoCliente({ clientUid }: { clientUid: string }) {
+  const minimal = useVisualLigado();
   const [tab, setTab] = useState<Tab>("atividades");
   const [editing, setEditing] = useState(false);
   const [composerOpen, setComposerOpen] = useState(false);
@@ -304,23 +307,47 @@ function FichaDoCliente({ clientUid }: { clientUid: string }) {
                 <Building2 className="h-4.5 w-4.5" strokeWidth={1.75} />
               </span>
               <h1 className="truncate text-xl font-semibold">{client.nome_empresa}</h1>
-              <Badge variant="outline" className="font-mono text-[10px]">
-                {client.client_uid}
-              </Badge>
-              <Badge
-                className={`text-[10px] ${
-                  (client.current_signal ?? "sem_dado") === "sem_dado"
-                    ? "border border-border bg-muted text-muted-foreground"
-                    : `text-white ${CS_SIGNAL_CLASS[client.current_signal ?? "sem_dado"]}`
-                }`}
-              >
-                {CS_SIGNAL_LABEL[client.current_signal ?? "sem_dado"]}
-              </Badge>
-              {health && (
-                <Badge variant="outline" className={`text-[10px] ${health.cls}`}>
-                  {health.label} · {client.health_score ?? 0}
+              {!minimal && (
+                <Badge variant="outline" className="font-mono text-[10px]">
+                  {client.client_uid}
                 </Badge>
               )}
+              {minimal ? (
+                <PontoDeEstado
+                  tom={
+                    (client.current_signal ?? "sem_dado") === "verde" ||
+                    client.current_signal === "azul"
+                      ? "ok"
+                      : client.current_signal === "amarelo"
+                        ? "atencao"
+                        : client.current_signal === "vermelho" || client.current_signal === "preto"
+                          ? "alerta"
+                          : "neutro"
+                  }
+                  rotulo={CS_SIGNAL_LABEL[client.current_signal ?? "sem_dado"]}
+                />
+              ) : (
+                <Badge
+                  className={`text-[10px] ${
+                    (client.current_signal ?? "sem_dado") === "sem_dado"
+                      ? "border border-border bg-muted text-muted-foreground"
+                      : `text-white ${CS_SIGNAL_CLASS[client.current_signal ?? "sem_dado"]}`
+                  }`}
+                >
+                  {CS_SIGNAL_LABEL[client.current_signal ?? "sem_dado"]}
+                </Badge>
+              )}
+              {health &&
+                (minimal ? (
+                  <PontoDeEstado
+                    tom="neutro"
+                    rotulo={`${health.label} · ${client.health_score ?? 0}`}
+                  />
+                ) : (
+                  <Badge variant="outline" className={`text-[10px] ${health.cls}`}>
+                    {health.label} · {client.health_score ?? 0}
+                  </Badge>
+                ))}
               {client.company_id && <CicloDeVidaDaEmpresa companyId={client.company_id} />}
             </div>
             <p className="mt-1 text-xs text-muted-foreground">
@@ -371,7 +398,13 @@ function FichaDoCliente({ clientUid }: { clientUid: string }) {
         {client.company_id ? <ResumoDaConta companyId={client.company_id} /> : null}
 
         {/* Três colunas: propriedades · atividade · associações */}
-        <div className="grid grid-cols-1 gap-4 lg:grid-cols-[300px_minmax(0,1fr)_300px]">
+        <div
+          className={
+            minimal
+              ? "grid grid-cols-1 gap-4 lg:grid-cols-[260px_minmax(0,1fr)]"
+              : "grid grid-cols-1 gap-4 lg:grid-cols-[300px_minmax(0,1fr)_300px]"
+          }
+        >
           {/* Esquerda */}
           <div className="space-y-4">
             <Panel title="Saúde do cliente">
@@ -677,7 +710,7 @@ function FichaDoCliente({ clientUid }: { clientUid: string }) {
           </div>
 
           {/* Direita */}
-          <ColunaDeCartoes>
+          <ColunaDeCartoes className={minimal ? "lg:col-span-2" : ""}>
             {client.company_id ? (
               <Panel title="Todos os times">
                 <TudoDaEmpresaPanel companyId={client.company_id} />

@@ -34,20 +34,25 @@ export function temCorCrua(className: string | null | undefined): boolean {
   return RE_COR_CRUA.test(className ?? "");
 }
 
-export type TomDeSelo = "ambar" | "verde" | "cru";
+export type TomDeSelo = "ambar" | "verde" | "alerta" | "info" | "outro";
 
 const RE_AMBAR = /(?:^|\s)(?:[\w:/.-]*:)?(?:bg|text|border)-amber(?:-|\/|\s|$)/;
 const RE_VERDE = /(?:^|\s)(?:[\w:/.-]*:)?(?:bg|text|border)-(?:emerald|green|lime)(?:-|\/|\s|$)/;
+const RE_ALERTA = /(?:^|\s)(?:[\w:/.-]*:)?(?:bg|text|border)-(?:red|rose|orange)(?:-|\/|\s|$)/;
+const RE_INFO = /(?:^|\s)(?:[\w:/.-]*:)?(?:bg|text|border)-(?:sky|blue|cyan|indigo)(?:-|\/|\s|$)/;
 
 /**
- * Âmbar e verde viram ponto colorido no visual novo. As outras cores cruas
- * (vermelho de perda, violeta, azul de dado) continuam no selo.
+ * Cor crua de status vira ponto no visual novo. O selo `destructive` (ação
+ * de verdade, como nota com problema) não usa isto: o componente marca a
+ * variante e o CSS deixa o vermelho preenchido.
  */
 export function tomDoSelo(className: string | null | undefined): TomDeSelo | null {
   const classe = className ?? "";
   if (RE_AMBAR.test(classe)) return "ambar";
   if (RE_VERDE.test(classe)) return "verde";
-  if (RE_COR_CRUA.test(classe)) return "cru";
+  if (RE_ALERTA.test(classe)) return "alerta";
+  if (RE_INFO.test(classe)) return "info";
+  if (RE_COR_CRUA.test(classe)) return "outro";
   return null;
 }
 

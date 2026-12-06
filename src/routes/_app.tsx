@@ -69,6 +69,7 @@ import { CommandPalette, useCommandPalette } from "@/components/app-shell/comman
 import { InboxNotifier } from "@/components/app-shell/inbox-notifier";
 import { AssistenteFlutuante } from "@/components/app-shell/assistente-flutuante";
 import { NotificacoesBell } from "@/components/app-shell/notificacoes-bell";
+import { SinosUnificados } from "@/components/app-shell/sinos-unificados";
 import { CsFollowUpNotifier } from "@/components/app-shell/cs-followup-notifier";
 import { useCurrentRole } from "@/lib/use-role";
 import { useRegistroDeUso } from "@/lib/use-registro-uso";
@@ -347,6 +348,32 @@ const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
   },
 ];
 
+/** Relatórios, administração, playbooks e afins. O resto do menu é o dia a dia. */
+const ROTAS_MAIS = new Set([
+  "/dashboard",
+  "/comercial",
+  "/leads-analytics",
+  "/funil-sdr",
+  "/comercial-analise",
+  "/cs-dashboard",
+  "/analytics-chat",
+  "/okrs",
+  "/relatorios",
+  "/usuarios",
+  "/automacoes",
+  "/configuracoes",
+  "/uso",
+  "/migracao-rd",
+  "/playbook",
+  "/cs-playbook",
+  "/novidades",
+  "/comercial-metas",
+  "/comissao",
+  "/revisao-valores",
+  "/cs-configuracoes",
+  "/campanhas",
+]);
+
 function isActive(item: NavItem, currentPath: string) {
   const prefixes = [item.to, ...(item.also ?? [])];
   return prefixes.some((p) => currentPath === p || currentPath.startsWith(`${p}/`));
@@ -372,6 +399,14 @@ function AppShell() {
    */
   const { visual, setVisual, pronto } = useVisual(searchStr);
   useRegistroDeUso(user?.id, currentPath, pronto ? visual : null);
+  const [maisAberto, setMaisAberto] = useState(false);
+  useEffect(() => {
+    try {
+      if (window.localStorage.getItem("compass:menu-mais") === "1") setMaisAberto(true);
+    } catch {
+      /* sem storage */
+    }
+  }, []);
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>(() => {
     if (typeof window === "undefined") return {};
     try {
@@ -582,8 +617,13 @@ function AppShell() {
             </div>
           )}
 
-          {/* Áreas */}
-          {visibleGroups.map((group) => {
+          {/* Áreas. No visual novo, relatório e administração vão para "Mais". */}
+          {(visual === "minimal"
+            ? visibleGroups
+                .map((g) => ({ ...g, items: g.items.filter((i) => !ROTAS_MAIS.has(i.to)) }))
+                .filter((g) => g.items.length > 0)
+            : visibleGroups
+          ).map((group) => {
             const groupActive = group.items.some((n) => isActive(n, currentPath));
             const open = menuRecolhido ? true : (openGroups[group.label] ?? groupActive);
             return (
@@ -615,6 +655,52 @@ function AppShell() {
               </div>
             );
           })}
+          {visual === "minimal" &&
+            (() => {
+              const itensMais = visibleGroups.flatMap((g) =>
+                g.items.filter((i) => ROTAS_MAIS.has(i.to)),
+              );
+              if (itensMais.length === 0) return null;
+              const ativo = itensMais.some((i) => isActive(i, currentPath));
+              const aberto = menuRecolhido || maisAberto || ativo;
+              return (
+                <div className="mb-2">
+                  {!menuRecolhido && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setMaisAberto((v) => {
+                          const next = !v;
+                          try {
+                            window.localStorage.setItem("compass:menu-mais", next ? "1" : "0");
+                          } catch {
+                            /* sem storage */
+                          }
+                          return next;
+                        })
+                      }
+                      className="flex w-full items-center gap-1.5 rounded-md px-2 py-1.5 text-left hover:bg-sidebar-accent/60"
+                    >
+                      <ChevronRight
+                        className={`h-3.5 w-3.5 shrink-0 text-sidebar-foreground/50 transition-transform ${aberto ? "rotate-90" : ""}`}
+                        strokeWidth={2}
+                      />
+                      <span className="section-label flex-1">Mais</span>
+                      {!aberto && (
+                        <span className="rounded bg-sidebar-accent px-1 text-[11px] text-sidebar-foreground/60">
+                          {itensMais.length}
+                        </span>
+                      )}
+                    </button>
+                  )}
+                  {aberto && (
+                    <div className={`space-y-0.5 ${menuRecolhido ? "" : "pl-1"}`}>
+                      {itensMais.map(renderItem)}
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
         </nav>
 
         <div className={`border-t border-sidebar-border py-2 ${menuRecolhido ? "px-1.5" : "px-2"}`}>
@@ -692,9 +778,22 @@ function AppShell() {
             </kbd>
           </button>
           <div className="ml-auto flex items-center gap-2">
-            <InboxNotifier />
-            {role.canAccessTeam("cs") && <CsFollowUpNotifier />}
-            <NotificacoesBell />
+            {visual === "minimal" ? (
+              <>
+                <div className="hidden" aria-hidden>
+                  <InboxNotifier />
+                  {role.canAccessTeam("cs") && <CsFollowUpNotifier />}
+                  <NotificacoesBell />
+                </div>
+                <SinosUnificados mostraCs={role.canAccessTeam("cs")} />
+              </>
+            ) : (
+              <>
+                <InboxNotifier />
+                {role.canAccessTeam("cs") && <CsFollowUpNotifier />}
+                <NotificacoesBell />
+              </>
+            )}
           </div>
         </header>
         <main className="min-h-0 flex-1 overflow-auto pb-[calc(3.5rem+env(safe-area-inset-bottom))] md:pb-0">
