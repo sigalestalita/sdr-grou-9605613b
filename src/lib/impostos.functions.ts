@@ -3,7 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { totalItem } from "@/lib/catalogo/itens";
-import { podeFaturar } from "@/lib/faturamento/politica.server";
+import { usuarioPodeMudarValorUnitario } from "@/lib/catalogo/preco-unitario";
 import { notaDeItens } from "@/lib/comercial/notas-de-valor";
 import { mudancasDePrecoUnitario } from "@/lib/catalogo/preco-unitario";
 import {
@@ -272,8 +272,8 @@ export const ajustarItensParaLiquido = createServerFn({ method: "POST" })
   )
   .handler(async ({ data, context }) => {
     const db = solto(context.supabase);
-    if (!(await podeFaturar(db, context.userId)))
-      throw new Error("Só a gestão e o financeiro alteram o valor unitário dos itens.");
+    if (!(await usuarioPodeMudarValorUnitario(db, context.userId)))
+      throw new Error("Só o time Administrativo ou um admin altera o valor unitário dos itens.");
     const [{ data: rows, error }, { data: dealAntes }] = await Promise.all([
       db
         .from("deal_products")

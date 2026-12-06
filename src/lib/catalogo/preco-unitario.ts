@@ -1,12 +1,50 @@
 /**
  * Quem pode mudar o valor unitário de um item do negócio.
  *
- * Gestão e financeiro (pode_faturar) editam o preço. Os demais escolhem do
- * catálogo com o preço de tabela travado e podem mudar quantidade e desconto.
- * Uma linha que já está no negócio pode manter o preço que já tinha — mesmo
- * fora da tabela — mas não receber outro.
+ * Só duas portas: estar no time Administrativo (slug `administrativo`, o
+ * admin/financeiro) ou ter o papel de admin (`super_admin`), mesmo fora
+ * desse time. Não usa `pode_faturar`: essa função também libera o papel
+ * gestão e quem está num time do módulo administrativo com acesso de
+ * faturamento (o time Trainers entra aí). Gestão e Trainers não mudam o
+ * preço unitário, a menos que também sejam admin ou do time Administrativo.
+ *
+ * Os demais escolhem do catálogo com o preço de tabela travado e podem
+ * mudar quantidade e desconto. Uma linha que já está no negócio pode
+ * manter o preço que já tinha — mesmo fora da tabela — mas não receber outro.
  */
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { centavosDeNumero } from "@/lib/moeda-br";
+
+/** Time Administrativo: o admin/financeiro do Compass. Não é o time Trainers. */
+export const TIME_ADMIN_FINANCEIRO = "administrativo";
+/** Papel de admin. Gestão é outro papel e não entra. */
+export const PAPEL_ADMIN = "super_admin";
+
+export function podeMudarValorUnitario(opts: {
+  papeis: readonly string[];
+  /** Slugs de `user_teams.team`, não o módulo do time. */
+  times: readonly string[];
+}): boolean {
+  return opts.papeis.includes(PAPEL_ADMIN) || opts.times.includes(TIME_ADMIN_FINANCEIRO);
+}
+
+/** Lê papel e time da pessoa (a sessão enxerga os dois) e aplica a regra. */
+export async function usuarioPodeMudarValorUnitario(
+  db: SupabaseClient,
+  userId: string,
+): Promise<boolean> {
+  const [{ data: papeis, error: erroPapeis }, { data: times, error: erroTimes }] =
+    await Promise.all([
+      db.from("user_roles").select("role").eq("user_id", userId),
+      db.from("user_teams").select("team").eq("user_id", userId),
+    ]);
+  if (erroPapeis) throw new Error(erroPapeis.message);
+  if (erroTimes) throw new Error(erroTimes.message);
+  return podeMudarValorUnitario({
+    papeis: ((papeis ?? []) as Array<{ role: string }>).map((r) => r.role),
+    times: ((times ?? []) as Array<{ team: string }>).map((t) => t.team),
+  });
+}
 
 const cents = (n: number) => centavosDeNumero(Number(n) || 0);
 

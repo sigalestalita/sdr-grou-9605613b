@@ -157,8 +157,8 @@ export function ItensNegocio({ dealId, editavel }: { dealId: string; editavel: b
       <p className="section-label">Itens da proposta</p>
       {editavel && data.podeAlterarPreco === false && (
         <p className="text-[11px] text-muted-foreground">
-          O valor unitário é o preço de tabela. Só a gestão e o financeiro alteram esse preço;
-          quantidade e desconto continuam editáveis.
+          O valor unitário é o preço de tabela. Só o time Administrativo ou um admin altera esse
+          preço; quantidade e desconto continuam editáveis.
         </p>
       )}
       {atual.length === 0 && (
@@ -203,7 +203,7 @@ export function ItensNegocio({ dealId, editavel }: { dealId: string; editavel: b
                 title={
                   data.podeAlterarPreco
                     ? "Valor unitário"
-                    : "Preço de tabela. Só a gestão e o financeiro alteram o valor unitário."
+                    : "Preço de tabela. Só o time Administrativo ou um admin altera o valor unitário."
                 }
               />
               <span className="min-w-[7rem] shrink-0 text-right tabular-nums">
