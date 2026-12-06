@@ -292,14 +292,20 @@ function CsIntegrationsPage() {
           )}
         </Card>
 
-        <GoogleAgendaConexao voltarPara="/cs-integracoes" />
+        <GoogleAgendaConexao
+          voltarPara="/cs-integracoes"
+          sincronizarAoVoltar={() => sync.mutate(false)}
+        />
         {data?.isManager && <DelegacaoGoogle />}
 
         <Card className="space-y-3 p-4">
           <div className="flex items-center gap-2">
             <CalendarClock className="h-4 w-4 text-primary" />
             <h2 className="text-sm font-semibold">Minha Google Agenda</h2>
-            {mine?.gcalConnected && <Badge variant="secondary">Vinculada</Badge>}
+            {mine?.gcalConnected &&
+              (!mine.gcalLastError || mine.gcalLastError.includes("Busy")) && (
+                <Badge variant="secondary">Vinculada</Badge>
+              )}
           </div>
           <p className="text-xs text-muted-foreground">
             Reuniões da agenda vinculada contam sozinhas: quando um evento com um contato da empresa
@@ -312,8 +318,15 @@ function CsIntegrationsPage() {
               <p className="text-muted-foreground">
                 {mine.gcalEmail ?? "agenda vinculada"}
                 {(mine as { gcalFonte?: string | null }).gcalFonte === "workspace" &&
-                  " · lida pelo Google Workspace (conta de serviço, só leitura)"}
+                  " · leitura prevista pelo Google Workspace (conta de serviço, só leitura)"}
               </p>
+              {(mine as { gcalFonte?: string | null }).gcalFonte === "workspace" && (
+                <p className="text-xs text-muted-foreground">
+                  {(mine as { gcalOauth?: boolean }).gcalOauth
+                    ? "Sua conta Google já está conectada no cartão acima. Se o Workspace recusar a leitura, a próxima sincronização usa essa conta — não precisa conectar de novo."
+                    : "Se o Workspace recusar a leitura, conecte a sua conta no cartão “Google Agenda: criar eventos”, acima, com o e-mail @grougp.com.br. É um clique: o Google pede permissão e devolve você para cá."}
+                </p>
+              )}
               <p className="text-xs text-muted-foreground">
                 Última sincronização:{" "}
                 {mine.gcalLastSyncAt
@@ -345,7 +358,7 @@ function CsIntegrationsPage() {
               </div>
             </div>
           )}
-          {(!mine?.gcalConnected || data?.isManager) && (
+          {(!mine?.gcalIcal || data?.isManager) && (
             <div className="space-y-2">
               <p className="text-xs text-muted-foreground">
                 Na Google Agenda (web): Configurações → sua agenda → Integrar agenda → copie o{" "}

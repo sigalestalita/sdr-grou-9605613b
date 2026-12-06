@@ -222,13 +222,40 @@ export const listCsAgenda = createServerFn({ method: "GET" })
         .map((r) => r.google_event_id)
         .filter((x): x is string => !!x),
     );
+    const { ocultarOcupadoNaAgenda, eventoVeioDaApi } = await import("@/lib/cs/agenda-fonte");
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const donos = [
+      ...new Set((events ?? []).map((e) => (e as { user_id: string }).user_id).filter(Boolean)),
+    ];
+    const { data: contas } = donos.length
+      ? await supabaseAdmin
+          .from("google_agenda_contas" as never)
+          .select("user_id")
+          .in("user_id", donos)
+      : { data: [] as Array<{ user_id: string }> };
+    const comOauth = new Set(((contas ?? []) as Array<{ user_id: string }>).map((c) => c.user_id));
+    const comApi = new Set(
+      (events ?? [])
+        .filter((e) => eventoVeioDaApi((e as { raw?: unknown }).raw))
+        .map((e) => (e as { user_id: string }).user_id),
+    );
     const eventos = (events ?? []).filter((e) => {
-      const uid = String((e as { raw?: { uid?: string } }).raw?.uid ?? "").split("@")[0];
-      return !uid || !doCompass.has(uid);
+      const row = e as {
+        user_id: string;
+        name: string | null;
+        raw?: unknown;
+        client_uid?: string | null;
+        contact_id?: string | null;
+        company_id?: string | null;
+        crm_contact_id?: string | null;
+      };
+      const uid = String((row.raw as { uid?: string } | undefined)?.uid ?? "").split("@")[0];
+      if (uid && doCompass.has(uid)) return false;
+      // "Busy" do endereço público some quando a pessoa já tem conta Google ou evento da API.
+      return !ocultarOcupadoNaAgenda(row, comOauth.has(row.user_id) || comApi.has(row.user_id));
     });
 
     // Donos de agenda: quem tem eventos registrados (Calendly ou simulados) + integrações vinculadas.
-    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const [{ data: ownerRows }, { data: profiles }] = await Promise.all([
       supabaseAdmin.from("cs_calendly_events").select("user_id"),
       supabaseAdmin.from("profiles").select("id, full_name, email"),
