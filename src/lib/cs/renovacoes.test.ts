@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { expiracaoDeCreditosDaSinaleira } from "./sinaleira-painel";
 import {
   compararRenovacoes,
   delegacaoAtiva,
@@ -162,7 +163,7 @@ describe("quem entra na central", () => {
     expect(semData).toBe(0);
   });
 
-  it("sem data conta só na carteira visível e não vira linha", () => {
+  it("sem data na Sinaleira entra na lista como sem data, só na carteira visível", () => {
     const { linhas, semData } = prepararRenovacoes(
       [
         entrada({ clientUid: "sem", data: null }),
@@ -171,8 +172,53 @@ describe("quem entra na central", () => {
       ],
       { hoje, quem: cs },
     );
-    expect(linhas).toEqual([]);
+    expect(linhas.map((l) => l.clientUid)).toEqual(["sem"]);
+    expect(linhas[0].data).toBeNull();
+    expect(linhas[0].dias).toBeNull();
     expect(semData).toBe(1);
+    expect(selecionarRenovacoes(linhas, { periodo: "sem_data", ordem: "data" })).toHaveLength(1);
+    expect(selecionarRenovacoes(linhas, { periodo: 90, ordem: "data" })).toHaveLength(0);
+    expect(selecionarRenovacoes(linhas, { periodo: "vencidas", ordem: "data" })).toHaveLength(0);
+  });
+
+  it("data longe demais não vira sem data", () => {
+    const { linhas, semData } = prepararRenovacoes(
+      [entrada({ clientUid: "longe", data: "2028-06-01" })],
+      { hoje, quem: gestao },
+    );
+    expect(linhas).toEqual([]);
+    expect(semData).toBe(0);
+  });
+
+  it("Sicredi azul sem expiração de créditos fica sem data, e não usa outra data", () => {
+    const data = expiracaoDeCreditosDaSinaleira({
+      data_expiracao_creditos: null,
+      data_expiracao_conta: "31/12/2027",
+      sheet: { "Data Expiracao da Conta (informativo)": "31/12/2027" },
+    });
+    expect(data).toBeNull();
+    const { linhas } = prepararRenovacoes(
+      [entrada({ clientUid: "sicredi-coop", data, sinal: "azul" })],
+      { hoje, quem: gestao },
+    );
+    expect(linhas).toHaveLength(1);
+    expect(linhas[0]).toMatchObject({ data: null, dias: null, sinal: "azul" });
+    expect(
+      selecionarRenovacoes(linhas, { periodo: "sem_data", ordem: "data" }).map((l) => l.clientUid),
+    ).toEqual(["sicredi-coop"]);
+  });
+
+  it("quando a Sinaleira traz a expiração, azul usa essa data como as outras contas", () => {
+    const data = expiracaoDeCreditosDaSinaleira({ data_expiracao_creditos: "06/03/2027" });
+    expect(data).toBe("2027-03-06");
+    const { linhas } = prepararRenovacoes(
+      [entrada({ clientUid: "sicredi", data, sinal: "azul" })],
+      { hoje, quem: gestao },
+    );
+    expect(linhas.map((l) => [l.clientUid, l.data, l.sinal])).toEqual([
+      ["sicredi", "2027-03-06", "azul"],
+    ]);
+    expect(selecionarRenovacoes(linhas, { periodo: 90, ordem: "data" })).toHaveLength(1);
   });
 
   it("a gestão vê todas; o CS vê a própria carteira", () => {

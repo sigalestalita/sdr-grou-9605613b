@@ -44,6 +44,7 @@ const moeda = (v: number) => v.toLocaleString("pt-BR", { style: "currency", curr
 const CHIPS: Array<{ id: PeriodoRenovacao; rotulo: string }> = [
   ...PERIODOS_DIAS.map((d) => ({ id: d as PeriodoRenovacao, rotulo: `${d} dias` })),
   { id: "vencidas", rotulo: "Vencidas" },
+  { id: "sem_data", rotulo: "Sem data" },
 ];
 
 function RenovacoesPage() {
@@ -86,8 +87,13 @@ function RenovacoesPage() {
           Renovações
         </h1>
         <p className="mt-1 max-w-2xl text-[13px] text-muted-foreground">
-          Empresas com renovação nos próximos 90 dias, ou já vencida. A data é a da ficha (validade
-          da licença). A saúde é o health score que a ficha já mostra. Consultoria não entra.
+          Empresas que renovam nos próximos 90 dias, ou que já venceram. A data é a expiração dos
+          créditos na Sinaleira, a mesma coluna do painel. Sem essa data, a linha fica como sem
+          data. Azul é licença ilimitada (Sicredi), do mesmo jeito que na Sinaleira. Consultoria não
+          entra.
+          {q.data?.semana
+            ? ` Semana da Sinaleira: ${q.data.semana.split("-").reverse().join("/")}.`
+            : " Ainda não há leitura da Sinaleira."}
           {q.data?.gestao
             ? " Você vê todas as empresas."
             : " Você vê a sua carteira: onde você é o CS ou o executivo, ou cobre quem está afastado."}
@@ -177,11 +183,10 @@ function RenovacoesPage() {
             />
           </div>
 
-          {q.data.semData > 0 && (
+          {q.data.semData > 0 && periodo !== "sem_data" && (
             <p className="text-[12px] text-muted-foreground">
-              {q.data.semData}{" "}
-              {q.data.semData === 1 ? "empresa ativa está" : "empresas ativas estão"} sem data de
-              renovação na ficha e não {q.data.semData === 1 ? "entra" : "entram"} nesta lista.
+              {q.data.semData} {q.data.semData === 1 ? "empresa não tem" : "empresas não têm"}{" "}
+              expiração de créditos na Sinaleira. Elas ficam em Sem data.
             </p>
           )}
 
@@ -244,12 +249,15 @@ function FiltroPessoaSelect({
 
 function Linha({ l }: { l: LinhaRenovacao }) {
   const saude = healthLabel(l.saude);
+  const dias = l.dias;
   const tom =
-    l.dias < 0
-      ? "border-red-500/40 bg-red-500/10 text-red-600 dark:text-red-400"
-      : l.dias <= 30
-        ? "border-amber-500/40 bg-amber-500/10 text-amber-600 dark:text-amber-400"
-        : "";
+    dias == null
+      ? ""
+      : dias < 0
+        ? "border-red-500/40 bg-red-500/10 text-red-600 dark:text-red-400"
+        : dias <= 30
+          ? "border-amber-500/40 bg-amber-500/10 text-amber-600 dark:text-amber-400"
+          : "";
   const sinal = CS_SIGNAL_LABEL[l.sinal] ?? "Sem dado";
   return (
     <li className="flex flex-wrap items-center gap-x-4 gap-y-1 py-2.5">
@@ -274,7 +282,7 @@ function Linha({ l }: { l: LinhaRenovacao }) {
         <span
           className={`h-2 w-2 rounded-full ${CS_SIGNAL_CLASS[l.sinal] ?? CS_SIGNAL_CLASS.sem_dado}`}
         />
-        {sinal.split(" — ")[0]}
+        {sinal}
       </span>
       <span className={`text-[12px] font-medium ${saude.cls}`}>
         {saude.label} · {l.saude}
@@ -284,14 +292,16 @@ function Linha({ l }: { l: LinhaRenovacao }) {
         {l.valorFonte === "negocio" && <span className="block text-[10px]">do negócio</span>}
       </span>
       <span className="w-24 text-right text-[12px] tabular-nums">
-        {format(new Date(`${l.data}T12:00:00`), "dd/MM/yyyy")}
+        {l.data ? format(new Date(`${l.data}T12:00:00`), "dd/MM/yyyy") : "sem data"}
       </span>
       <Badge variant="outline" className={`text-[10px] ${tom}`}>
-        {l.dias < 0
-          ? `venceu há ${Math.abs(l.dias)} d`
-          : l.dias === 0
-            ? "vence hoje"
-            : `faltam ${l.dias} d`}
+        {dias == null
+          ? "sem data"
+          : dias < 0
+            ? `venceu há ${Math.abs(dias)} d`
+            : dias === 0
+              ? "vence hoje"
+              : `faltam ${dias} d`}
       </Badge>
       {l.negocioId && (
         <Link

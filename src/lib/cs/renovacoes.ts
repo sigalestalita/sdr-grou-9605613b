@@ -1,19 +1,20 @@
 /*
  * Central de renovações — regras puras (sem banco).
  *
- * Data: cs_clients.data_renovacao, a validade da licença na ficha do cliente.
- * É a mesma data do ciclo de vida, da cadência e da passagem ao comercial.
- * Ela entra na ficha à mão, pela importação do RD ou pela Sinaleira (expiração
- * dos créditos), e o que foi editado à mão não volta atrás.
+ * Data: a expiração dos créditos da Sinaleira, a mesma da coluna "Exp.
+ * créditos" do painel (`expiracaoDeCreditosDaSinaleira`). Semana mais recente
+ * de cs_signal_snapshots. Não usa cs_clients.data_renovacao nem a expiração
+ * da conta. Sem essa data, a linha fica "sem data".
  *
- * Saúde: o health score que a ficha já calcula (sinaleira, agenda, WhatsApp,
- * proposta, masterclass, analista PDA e uso da plataforma). As faixas são as
- * de healthLabel: 70 ou mais saudável, 40 a 69 atenção, abaixo de 40 risco.
- * Nota ausente vale 0, como na ficha. A cor da sinaleira aparece ao lado,
- * mas não entra numa nota nova: ela já é um critério do health score.
+ * Azul é a licença ilimitada (Sicredi: as cooperativas compartilham a base).
+ * A cor vem do snapshot, como no painel. A data, se houver, é a da própria
+ * linha; se não houver, continua sem data — não se copia de outra conta.
  *
- * Empresas só. Consultoria (tipo_lead na ficha ou na empresa) fica de fora.
- * Registro de exemplo também.
+ * Saúde: o health score que a ficha já calcula. Faixas de healthLabel:
+ * 70 ou mais saudável, 40 a 69 atenção, abaixo de 40 risco. Nota ausente
+ * vale 0. A cor da sinaleira aparece ao lado e não entra numa nota nova.
+ *
+ * Empresas só. Consultoria fica de fora. Registro de exemplo também.
  *
  * Quem vê: a gestão vê todas as empresas. Quem não é gestão vê a própria
  * carteira — é o CS ou o executivo da ficha, ou cobre essa pessoa numa
@@ -23,7 +24,7 @@ import { diasAte } from "@/lib/cs/consultorias";
 import { healthLabel } from "@/lib/cs-types";
 
 export const PERIODOS_DIAS = [30, 60, 90] as const;
-export type PeriodoRenovacao = (typeof PERIODOS_DIAS)[number] | "vencidas";
+export type PeriodoRenovacao = (typeof PERIODOS_DIAS)[number] | "vencidas" | "sem_data";
 export type OrdemRenovacao = "data" | "risco";
 export type FaixaDeSaude = "risco" | "atencao" | "saudavel";
 export type FonteDoValor = "ficha" | "negocio" | "sem";
@@ -61,8 +62,11 @@ export function faixaDeSaude(score: number | null | undefined): FaixaDeSaude {
   return "risco";
 }
 
-/** dias < 0 é vencida. 0 é hoje e entra em 30, 60 e 90. */
-export function dentroDoPeriodo(dias: number, periodo: PeriodoRenovacao): boolean {
+/** dias < 0 é vencida. 0 é hoje e entra em 30, 60 e 90. "sem_data" não é janela de dias. */
+export function dentroDoPeriodo(
+  dias: number,
+  periodo: Exclude<PeriodoRenovacao, "sem_data">,
+): boolean {
   if (!Number.isFinite(dias)) return false;
   if (periodo === "vencidas") return dias < 0;
   return dias >= 0 && dias <= periodo;
@@ -116,6 +120,7 @@ export type EntradaRenovacao = {
   ativo: boolean;
   mesclado: boolean;
   exemplo: boolean;
+  /** Expiração dos créditos na Sinaleira. Null = a Sinaleira não tem essa data. */
   data: string | null;
   aporte: number | null;
   negocioId: string | null;
@@ -133,8 +138,9 @@ export type LinhaRenovacao = {
   clientUid: string;
   nome: string;
   companyId: string | null;
-  data: string;
-  dias: number;
+  /** Null quando a Sinaleira não tem expiração de créditos. */
+  data: string | null;
+  dias: number | null;
   valor: number;
   valorFonte: FonteDoValor;
   csId: string | null;
@@ -149,8 +155,9 @@ export type LinhaRenovacao = {
 };
 
 /**
- * Empresas ativas que cabem na central: vencidas ou nos próximos 90 dias.
- * `semData` conta empresas da carteira visível que não têm data.
+ * Empresas ativas da central. Com data da Sinaleira: vencidas ou nos próximos
+ * 90 dias. Sem data na Sinaleira: entram com data nula, para a tela mostrar
+ * "sem data". Data mais longe que 90 dias fica de fora.
  */
 export function prepararRenovacoes(
   entradas: readonly EntradaRenovacao[],
@@ -162,20 +169,11 @@ export function prepararRenovacoes(
     if (!e.ativo || e.mesclado || e.exemplo) continue;
     if (e.tipoLead === "consultoria" || e.empresaConsultoria) continue;
     if (!visivelNaCarteira(e, opts.quem)) continue;
-    const data = e.data?.slice(0, 10) || null;
-    if (!data) {
-      semData++;
-      continue;
-    }
-    const dias = diasAte(data, opts.hoje);
-    if (!Number.isFinite(dias) || dias > 90) continue;
     const valor = valorDaRenovacao(e.aporte, e.negocioValor);
-    linhas.push({
+    const base = {
       clientUid: e.clientUid,
       nome: e.nome,
       companyId: e.companyId,
-      data,
-      dias,
       valor: valor.valor,
       valorFonte: valor.fonte,
       csId: e.csId,
@@ -187,15 +185,31 @@ export function prepararRenovacoes(
       sinal: e.sinal || "sem_dado",
       ultimoContato: e.ultimoContato,
       negocioId: e.negocioId,
-    });
+    };
+    const data = e.data?.slice(0, 10) || null;
+    const dias = data ? diasAte(data, opts.hoje) : Number.NaN;
+    if (!data || !Number.isFinite(dias)) {
+      semData++;
+      linhas.push({ ...base, data: null, dias: null });
+      continue;
+    }
+    if (dias > 90) continue;
+    linhas.push({ ...base, data, dias });
   }
   linhas.sort((a, b) => compararRenovacoes(a, b, "data"));
   return { linhas, semData };
 }
 
+function compararData(a: string | null, b: string | null): number {
+  if (a === b) return 0;
+  if (!a) return 1;
+  if (!b) return -1;
+  return a.localeCompare(b);
+}
+
 export function compararRenovacoes(
-  a: { data: string; saude: number | null },
-  b: { data: string; saude: number | null },
+  a: { data: string | null; saude: number | null },
+  b: { data: string | null; saude: number | null },
   ordem: OrdemRenovacao,
 ): number {
   if (ordem === "risco") {
@@ -204,7 +218,7 @@ export function compararRenovacoes(
     const nota = (a.saude ?? 0) - (b.saude ?? 0);
     if (nota !== 0) return nota;
   }
-  const data = a.data.localeCompare(b.data);
+  const data = compararData(a.data, b.data);
   if (data !== 0) return data;
   return (a.saude ?? 0) - (b.saude ?? 0);
 }
@@ -228,12 +242,13 @@ export function selecionarRenovacoes<T extends LinhaRenovacao>(
   const cs = opts.cs ?? "todos";
   const responsavel = opts.responsavel ?? "todos";
   return linhas
-    .filter(
-      (l) =>
-        dentroDoPeriodo(l.dias, opts.periodo) &&
-        pessoaBate(l.csId, cs) &&
-        pessoaBate(l.executivoId, responsavel),
-    )
+    .filter((l) => {
+      const noPeriodo =
+        opts.periodo === "sem_data"
+          ? l.dias == null
+          : l.dias != null && dentroDoPeriodo(l.dias, opts.periodo);
+      return noPeriodo && pessoaBate(l.csId, cs) && pessoaBate(l.executivoId, responsavel);
+    })
     .slice()
     .sort((a, b) => compararRenovacoes(a, b, opts.ordem));
 }

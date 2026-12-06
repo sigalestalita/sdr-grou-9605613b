@@ -6,10 +6,13 @@ import {
   prepararRenovacoes,
   type EntradaRenovacao,
 } from "@/lib/cs/renovacoes";
+import { expiracaoDeCreditosDaSinaleira } from "@/lib/cs/sinaleira-painel";
 
 /**
- * Central de renovações. A leitura usa a sessão (RLS: quem é de um time vê as
- * fichas). Quem pode abrir: gestão, time de CS ou papel de executivo. A gestão
+ * Central de renovações. A data é a expiração dos créditos da Sinaleira
+ * (`expiracaoDeCreditosDaSinaleira`), na semana mais recente — a mesma leitura
+ * do painel. Sem essa data, a linha fica sem data. A leitura usa a sessão
+ * (RLS). Quem pode abrir: gestão, time de CS ou papel de executivo. A gestão
  * recebe todas as empresas; os demais, a própria carteira.
  */
 export const listarRenovacoes = createServerFn({ method: "GET" })
@@ -32,18 +35,25 @@ export const listarRenovacoes = createServerFn({ method: "GET" })
     const { fetchAllRows } = await import("@/lib/cs/cs-core.server");
     const hoje = hojeEmBrasilia();
 
-    const [clientes, empresas, perfis, delegacoes, negocios] = await Promise.all([
+    const { data: ultimaSemana, error: erroSemana } = await supabase
+      .from("cs_signal_snapshots")
+      .select("week_start")
+      .order("week_start", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    if (erroSemana) throw new Error(erroSemana.message);
+    const semana = (ultimaSemana?.week_start as string | undefined) ?? null;
+
+    const [clientes, empresas, perfis, delegacoes, negocios, snaps] = await Promise.all([
       fetchAllRows<{
         client_uid: string;
         nome_empresa: string;
         company_id: string | null;
         tipo_lead: string | null;
-        data_renovacao: string | null;
         aporte_valor: number | null;
         cs_responsavel_id: string | null;
         comercial_responsavel_id: string | null;
         health_score: number | null;
-        current_signal: string | null;
         last_contact_at: string | null;
         ativo: boolean | null;
         mesclado_em: string | null;
@@ -52,7 +62,7 @@ export const listarRenovacoes = createServerFn({ method: "GET" })
         supabase
           .from("cs_clients")
           .select(
-            "client_uid, nome_empresa, company_id, tipo_lead, data_renovacao, aporte_valor, cs_responsavel_id, comercial_responsavel_id, health_score, current_signal, last_contact_at, ativo, mesclado_em, exemplo",
+            "client_uid, nome_empresa, company_id, tipo_lead, aporte_valor, cs_responsavel_id, comercial_responsavel_id, health_score, last_contact_at, ativo, mesclado_em, exemplo",
           )
           .eq("ativo", true)
           .eq("exemplo", false)
@@ -84,6 +94,15 @@ export const listarRenovacoes = createServerFn({ method: "GET" })
           .ilike("nome", "%renova%")
           .range(from, to),
       ),
+      semana
+        ? fetchAllRows<{ client_uid: string; signal: string; metadata: unknown }>((from, to) =>
+            supabase
+              .from("cs_signal_snapshots")
+              .select("client_uid, signal, metadata")
+              .eq("week_start", semana)
+              .range(from, to),
+          )
+        : Promise.resolve([] as Array<{ client_uid: string; signal: string; metadata: unknown }>),
     ]);
     if (perfis.error) throw new Error(perfis.error.message);
     if (delegacoes.error) throw new Error(delegacoes.error.message);
@@ -114,8 +133,17 @@ export const listarRenovacoes = createServerFn({ method: "GET" })
       }
     }
 
+    const sinaleira = new Map<string, { data: string | null; sinal: string }>();
+    for (const s of snaps) {
+      sinaleira.set(s.client_uid, {
+        data: expiracaoDeCreditosDaSinaleira(s.metadata),
+        sinal: s.signal || "sem_dado",
+      });
+    }
+
     const entradas: EntradaRenovacao[] = clientes.map((c) => {
       const negocio = c.company_id ? negocioPorEmpresa.get(c.company_id) : undefined;
+      const leitura = sinaleira.get(c.client_uid);
       return {
         clientUid: c.client_uid,
         nome: c.nome_empresa || c.client_uid,
@@ -126,7 +154,7 @@ export const listarRenovacoes = createServerFn({ method: "GET" })
         ativo: c.ativo !== false,
         mesclado: !!c.mesclado_em,
         exemplo: !!c.exemplo,
-        data: c.data_renovacao,
+        data: leitura?.data ?? null,
         aporte: c.aporte_valor,
         negocioId: negocio?.id ?? null,
         negocioValor: negocio?.amount ?? null,
@@ -137,7 +165,7 @@ export const listarRenovacoes = createServerFn({ method: "GET" })
           ? (nomeDe.get(c.comercial_responsavel_id) ?? null)
           : null,
         saude: c.health_score,
-        sinal: c.current_signal,
+        sinal: leitura?.sinal ?? "sem_dado",
         ultimoContato: c.last_contact_at,
       };
     });
@@ -146,5 +174,5 @@ export const listarRenovacoes = createServerFn({ method: "GET" })
       hoje,
       quem: { gestao, carteira },
     });
-    return { hoje, gestao, eu: userId, semData, linhas };
+    return { hoje, gestao, eu: userId, semana, semData, linhas };
   });
