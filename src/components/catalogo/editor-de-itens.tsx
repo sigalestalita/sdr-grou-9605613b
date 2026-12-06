@@ -63,8 +63,8 @@ function semMarca(itens: Array<LinhaEditor & { marca?: string | null }>): LinhaE
 
 /**
  * Itens do negócio, controlado: catálogo, quantidade, preço de tabela,
- * desconto, recorrência e total. O preço unitário só edita quem é gestão
- * ou financeiro (`podeAlterarPreco`, a mesma regra de salvarItensNucleo).
+ * desconto, recorrência e total. O preço unitário segue
+ * `podeMudarValorUnitario`: time Administrativo ou papel super_admin.
  */
 export function EditorDeItens({
   linhas,
@@ -80,10 +80,10 @@ export function EditorDeItens({
   onChange: (linhas: LinhaEditor[]) => void;
   editavel: boolean;
   podeAlterarPreco: boolean;
-  /** Catálogo já respondeu e esta pessoa não altera preço. */
+  /** A pessoa já foi conferida e não altera preço. */
   mostrarAvisoPreco?: boolean;
   produtos: ProdutoEditor[];
-  /** Negócio antigo com valor e sem itens: oferece criar a linha (só gestão/financeiro). */
+  /** Negócio antigo com valor e sem itens: a linha avulsa só para quem pode mudar o preço. */
   valorAvulso?: number;
   /** A ficha já mostra o total junto dos impostos. */
   mostrarTotal?: boolean;
@@ -122,8 +122,8 @@ export function EditorDeItens({
     <div className="space-y-2">
       {mostrarAvisoPreco && (
         <p className="text-[11px] text-muted-foreground">
-          O valor unitário é o preço de tabela. Só a gestão e o financeiro alteram esse preço;
-          quantidade e desconto continuam editáveis.
+          O valor unitário é o preço de tabela. Só o time Administrativo ou um admin altera esse
+          preço; quantidade e desconto continuam editáveis.
         </p>
       )}
       {editavel && (
@@ -198,7 +198,7 @@ export function EditorDeItens({
                 title={
                   podeAlterarPreco
                     ? "Valor unitário"
-                    : "Preço de tabela. Só a gestão e o financeiro alteram o valor unitário."
+                    : "Preço de tabela. Só o time Administrativo ou um admin altera o valor unitário."
                 }
               />
               <span className="min-w-[7rem] shrink-0 text-right text-[13px] tabular-nums">

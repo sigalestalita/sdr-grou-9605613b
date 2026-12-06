@@ -613,7 +613,7 @@ export const FERRAMENTAS_ACOES = [
     function: {
       name: "definir_itens_negocio",
       description:
-        "Define (substitui) os itens do negócio: produto do catálogo pelo nome ou id (sem valor_unitario vale o preço de tabela), quantidade, desconto (pct ou valor), recorrência. Valor unitário diferente da tabela só para gestão e financeiro. Recalcula o valor do negócio. EXIGE confirmado: true.",
+        "Define (substitui) os itens do negócio: produto do catálogo pelo nome ou id (sem valor_unitario vale o preço de tabela), quantidade, desconto (pct ou valor), recorrência. Valor unitário diferente da tabela só para o time Administrativo ou para admin. Recalcula o valor do negócio. EXIGE confirmado: true.",
       parameters: {
         type: "object",
         properties: {

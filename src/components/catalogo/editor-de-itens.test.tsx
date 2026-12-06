@@ -30,7 +30,7 @@ function preco() {
 }
 
 describe("editor de itens", () => {
-  it("trava o preço unitário de quem não é gestão nem financeiro", () => {
+  it("trava o preço unitário de quem não é do Administrativo nem admin", () => {
     const onChange = vi.fn();
     render(
       <EditorDeItens
@@ -47,14 +47,14 @@ describe("editor de itens", () => {
     expect(
       (screen.getByRole("spinbutton", { name: "Quantidade" }) as HTMLInputElement).disabled,
     ).toBe(false);
-    expect(screen.getByText(/só a gestão e o financeiro/i)).toBeTruthy();
+    expect(screen.getByText(/só o time administrativo ou um admin/i)).toBeTruthy();
     fireEvent.change(campo, { target: { value: "1,00" } });
     for (const [linhas] of onChange.mock.calls) {
       expect(linhas[0]?.valor_unitario).toBe(1000);
     }
   });
 
-  it("gestão e financeiro editam o preço unitário", () => {
+  it("quem pode mudar o preço unitário edita o campo", () => {
     render(
       <EditorDeItens
         linhas={[linha]}

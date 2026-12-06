@@ -137,7 +137,7 @@ export function NovoNegocioDialog({
     queryFn: () => catalogoFn(),
     staleTime: 5 * 60_000,
   });
-  const podeAlterarPreco = catalogo?.podeEditar === true;
+  const podeAlterarPreco = opcoes?.podeMudarValorUnitario === true;
   const primeiroItem = linhas.find((l) => l.nome.trim())?.nome ?? "";
   const empresaNome = empresa?.nome || termo.trim();
   const padraoNome = nomePadraoDoNegocio(primeiroItem, empresaNome);
@@ -515,7 +515,7 @@ export function NovoNegocioDialog({
               onChange={setLinhas}
               editavel
               podeAlterarPreco={podeAlterarPreco}
-              mostrarAvisoPreco={!!catalogo && !catalogo.podeEditar}
+              mostrarAvisoPreco={!!opcoes && opcoes.podeMudarValorUnitario === false}
               produtos={catalogo?.produtos ?? []}
             />
           </Bloco>

@@ -11,6 +11,7 @@ import { notaDeValor } from "@/lib/comercial/notas-de-valor";
 import { nomeDoNovoNegocio } from "@/lib/comercial/fluxo-proposta";
 import { totalItens } from "@/lib/catalogo/itens";
 import { SalvarItensSchema, salvarItensNucleo } from "@/lib/catalogo.functions";
+import { usuarioPodeMudarValorUnitario } from "@/lib/catalogo/preco-unitario";
 
 /*
  * O que o executivo comercial roda no dia a dia.
@@ -842,6 +843,8 @@ export const opcoesNovoNegocio = createServerFn({ method: "GET" })
       meuId: userId,
       pipelines: (pipelines ?? []) as Array<{ id: string; nome: string; slug: string }>,
       executivos,
+      /** Time Administrativo ou super_admin. Gestão e Trainers não entram. */
+      podeMudarValorUnitario: await usuarioPodeMudarValorUnitario(supabase, userId),
     };
   });
 

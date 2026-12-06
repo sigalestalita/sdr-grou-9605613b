@@ -937,7 +937,7 @@ function GerarPropostaDialog({
               onChange={itens.editar}
               editavel
               podeAlterarPreco={itens.podeAlterarPreco}
-              mostrarAvisoPreco={itens.catalogoPronto && !itens.podeAlterarPreco}
+              mostrarAvisoPreco={!itens.podeAlterarPreco}
               produtos={itens.produtos}
               valorAvulso={itens.linhas.length === 0 ? itens.valor : 0}
             />

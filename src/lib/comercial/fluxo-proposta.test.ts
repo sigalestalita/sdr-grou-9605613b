@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { precoUnitarioRecusado } from "@/lib/catalogo/preco-unitario";
+import { podeMudarValorUnitario, precoUnitarioRecusado } from "@/lib/catalogo/preco-unitario";
 import {
   aplicarPrecoUnitario,
   diasDeValidade,
@@ -116,6 +116,13 @@ describe("criar e gerar em um passo", () => {
 });
 
 describe("preço unitário travado", () => {
+  it("modal, gerador, item avulso e cópia de proposta usam podeMudarValorUnitario", () => {
+    expect(podeMudarValorUnitario({ papeis: ["super_admin"], times: ["comercial"] })).toBe(true);
+    expect(podeMudarValorUnitario({ papeis: [], times: ["administrativo"] })).toBe(true);
+    expect(podeMudarValorUnitario({ papeis: ["gestao"], times: ["comercial"] })).toBe(false);
+    expect(podeMudarValorUnitario({ papeis: ["trainer"], times: ["trainers"] })).toBe(false);
+  });
+
   it("quem não pode alterar não muda o valor digitado", () => {
     expect(aplicarPrecoUnitario(false, 1000, 1)).toBe(1000);
     expect(aplicarPrecoUnitario(true, 1000, 1)).toBe(1);

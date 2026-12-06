@@ -74,7 +74,9 @@ describe("tomDoSelo", () => {
     expect(tomDoSelo("bg-amber-500/10 text-amber-700")).toBe("ambar");
     expect(tomDoSelo("border-emerald-500/40 text-emerald-600")).toBe("verde");
     expect(tomDoSelo("text-green-700")).toBe("verde");
-    expect(tomDoSelo("border-red-500/60 bg-red-500/10 text-red-600")).toBe("cru");
+    expect(tomDoSelo("border-red-500/60 bg-red-500/10 text-red-600")).toBe("alerta");
+    expect(tomDoSelo("text-violet-600")).toBe("outro");
+    expect(tomDoSelo("bg-sky-500/10 text-sky-700")).toBe("info");
     expect(tomDoSelo("bg-primary text-primary-foreground")).toBeNull();
     expect(tomDoSelo(undefined)).toBeNull();
   });

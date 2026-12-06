@@ -2,8 +2,9 @@
  * Regras do fluxo "negócio com itens e proposta", sem banco.
  *
  * O item de catálogo é a fonte do valor e do nome. O executivo da proposta
- * é o dono do negócio. Quem não é gestão/financeiro não troca o preço de
- * tabela — a trava de verdade está em `salvarItensNucleo` (preco-unitario.ts).
+ * é o dono do negócio. Quem pode trocar o preço de tabela é
+ * `podeMudarValorUnitario` (time Administrativo ou super_admin), a mesma
+ * trava de `salvarItensNucleo`.
  */
 import { z } from "zod";
 import { centavosDeNumero } from "@/lib/moeda-br";
@@ -140,7 +141,7 @@ export function itensMudaram(
   });
 }
 
-/** Negócio antigo que só tem valor: uma linha com esse total, para a gestão completar. */
+/** Negócio antigo que só tem valor: uma linha com esse total, para quem pode mudar o preço. */
 export function itemAPartirDoValor(valor: number): LinhaEditavel | null {
   if (!(Number(valor) > 0)) return null;
   return {
