@@ -11,6 +11,8 @@ import { toast } from "sonner";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { BarraDeFerramentas } from "@/components/layout/barra-de-ferramentas";
+import { useVisualLigado } from "@/lib/use-visual";
 import { Input } from "@/components/ui/input";
 import { CsClientCard } from "@/components/cs/cs-client-card";
 import { CsAlertModal } from "@/components/cs/cs-alert-modal";
@@ -182,6 +184,7 @@ const sameFilters = (a: Filters, b: Filters) => JSON.stringify(a) === JSON.strin
 /* ------------------------------------------------------------------ */
 
 function CsPage() {
+  const minimal = useVisualLigado();
   const boardFn = useServerFn(listCsBoard);
   const stageFn = useServerFn(moveCsStage);
   const scanFn = useServerFn(runCsAlertScan);
@@ -599,46 +602,86 @@ function CsPage() {
           </p>
         </div>
         <div className="flex items-center gap-2">
-          {ehCs && (
+          {minimal ? (
+            <BarraDeFerramentas
+              acoes={[
+                ...(ehCs
+                  ? [
+                      {
+                        rotulo: "Sincronizar sinaleira",
+                        onClick: () => sync.mutate(),
+                        disabled: sync.isPending,
+                        icon: <RefreshCw className="h-3.5 w-3.5" />,
+                      },
+                      {
+                        rotulo: "Gerar alertas",
+                        onClick: () => scan.mutate(),
+                        disabled: scan.isPending,
+                        icon: <Bell className="h-3.5 w-3.5" />,
+                      },
+                      {
+                        rotulo: "Configurações do CS",
+                        onClick: () => navigate({ to: "/cs-configuracoes" }),
+                        icon: <Settings2 className="h-3.5 w-3.5" />,
+                      },
+                    ]
+                  : []),
+                {
+                  rotulo: "Empresas parecidas",
+                  onClick: () => navigate({ to: "/empresas-parecidas" }),
+                  icon: <Combine className="h-3.5 w-3.5" />,
+                },
+              ]}
+              primaria={
+                <Button size="sm" onClick={() => setNewOpen(true)}>
+                  <Plus className="mr-1 h-4 w-4" /> Adicionar empresa
+                </Button>
+              }
+            />
+          ) : (
             <>
+              {ehCs && (
+                <>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={sync.isPending}
+                    onClick={() => sync.mutate()}
+                  >
+                    <RefreshCw className={`mr-1 h-4 w-4 ${sync.isPending ? "animate-spin" : ""}`} />{" "}
+                    Sincronizar sinaleira
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={scan.isPending}
+                    onClick={() => scan.mutate()}
+                  >
+                    <Bell className="mr-1 h-4 w-4" /> Gerar alertas
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    title="Configurações do CS"
+                    onClick={() => navigate({ to: "/cs-configuracoes" })}
+                  >
+                    <Settings2 className="h-4 w-4" />
+                  </Button>
+                </>
+              )}
               <Button
                 size="sm"
                 variant="outline"
-                disabled={sync.isPending}
-                onClick={() => sync.mutate()}
+                title="Empresas com o mesmo CNPJ, domínio ou nome parecido"
+                onClick={() => navigate({ to: "/empresas-parecidas" })}
               >
-                <RefreshCw className={`mr-1 h-4 w-4 ${sync.isPending ? "animate-spin" : ""}`} />{" "}
-                Sincronizar sinaleira
+                <Combine className="mr-1 h-4 w-4" /> Empresas parecidas
               </Button>
-              <Button
-                size="sm"
-                variant="outline"
-                disabled={scan.isPending}
-                onClick={() => scan.mutate()}
-              >
-                <Bell className="mr-1 h-4 w-4" /> Gerar alertas
-              </Button>
-              <Button
-                size="sm"
-                variant="outline"
-                title="Configurações do CS"
-                onClick={() => navigate({ to: "/cs-configuracoes" })}
-              >
-                <Settings2 className="h-4 w-4" />
+              <Button size="sm" onClick={() => setNewOpen(true)}>
+                <Plus className="mr-1 h-4 w-4" /> Adicionar empresa
               </Button>
             </>
           )}
-          <Button
-            size="sm"
-            variant="outline"
-            title="Empresas com o mesmo CNPJ, domínio ou nome parecido"
-            onClick={() => navigate({ to: "/empresas-parecidas" })}
-          >
-            <Combine className="mr-1 h-4 w-4" /> Empresas parecidas
-          </Button>
-          <Button size="sm" onClick={() => setNewOpen(true)}>
-            <Plus className="mr-1 h-4 w-4" /> Adicionar empresa
-          </Button>
         </div>
       </div>
 

@@ -20,6 +20,8 @@ import {
   Users,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
+import { PontoDeEstado } from "@/components/layout/lista-e-detalhe";
+import { useVisualLigado } from "@/lib/use-visual";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -132,6 +134,7 @@ function Panel({
 }
 
 export function FichaDaEmpresa({ companyId }: { companyId: string }) {
+  const minimal = useVisualLigado();
   const qc = useQueryClient();
   const fn = useServerFn(tudoDaEmpresa);
   const salvarFn = useServerFn(salvarDadosDaEmpresa);
@@ -196,14 +199,18 @@ export function FichaDaEmpresa({ companyId }: { companyId: string }) {
                 <Building2 className="h-4.5 w-4.5" strokeWidth={1.75} />
               </span>
               <h1 className="truncate text-xl font-semibold">{e.nome}</h1>
-              {e.uid && (
+              {!minimal && e.uid && (
                 <Badge variant="outline" className="font-mono text-[10px]">
                   {e.uid}
                 </Badge>
               )}
-              <Badge variant="outline" className="text-[10px]">
-                Ainda não é cliente
-              </Badge>
+              {minimal ? (
+                <PontoDeEstado tom="neutro" rotulo="Ainda não é cliente" />
+              ) : (
+                <Badge variant="outline" className="text-[10px]">
+                  Ainda não é cliente
+                </Badge>
+              )}
               <CicloDeVidaDaEmpresa companyId={e.id} />
               {abertos.length > 0 && (
                 <Badge variant="outline" className={`text-[10px] ${STATUS_NEGOCIO.open.cls}`}>
@@ -246,7 +253,13 @@ export function FichaDaEmpresa({ companyId }: { companyId: string }) {
         <ResumoDaConta companyId={companyId} />
 
         {/* Três colunas: propriedades · atividade · associações */}
-        <div className="grid grid-cols-1 gap-4 lg:grid-cols-[300px_minmax(0,1fr)_300px]">
+        <div
+          className={
+            minimal
+              ? "grid grid-cols-1 gap-4 lg:grid-cols-[260px_minmax(0,1fr)]"
+              : "grid grid-cols-1 gap-4 lg:grid-cols-[300px_minmax(0,1fr)_300px]"
+          }
+        >
           {/* Esquerda */}
           <ColunaDeCartoes>
             <Cartao id="cs-nao-cliente" titulo="Customer Success" vazio>
@@ -563,7 +576,7 @@ export function FichaDaEmpresa({ companyId }: { companyId: string }) {
           </div>
 
           {/* Direita */}
-          <ColunaDeCartoes>
+          <ColunaDeCartoes className={minimal ? "lg:col-span-2" : ""}>
             <Panel title="Todos os times">
               <TudoDaEmpresaPanel companyId={companyId} />
             </Panel>
