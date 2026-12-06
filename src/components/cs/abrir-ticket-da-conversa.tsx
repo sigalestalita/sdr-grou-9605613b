@@ -26,12 +26,15 @@ export function AbrirTicketDaConversa({
   clientUid,
   sugestao,
   className,
+  compacto,
 }: {
   conversationId: string;
   clientUid: string;
   /** Última mensagem do cliente, para já vir no título. */
   sugestao?: string | null;
   className?: string;
+  /** Ícone só, para a barra da caixa nova. A caixa atual continua com o botão escrito. */
+  compacto?: boolean;
 }) {
   const qc = useQueryClient();
   const fn = useServerFn(abrirTicket);
@@ -64,9 +67,10 @@ export function AbrirTicketDaConversa({
   return (
     <>
       <Button
-        size="sm"
-        variant="outline"
-        className={className ?? "h-8 text-xs"}
+        size={compacto ? "icon" : "sm"}
+        variant={compacto ? "ghost" : "outline"}
+        className={compacto ? "h-8 w-8 text-muted-foreground" : (className ?? "h-8 text-xs")}
+        aria-label="Abrir ticket"
         onClick={() => {
           setTitulo((sugestao ?? "").replace(/\s+/g, " ").trim().slice(0, 120));
           setDescricao(sugestao ?? "");
@@ -74,7 +78,8 @@ export function AbrirTicketDaConversa({
           setAberto(true);
         }}
       >
-        <Ticket className="mr-1 h-3.5 w-3.5" /> Abrir ticket
+        <Ticket className={compacto ? "h-4 w-4" : "mr-1 h-3.5 w-3.5"} />
+        {compacto ? <span className="sr-only">Abrir ticket</span> : "Abrir ticket"}
       </Button>
       <Dialog open={aberto} onOpenChange={setAberto}>
         <DialogContent className="sm:max-w-[520px]">

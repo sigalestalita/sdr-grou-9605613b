@@ -246,6 +246,15 @@ function WhatsappInbox() {
             <input type="checkbox" checked={unread} onChange={(e) => setUnread(e.target.checked)} />
             Somente não lidas
           </label>
+          <div className="text-right">
+            <Link
+              to="/whatsapp-v2"
+              search={{ area: "sdr" }}
+              className="text-[11px] text-muted-foreground hover:text-foreground"
+            >
+              Experimentar a caixa nova
+            </Link>
+          </div>
         </div>
 
         <div className="flex-1 overflow-y-auto">
