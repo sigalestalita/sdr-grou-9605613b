@@ -1,6 +1,12 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { LISIANE_USER_ID } from "@/lib/whatsapp-ai.functions";
 import type { WaMirroredMessage } from "@/lib/whatsapp/provider-types";
+import {
+  complementoDepoisDoAviso,
+  gravarRecebimentoNaConversa,
+  previaDaMensagem,
+  statusAoReceber,
+} from "@/lib/whatsapp/recebimento.server";
 
 // Mariana Borges cuida de consultoria; é o padrão quando a configuração está vazia.
 const MARIANA_BORGES_USER_ID = "81068193-826f-42e8-8670-df87fcdfecf5";
@@ -423,9 +429,33 @@ async function handleInbound(
    * atende — e ela respondia por cima da SDR. Quem estava pendente continua
    * pendente; só conversa encerrada reabre.
    */
-  let conversationStatus: "open" | "pending" =
-    (conv as { status?: string | null }).status === "pending" ? "pending" : "open";
+  let conversationStatus: "open" | "pending" = statusAoReceber(
+    (conv as { status?: string | null }).status,
+  );
   let conversationAssignee = conv.assigned_user_id ?? null;
+  const statusInicial = conversationStatus;
+  const responsavelInicial = conversationAssignee;
+
+  /*
+   * A lista sobe com a mensagem, não depois do aviso.
+   *
+   * Campanha, Meta e o restante dos avisos podem demorar. A prévia e as não
+   * lidas entram aqui; se o aviso mudar o status ou o responsável, isso vai
+   * numa segunda gravação, sem mexer no contador.
+   */
+  try {
+    await gravarRecebimentoNaConversa(admin, {
+      conversaId: conv.id,
+      em: ts,
+      preview: previaDaMensagem(msg.body, msg.type),
+      status: statusInicial,
+    });
+    if (contact?.id) {
+      await admin.from("whatsapp_contacts").update({ last_message_at: ts }).eq("id", contact.id);
+    }
+  } catch (e) {
+    console.error("[wa webhook] atualizar conversa ao receber", e);
+  }
 
   // 4a) resposta a uma campanha de WhatsApp → avisa a SDR responsável e tira a IA da conversa
   /*
@@ -472,18 +502,15 @@ async function handleInbound(
     }
   }
 
-  await admin.from("whatsapp_contacts").update({ last_message_at: ts }).eq("id", contact!.id);
-
-  await admin
-    .from("whatsapp_conversations")
-    .update({
-      last_message_at: ts,
-      last_preview: msg.body?.slice(0, 200) ?? `[${msg.type}]`,
-      unread_count: (conv.unread_count ?? 0) + 1,
-      status: conversationStatus,
-      assigned_user_id: conversationAssignee,
-    })
-    .eq("id", conv.id);
+  const complemento = complementoDepoisDoAviso({
+    statusInicial,
+    responsavelInicial,
+    statusFinal: conversationStatus,
+    responsavelFinal: conversationAssignee,
+  });
+  if (complemento) {
+    await admin.from("whatsapp_conversations").update(complemento).eq("id", conv.id);
+  }
 
   // Disparo enviado por engano: quem responde recebe o pedido de desculpas.
   if (leadId)
@@ -789,9 +816,6 @@ async function handleInbound(
         .update({
           assigned_user_id: donoDoBastao,
           status: "pending",
-          unread_count: (conv.unread_count ?? 0) + 1,
-          last_message_at: ts,
-          last_preview: msg.body?.slice(0, 200) ?? `[${msg.type}]`,
         })
         .eq("id", conv.id);
       return;
@@ -856,7 +880,6 @@ async function handleInbound(
         donoDoBastao,
         motivo: handoff.reason,
         preview: msg.body ?? `[${msg.type}]`,
-        unreadCount: (conv.unread_count ?? 0) + 1,
         origem: "ai_handoff",
       });
 
@@ -1002,7 +1025,6 @@ async function handleInbound(
         donoDoBastao,
         motivo: "A IA avisou o lead de que uma pessoa assumiria a conversa.",
         preview: reply,
-        unreadCount: conv.unread_count ?? 0,
         origem: "ai_promise",
       });
     }

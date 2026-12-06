@@ -2,6 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
+import { eventoVeioDaApi, ocultarOcupadoNaAgenda } from "@/lib/cs/agenda-fonte";
 
 /*
  * Agenda do executivo comercial.
@@ -92,7 +93,7 @@ export const getComercialAgenda = createServerFn({ method: "GET" })
         supabaseAdmin
           .from("cs_calendly_events")
           .select(
-            "id, user_id, name, status, start_time, end_time, location, meeting_url, invitee_name, invitee_email, raw",
+            "id, user_id, name, status, start_time, end_time, location, meeting_url, invitee_name, invitee_email, raw, client_uid, contact_id, company_id, crm_contact_id",
           )
           .in("user_id", alvos)
           .gte("start_time", data.from)
@@ -132,9 +133,26 @@ export const getComercialAgenda = createServerFn({ method: "GET" })
         .map((m) => m.google_event_id)
         .filter((x): x is string => !!x),
     );
+    const comOauth = new Set(integracoes.filter((i) => i.gcalOauth).map((i) => i.userId));
+    const comApi = new Set(
+      (gcal ?? [])
+        .filter((e) => eventoVeioDaApi((e as { raw?: unknown }).raw))
+        .map((e) => e.user_id as string),
+    );
     for (const e of gcal ?? []) {
-      const uid = String((e as { raw?: { uid?: string } }).raw?.uid ?? "").split("@")[0];
+      const row = e as {
+        user_id: string;
+        name: string | null;
+        raw?: unknown;
+        client_uid?: string | null;
+        contact_id?: string | null;
+        company_id?: string | null;
+        crm_contact_id?: string | null;
+      };
+      const uid = String((row.raw as { uid?: string } | undefined)?.uid ?? "").split("@")[0];
       if (uid && doCompass.has(uid)) continue;
+      if (ocultarOcupadoNaAgenda(row, comOauth.has(row.user_id) || comApi.has(row.user_id)))
+        continue;
       eventos.push({
         id: `g:${e.id}`,
         executivoId: e.user_id as string,

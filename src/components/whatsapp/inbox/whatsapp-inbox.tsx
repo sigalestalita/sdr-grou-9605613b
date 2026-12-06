@@ -23,8 +23,8 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/lib/use-auth";
+import { useCaixaAoVivo } from "@/lib/whatsapp/caixa-ao-vivo.client";
 import {
   assignConversation,
   assumeConversation,
@@ -154,22 +154,8 @@ export function WhatsappInbox({
   });
   const resposta = (data ?? null) as RespostaLista | null;
 
-  useEffect(() => {
-    if (demonstracao) return;
-    const channel = supabase
-      .channel("wa-inbox-v2")
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "whatsapp_conversations" },
-        () => {
-          qc.invalidateQueries({ queryKey: ["wa-conversations"] });
-        },
-      )
-      .subscribe();
-    return () => {
-      supabase.removeChannel(channel);
-    };
-  }, [demonstracao, qc]);
+  // A mesma escuta da caixa atual: sobe a conversa na hora e revalida em seguida.
+  useCaixaAoVivo(area === "cs" ? "cs" : "sdr");
 
   useEffect(() => {
     if (demonstracao || !resposta || !selecionada || conta !== "meu") return;

@@ -1,15 +1,27 @@
-import { Fragment, useEffect, useRef, useState, type ComponentProps } from "react";
+import {
+  Fragment,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ComponentProps,
+} from "react";
 import { createPortal } from "react-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import {
   listMessages,
+  marcarComoLida,
   sendMessage,
   sendMediaFromStorage,
   sendTemplateToConversation,
   ocultarMensagemNoCrm,
   reagirMensagem,
 } from "@/lib/whatsapp.functions";
+import { agendarRevalidacaoDaCaixa } from "@/lib/whatsapp/caixa-ao-vivo.client";
+import { deveMarcarComoLida, deveRolarParaOFim, estaNoFim } from "@/lib/whatsapp/leitura";
+import { juntarMensagens, mensagensQueSairamDaJanela } from "@/lib/whatsapp/pagina-de-mensagens";
 import { listTemplates } from "@/lib/whatsapp-templates.functions";
 import {
   summarizeConversation,
@@ -23,7 +35,6 @@ import { supabase } from "@/integrations/supabase/client";
 import { BolhaMensagem, SeparadorDeDia } from "@/components/whatsapp/inbox/bolha";
 import {
   chaveDoRemetente,
-  decidirRolagem,
   eUltimaDoGrupo,
   exibirRemetente,
   mesmoDia,
@@ -74,8 +85,6 @@ type Msg = {
   } | null;
 };
 
-const EMOJIS_RAPIDOS = ["👍", "❤️", "😂", "😮", "😢", "🙏"];
-
 export function ConversationView({
   conversationId,
   variante = "classica",
@@ -92,6 +101,7 @@ export function ConversationView({
   ancoraIa?: HTMLElement | null;
 }) {
   const listFn = useServerFn(listMessages);
+  const marcarFn = useServerFn(marcarComoLida);
   const sendFn = useServerFn(sendMessage);
   const sendMediaFn = useServerFn(sendMediaFromStorage);
   const aiGet = useServerFn(getConversationAi);
@@ -129,7 +139,6 @@ export function ConversationView({
   const [text, setText] = useState("");
   const scrollRef = useRef<HTMLDivElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
-  const noFim = useRef(true);
   const prevCount = useRef(0);
   const [novas, setNovas] = useState(0);
   const [foraDoFim, setForaDoFim] = useState(false);
@@ -139,6 +148,79 @@ export function ConversationView({
     queryKey: ["wa-messages", conversationId],
     queryFn: () => listFn({ data: { conversationId } }),
   });
+
+  const [antigas, setAntigas] = useState<Msg[]>([]);
+  const [cursor, setCursor] = useState<{ em: string; id: string } | null>(null);
+  const [temMais, setTemMais] = useState(false);
+  const [carregandoAntigas, setCarregandoAntigas] = useState(false);
+  const noFim = useRef(true);
+  const jaRolou = useRef(false);
+  const alturaAntes = useRef<number | null>(null);
+  const paginou = useRef(false);
+  const recentesVistas = useRef<Msg[]>([]);
+  const conversaAtual = useRef(conversationId);
+  conversaAtual.current = conversationId;
+  const [leituraTick, setLeituraTick] = useState(0);
+  const marcarRef = useRef(marcarFn);
+  marcarRef.current = marcarFn;
+  const [conversaVista, setConversaVista] = useState(conversationId);
+  if (conversaVista !== conversationId) {
+    setConversaVista(conversationId);
+    setAntigas([]);
+    setCursor(null);
+    setTemMais(false);
+    setCarregandoAntigas(false);
+    paginou.current = false;
+    recentesVistas.current = [];
+    noFim.current = true;
+    jaRolou.current = false;
+    alturaAntes.current = null;
+    prevCount.current = 0;
+    setNovas(0);
+    setForaDoFim(false);
+  }
+
+  const recentes = data?.messages as Msg[] | undefined;
+  if (recentes && recentes !== recentesVistas.current) {
+    const caidas = mensagensQueSairamDaJanela(recentesVistas.current, recentes);
+    recentesVistas.current = recentes;
+    if (caidas.length > 0) setAntigas((prev) => juntarMensagens(prev, caidas));
+  }
+
+  useEffect(() => {
+    // Depois de "carregar anteriores" o cursor é o da página antiga, não o da janela nova.
+    if (!data || paginou.current) return;
+    setCursor(data.antes);
+    setTemMais(data.temMais);
+  }, [data]);
+
+  const mensagens = useMemo(() => juntarMensagens(antigas, recentes ?? []), [antigas, recentes]);
+  const maisNovaId = mensagens.at(-1)?.id ?? null;
+
+  async function carregarAnteriores() {
+    if (!cursor || carregandoAntigas) return;
+    const id = conversationId;
+    alturaAntes.current = scrollRef.current?.scrollHeight ?? null;
+    setCarregandoAntigas(true);
+    try {
+      const pagina = await listFn({
+        data: { conversationId: id, antes: cursor.em, antesId: cursor.id },
+      });
+      if (conversaAtual.current !== id) {
+        alturaAntes.current = null;
+        return;
+      }
+      paginou.current = true;
+      setAntigas((prev) => juntarMensagens(prev, pagina.messages as Msg[]));
+      setCursor(pagina.antes);
+      setTemMais(pagina.temMais);
+    } catch (e) {
+      alturaAntes.current = null;
+      toast.error(e instanceof Error ? e.message : "Não deu para carregar as mensagens anteriores");
+    } finally {
+      setCarregandoAntigas(false);
+    }
+  }
 
   const { data: ai } = useQuery({
     queryKey: ["wa-ai", conversationId],
@@ -159,7 +241,7 @@ export function ConversationView({
         },
         () => {
           qc.invalidateQueries({ queryKey: ["wa-messages", conversationId] });
-          qc.invalidateQueries({ queryKey: ["wa-conversations"] });
+          agendarRevalidacaoDaCaixa(qc);
         },
       )
       .subscribe();
@@ -168,48 +250,69 @@ export function ConversationView({
     };
   }, [conversationId, qc]);
 
-  useEffect(() => {
-    prevCount.current = 0;
-    noFim.current = true;
-    setNovas(0);
-    setForaDoFim(false);
-  }, [conversationId]);
-
-  // A caixa atual continua descendo sempre. A nova só desce se a pessoa já está no fim.
-  useEffect(() => {
+  /*
+   * Desce na abertura e quando a pessoa já está no fim. "Carregar anteriores"
+   * preserva o ponto da leitura. Na caixa nova, o que chegou enquanto ela lia
+   * vira o contador "N novas".
+   */
+  useLayoutEffect(() => {
     const el = scrollRef.current;
     if (!el) return;
-    const n = data?.messages.length ?? 0;
-    if (variante !== "minimal") {
-      el.scrollTop = el.scrollHeight;
-      prevCount.current = n;
-      return;
-    }
-    const decisao = decidirRolagem({
+    const carregouAnteriores = alturaAntes.current != null;
+    const primeiraCarga = !jaRolou.current;
+    const rolar = deveRolarParaOFim({
+      primeiraCarga,
       estavaNoFim: noFim.current,
-      quantidadeAntes: prevCount.current,
-      quantidadeAgora: n,
+      carregouAnteriores,
     });
-    prevCount.current = n;
-    if (decisao.rolar) {
+    const delta = mensagens.length - prevCount.current;
+    prevCount.current = mensagens.length;
+    if (rolar) {
       el.scrollTop = el.scrollHeight;
-      setNovas(0);
-      setForaDoFim(false);
-    } else if (decisao.acrescentar > 0) {
-      setNovas((v) => v + decisao.acrescentar);
-      setForaDoFim(true);
+    } else if (carregouAnteriores && alturaAntes.current != null) {
+      el.scrollTop += el.scrollHeight - alturaAntes.current;
+    } else if (variante === "minimal" && delta > 0) {
+      setNovas((v) => v + delta);
     }
-  }, [data?.messages.length, variante, conversationId]);
+    alturaAntes.current = null;
+    jaRolou.current = true;
+    noFim.current = estaNoFim(el.scrollTop, el.scrollHeight, el.clientHeight);
+    if (variante === "minimal") {
+      if (noFim.current) setNovas(0);
+      setForaDoFim(!noFim.current);
+    }
+  }, [mensagens, variante]);
 
-  function aoRolar() {
-    const el = scrollRef.current;
-    if (!el) return;
-    const dist = el.scrollHeight - el.scrollTop - el.clientHeight;
-    const fim = dist < 80;
-    noFim.current = fim;
-    setForaDoFim(!fim);
-    if (fim) setNovas(0);
-  }
+  useEffect(() => {
+    const acordar = () => setLeituraTick((n) => n + 1);
+    document.addEventListener("visibilitychange", acordar);
+    window.addEventListener("focus", acordar);
+    return () => {
+      document.removeEventListener("visibilitychange", acordar);
+      window.removeEventListener("focus", acordar);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!maisNovaId) return;
+    const t = window.setTimeout(() => {
+      const el = scrollRef.current;
+      const noFimAgora = el
+        ? estaNoFim(el.scrollTop, el.scrollHeight, el.clientHeight)
+        : noFim.current;
+      if (
+        !deveMarcarComoLida({
+          visivel: document.visibilityState === "visible",
+          focado: document.hasFocus(),
+          noFim: noFimAgora,
+        })
+      ) {
+        return;
+      }
+      void marcarRef.current({ data: { conversationId } }).catch(() => {});
+    }, 500);
+    return () => window.clearTimeout(t);
+  }, [conversationId, maisNovaId, leituraTick]);
 
   function irAoFim() {
     const el = scrollRef.current;
@@ -218,14 +321,16 @@ export function ConversationView({
     noFim.current = true;
     setForaDoFim(false);
     setNovas(0);
+    setLeituraTick((n) => n + 1);
   }
 
   const send = useMutation({
     mutationFn: (body: string) => sendFn({ data: { conversationId, body, messageType: "text" } }),
     onSuccess: () => {
       setText("");
+      noFim.current = true;
       qc.invalidateQueries({ queryKey: ["wa-messages", conversationId] });
-      qc.invalidateQueries({ queryKey: ["wa-conversations"] });
+      agendarRevalidacaoDaCaixa(qc);
     },
     onError: (e) => toast.error(e instanceof Error ? e.message : "Erro ao enviar"),
   });
@@ -288,8 +393,9 @@ export function ConversationView({
         },
       });
       setText("");
+      noFim.current = true;
       qc.invalidateQueries({ queryKey: ["wa-messages", conversationId] });
-      qc.invalidateQueries({ queryKey: ["wa-conversations"] });
+      agendarRevalidacaoDaCaixa(qc);
       toast.success("Anexo enviado.");
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Falha ao enviar anexo");
@@ -331,19 +437,41 @@ export function ConversationView({
       <div className="relative min-h-0 flex-1">
         <div
           ref={scrollRef}
-          onScroll={variante === "minimal" ? aoRolar : undefined}
+          onScroll={() => {
+            const el = scrollRef.current;
+            if (!el) return;
+            const fim = estaNoFim(el.scrollTop, el.scrollHeight, el.clientHeight);
+            if (fim === noFim.current) return;
+            noFim.current = fim;
+            if (variante === "minimal") {
+              setForaDoFim(!fim);
+              if (fim) setNovas(0);
+            }
+            if (fim) setLeituraTick((n) => n + 1);
+          }}
           className={`h-full overflow-y-auto bg-muted/20 px-4 py-3 ${variante === "minimal" ? "" : "space-y-2"}`}
         >
           {isLoading && <p className="text-xs text-muted-foreground text-center">Carregando…</p>}
-          {data?.messages.length === 0 && (
+          {temMais && (
+            <p className="text-center">
+              <button
+                type="button"
+                className="text-xs text-muted-foreground underline-offset-2 hover:underline disabled:opacity-60"
+                disabled={carregandoAntigas || !cursor}
+                onClick={() => void carregarAnteriores()}
+              >
+                {carregandoAntigas ? "Carregando…" : "Carregar mensagens anteriores"}
+              </button>
+            </p>
+          )}
+          {!isLoading && mensagens.length === 0 && (
             <p className="text-xs text-muted-foreground text-center py-8">
               Nenhuma mensagem ainda. Envie a primeira para iniciar a conversa.
             </p>
           )}
-          {data?.messages.map((m, i) => {
-            const msg = m as Msg;
-            const prev = i > 0 ? (data.messages[i - 1] as Msg) : null;
-            const next = i < data.messages.length - 1 ? (data.messages[i + 1] as Msg) : null;
+          {mensagens.map((msg, i) => {
+            const prev = i > 0 ? mensagens[i - 1] : null;
+            const next = i < mensagens.length - 1 ? mensagens[i + 1] : null;
             const mudouDia = !prev || !mesmoDia(prev.created_at, msg.created_at);
             const proximoOutroDia = !next || !mesmoDia(msg.created_at, next.created_at);
             const minimal = variante === "minimal";
@@ -353,7 +481,7 @@ export function ConversationView({
                 {mudouDia && <SeparadorDeDia iso={msg.created_at} variante={variante} />}
                 <BolhaMensagem
                   m={msg}
-                  leadName={data.lead?.name ?? null}
+                  leadName={data?.lead?.name ?? null}
                   variante={variante}
                   mostrarRemetente={
                     minimal
@@ -399,8 +527,9 @@ export function ConversationView({
         window={data?.window ?? null}
         conversationId={conversationId}
         onSent={() => {
+          noFim.current = true;
           qc.invalidateQueries({ queryKey: ["wa-messages", conversationId] });
-          qc.invalidateQueries({ queryKey: ["wa-conversations"] });
+          agendarRevalidacaoDaCaixa(qc);
         }}
       />
       <form

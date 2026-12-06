@@ -5,6 +5,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { Building2, Ticket } from "lucide-react";
 import { listConversations } from "@/lib/whatsapp.functions";
 import { ConversationView } from "@/components/whatsapp/conversation-view";
+import { useCaixaAoVivo } from "@/lib/whatsapp/caixa-ao-vivo.client";
 import { AbrirTicketDaConversa } from "@/components/cs/abrir-ticket-da-conversa";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
@@ -23,6 +24,7 @@ export const Route = createFileRoute("/_app/cs-whatsapp")({
  */
 function CsWhatsappPage() {
   const fn = useServerFn(listConversations);
+  useCaixaAoVivo("cs");
   const [busca, setBusca] = useState("");
   const [selecionada, setSelecionada] = useState<string | null>(null);
 

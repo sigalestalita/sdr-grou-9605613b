@@ -12,8 +12,8 @@ import {
   promoverConversaALead,
   setConversationStatus,
 } from "@/lib/whatsapp.functions";
-import { supabase } from "@/integrations/supabase/client";
 import { ConversationView } from "@/components/whatsapp/conversation-view";
+import { useCaixaAoVivo } from "@/lib/whatsapp/caixa-ao-vivo.client";
 import { LeadSidePanel } from "@/components/whatsapp/lead-side-panel";
 import { useAuth } from "@/lib/use-auth";
 import { Input } from "@/components/ui/input";
@@ -57,6 +57,7 @@ function WhatsappInbox() {
   const assignFn = useServerFn(assignConversation);
   const assumeFn = useServerFn(assumeConversation);
   const qc = useQueryClient();
+  useCaixaAoVivo("sdr");
   const routeSearch = Route.useSearch();
   const navigate = useNavigate({ from: "/whatsapp/" });
   const [status, setStatus] = useState<"all" | "open" | "pending" | "closed">("all");
@@ -87,22 +88,6 @@ function WhatsappInbox() {
       }),
     refetchInterval: 15000,
   });
-
-  useEffect(() => {
-    const channel = supabase
-      .channel("wa-inbox")
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "whatsapp_conversations" },
-        () => {
-          qc.invalidateQueries({ queryKey: ["wa-conversations"] });
-        },
-      )
-      .subscribe();
-    return () => {
-      supabase.removeChannel(channel);
-    };
-  }, [qc]);
 
   const conversations = data?.conversations ?? [];
   /*
