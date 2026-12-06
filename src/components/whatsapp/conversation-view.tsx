@@ -1,14 +1,18 @@
-import { Fragment, useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import {
   listMessages,
+  marcarComoLida,
   sendMessage,
   sendMediaFromStorage,
   sendTemplateToConversation,
   ocultarMensagemNoCrm,
   reagirMensagem,
 } from "@/lib/whatsapp.functions";
+import { agendarRevalidacaoDaCaixa } from "@/lib/whatsapp/caixa-ao-vivo.client";
+import { deveMarcarComoLida, deveRolarParaOFim, estaNoFim } from "@/lib/whatsapp/leitura";
+import { juntarMensagens, mensagensQueSairamDaJanela } from "@/lib/whatsapp/pagina-de-mensagens";
 import { listTemplates } from "@/lib/whatsapp-templates.functions";
 import { explainWhatsappError } from "@/lib/whatsapp/send-error";
 import {
@@ -73,6 +77,7 @@ const EMOJIS_RAPIDOS = ["👍", "❤️", "😂", "😮", "😢", "🙏"];
 
 export function ConversationView({ conversationId }: { conversationId: string }) {
   const listFn = useServerFn(listMessages);
+  const marcarFn = useServerFn(marcarComoLida);
   const sendFn = useServerFn(sendMessage);
   const sendMediaFn = useServerFn(sendMediaFromStorage);
   const aiGet = useServerFn(getConversationAi);
@@ -117,6 +122,76 @@ export function ConversationView({ conversationId }: { conversationId: string })
     queryFn: () => listFn({ data: { conversationId } }),
   });
 
+  const [antigas, setAntigas] = useState<Msg[]>([]);
+  const [cursor, setCursor] = useState<{ em: string; id: string } | null>(null);
+  const [temMais, setTemMais] = useState(false);
+  const [carregandoAntigas, setCarregandoAntigas] = useState(false);
+  const noFim = useRef(true);
+  const jaRolou = useRef(false);
+  const alturaAntes = useRef<number | null>(null);
+  const paginou = useRef(false);
+  const recentesVistas = useRef<Msg[]>([]);
+  const conversaAtual = useRef(conversationId);
+  conversaAtual.current = conversationId;
+  const [leituraTick, setLeituraTick] = useState(0);
+  const marcarRef = useRef(marcarFn);
+  marcarRef.current = marcarFn;
+  const [conversaVista, setConversaVista] = useState(conversationId);
+  if (conversaVista !== conversationId) {
+    setConversaVista(conversationId);
+    setAntigas([]);
+    setCursor(null);
+    setTemMais(false);
+    setCarregandoAntigas(false);
+    paginou.current = false;
+    recentesVistas.current = [];
+    noFim.current = true;
+    jaRolou.current = false;
+    alturaAntes.current = null;
+  }
+
+  const recentes = data?.messages as Msg[] | undefined;
+  if (recentes && recentes !== recentesVistas.current) {
+    const caidas = mensagensQueSairamDaJanela(recentesVistas.current, recentes);
+    recentesVistas.current = recentes;
+    if (caidas.length > 0) setAntigas((prev) => juntarMensagens(prev, caidas));
+  }
+
+  useEffect(() => {
+    // Depois de "carregar anteriores" o cursor é o da página antiga, não o da janela nova.
+    if (!data || paginou.current) return;
+    setCursor(data.antes);
+    setTemMais(data.temMais);
+  }, [data]);
+
+  const mensagens = useMemo(() => juntarMensagens(antigas, recentes ?? []), [antigas, recentes]);
+  const maisNovaId = mensagens.at(-1)?.id ?? null;
+
+  async function carregarAnteriores() {
+    if (!cursor || carregandoAntigas) return;
+    const id = conversationId;
+    alturaAntes.current = scrollRef.current?.scrollHeight ?? null;
+    setCarregandoAntigas(true);
+    try {
+      const pagina = await listFn({
+        data: { conversationId: id, antes: cursor.em, antesId: cursor.id },
+      });
+      if (conversaAtual.current !== id) {
+        alturaAntes.current = null;
+        return;
+      }
+      paginou.current = true;
+      setAntigas((prev) => juntarMensagens(prev, pagina.messages as Msg[]));
+      setCursor(pagina.antes);
+      setTemMais(pagina.temMais);
+    } catch (e) {
+      alturaAntes.current = null;
+      toast.error(e instanceof Error ? e.message : "Não deu para carregar as mensagens anteriores");
+    } finally {
+      setCarregandoAntigas(false);
+    }
+  }
+
   const { data: ai } = useQuery({
     queryKey: ["wa-ai", conversationId],
     queryFn: () => aiGet({ data: { conversationId } }),
@@ -136,7 +211,7 @@ export function ConversationView({ conversationId }: { conversationId: string })
         },
         () => {
           qc.invalidateQueries({ queryKey: ["wa-messages", conversationId] });
-          qc.invalidateQueries({ queryKey: ["wa-conversations"] });
+          agendarRevalidacaoDaCaixa(qc);
         },
       )
       .subscribe();
@@ -145,18 +220,65 @@ export function ConversationView({ conversationId }: { conversationId: string })
     };
   }, [conversationId, qc]);
 
-  // auto-scroll
-  useEffect(() => {
+  // Desce só na abertura e quando a pessoa já está no fim. Página anterior fica no lugar.
+  useLayoutEffect(() => {
     const el = scrollRef.current;
-    if (el) el.scrollTop = el.scrollHeight;
-  }, [data?.messages.length]);
+    if (!el) return;
+    const carregouAnteriores = alturaAntes.current != null;
+    if (
+      deveRolarParaOFim({
+        primeiraCarga: !jaRolou.current,
+        estavaNoFim: noFim.current,
+        carregouAnteriores,
+      })
+    ) {
+      el.scrollTop = el.scrollHeight;
+    } else if (carregouAnteriores && alturaAntes.current != null) {
+      el.scrollTop += el.scrollHeight - alturaAntes.current;
+    }
+    alturaAntes.current = null;
+    jaRolou.current = true;
+    noFim.current = estaNoFim(el.scrollTop, el.scrollHeight, el.clientHeight);
+  }, [mensagens]);
+
+  useEffect(() => {
+    const acordar = () => setLeituraTick((n) => n + 1);
+    document.addEventListener("visibilitychange", acordar);
+    window.addEventListener("focus", acordar);
+    return () => {
+      document.removeEventListener("visibilitychange", acordar);
+      window.removeEventListener("focus", acordar);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!maisNovaId) return;
+    const t = window.setTimeout(() => {
+      const el = scrollRef.current;
+      const noFimAgora = el
+        ? estaNoFim(el.scrollTop, el.scrollHeight, el.clientHeight)
+        : noFim.current;
+      if (
+        !deveMarcarComoLida({
+          visivel: document.visibilityState === "visible",
+          focado: document.hasFocus(),
+          noFim: noFimAgora,
+        })
+      ) {
+        return;
+      }
+      void marcarRef.current({ data: { conversationId } }).catch(() => {});
+    }, 500);
+    return () => window.clearTimeout(t);
+  }, [conversationId, maisNovaId, leituraTick]);
 
   const send = useMutation({
     mutationFn: (body: string) => sendFn({ data: { conversationId, body, messageType: "text" } }),
     onSuccess: () => {
       setText("");
+      noFim.current = true;
       qc.invalidateQueries({ queryKey: ["wa-messages", conversationId] });
-      qc.invalidateQueries({ queryKey: ["wa-conversations"] });
+      agendarRevalidacaoDaCaixa(qc);
     },
     onError: (e) => toast.error(e instanceof Error ? e.message : "Erro ao enviar"),
   });
@@ -219,8 +341,9 @@ export function ConversationView({ conversationId }: { conversationId: string })
         },
       });
       setText("");
+      noFim.current = true;
       qc.invalidateQueries({ queryKey: ["wa-messages", conversationId] });
-      qc.invalidateQueries({ queryKey: ["wa-conversations"] });
+      agendarRevalidacaoDaCaixa(qc);
       toast.success("Anexo enviado.");
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Falha ao enviar anexo");
@@ -258,17 +381,36 @@ export function ConversationView({ conversationId }: { conversationId: string })
       />
       <div
         ref={scrollRef}
+        onScroll={() => {
+          const el = scrollRef.current;
+          if (!el) return;
+          const fim = estaNoFim(el.scrollTop, el.scrollHeight, el.clientHeight);
+          if (fim === noFim.current) return;
+          noFim.current = fim;
+          if (fim) setLeituraTick((n) => n + 1);
+        }}
         className="flex-1 min-h-0 overflow-y-auto px-4 py-3 space-y-2 bg-muted/20"
       >
         {isLoading && <p className="text-xs text-muted-foreground text-center">Carregando…</p>}
-        {data?.messages.length === 0 && (
+        {temMais && (
+          <p className="text-center">
+            <button
+              type="button"
+              className="text-xs text-muted-foreground underline-offset-2 hover:underline disabled:opacity-60"
+              disabled={carregandoAntigas || !cursor}
+              onClick={() => void carregarAnteriores()}
+            >
+              {carregandoAntigas ? "Carregando…" : "Carregar mensagens anteriores"}
+            </button>
+          </p>
+        )}
+        {!isLoading && mensagens.length === 0 && (
           <p className="text-xs text-muted-foreground text-center py-8">
             Nenhuma mensagem ainda. Envie a primeira para iniciar a conversa.
           </p>
         )}
-        {data?.messages.map((m, i) => {
-          const msg = m as Msg;
-          const prev = i > 0 ? (data.messages[i - 1] as Msg) : null;
+        {mensagens.map((msg, i) => {
+          const prev = i > 0 ? mensagens[i - 1] : null;
           return (
             <Fragment key={msg.id}>
               {(!prev || !sameDay(prev.created_at, msg.created_at)) && (
@@ -276,7 +418,7 @@ export function ConversationView({ conversationId }: { conversationId: string })
               )}
               <MessageBubble
                 m={msg}
-                leadName={data.lead?.name ?? null}
+                leadName={data?.lead?.name ?? null}
                 onOcultar={() => ocultar.mutate(msg.id)}
                 onReagir={
                   msg.provider_message_id
@@ -292,8 +434,9 @@ export function ConversationView({ conversationId }: { conversationId: string })
         window={data?.window ?? null}
         conversationId={conversationId}
         onSent={() => {
+          noFim.current = true;
           qc.invalidateQueries({ queryKey: ["wa-messages", conversationId] });
-          qc.invalidateQueries({ queryKey: ["wa-conversations"] });
+          agendarRevalidacaoDaCaixa(qc);
         }}
       />
       <form onSubmit={onSubmit} className="border-t border-white/5 p-3 flex gap-2 items-end">

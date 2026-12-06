@@ -1,7 +1,13 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import type { Database } from "@/integrations/supabase/types";
 import { nomeDaConversa } from "@/lib/whatsapp/nome-da-conversa";
+import {
+  juntarAntesDoCursor,
+  LIMITE_DE_MENSAGENS,
+  paginaCronologica,
+} from "@/lib/whatsapp/pagina-de-mensagens";
 
 /** Normaliza telefone para E.164 sem '+'. Números BR vindos como DDD+número recebem DDI 55. */
 function normPhone(raw: string): string {
@@ -402,20 +408,85 @@ export const findConversationForLead = createServerFn({ method: "GET" })
     return { conversation: existing ?? null };
   });
 
-/** Lista mensagens de uma conversa. */
-export const listMessages = createServerFn({ method: "GET" })
-  .middleware([requireSupabaseAuth])
-  .inputValidator((d) => z.object({ conversationId: z.string().uuid() }).parse(d))
-  .handler(async ({ data, context }) => {
-    const { supabase } = context;
-    const { renderTemplate } = await import("./whatsapp-templates.functions");
+type MensagemWa = Database["public"]["Tables"]["whatsapp_messages"]["Row"];
+
+async function mensagensMaisRecentes(
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  supabase: any,
+  conversationId: string,
+  limite: number,
+  antes?: string,
+  antesId?: string,
+): Promise<MensagemWa[]> {
+  if (!antes || !antesId) {
     const { data: rows, error } = await supabase
       .from("whatsapp_messages")
       .select("*")
-      .eq("conversation_id", data.conversationId)
-      .order("created_at", { ascending: true })
-      .limit(500);
+      .eq("conversation_id", conversationId)
+      .order("created_at", { ascending: false })
+      .order("id", { ascending: false })
+      .limit(limite + 1);
     if (error) throw new Error(error.message);
+    return (rows ?? []) as MensagemWa[];
+  }
+
+  // Mesmo segundo (histórico espelhado) e id menor: o instante sozinho empataria.
+  const mesmo = await supabase
+    .from("whatsapp_messages")
+    .select("*")
+    .eq("conversation_id", conversationId)
+    .eq("created_at", antes)
+    .lt("id", antesId)
+    .order("id", { ascending: false })
+    .limit(limite + 1);
+  if (mesmo.error) throw new Error(mesmo.error.message);
+  const noMesmoInstante = (mesmo.data ?? []) as MensagemWa[];
+  if (noMesmoInstante.length > limite) return noMesmoInstante;
+
+  const antigas = await supabase
+    .from("whatsapp_messages")
+    .select("*")
+    .eq("conversation_id", conversationId)
+    .lt("created_at", antes)
+    .order("created_at", { ascending: false })
+    .order("id", { ascending: false })
+    .limit(limite - noMesmoInstante.length + 1);
+  if (antigas.error) throw new Error(antigas.error.message);
+  return juntarAntesDoCursor(noMesmoInstante, (antigas.data ?? []) as MensagemWa[], limite);
+}
+
+/**
+ * Lista mensagens de uma conversa.
+ *
+ * Sempre as mais recentes. `antes` + `antesId` pedem a página anterior, para
+ * o chat não esconder a resposta nova atrás das 500 primeiras.
+ */
+export const listMessages = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) =>
+    z
+      .object({
+        conversationId: z.string().uuid(),
+        antes: z.string().min(1).optional(),
+        antesId: z.string().uuid().optional(),
+      })
+      .refine((v) => (v.antes == null) === (v.antesId == null), {
+        message: "O cursor da página anterior precisa de data e id.",
+      })
+      .parse(d),
+  )
+  .handler(async ({ data, context }) => {
+    const { supabase } = context;
+    const { renderTemplate } = await import("./whatsapp-templates.functions");
+    const limite = LIMITE_DE_MENSAGENS;
+    const rows = await mensagensMaisRecentes(
+      supabase,
+      data.conversationId,
+      limite,
+      data.antes,
+      data.antesId,
+    );
+    const pagina = paginaCronologica(rows, limite);
 
     /*
      * Mensagem escondida sai do histórico.
@@ -425,7 +496,7 @@ export const listMessages = createServerFn({ method: "GET" })
      * ela foi entregue no celular do lead e apagar o registro seria perder o
      * que a pessoa de fato leu.
      */
-    const messageRows = (rows ?? []).filter(
+    const messageRows = pagina.mensagens.filter(
       (row) => ((row.metadata ?? {}) as { oculta_no_crm?: boolean }).oculta_no_crm !== true,
     );
     const templateRows = messageRows.filter((row) => {
@@ -504,7 +575,7 @@ export const listMessages = createServerFn({ method: "GET" })
     // quem é o lead — para assinar as mensagens recebidas com o nome dele
     const { data: conv } = await supabase
       .from("whatsapp_conversations")
-      .select("lead_id, leads:lead_id(id, name, company_name)")
+      .select("lead_id, unread_count, leads:lead_id(id, name, company_name)")
       .eq("id", data.conversationId)
       .maybeSingle();
     let leadRow = (conv?.leads ?? null) as {
@@ -535,16 +606,32 @@ export const listMessages = createServerFn({ method: "GET" })
       .limit(1)
       .maybeSingle();
 
-    // zera unread_count
-    await supabase
-      .from("whatsapp_conversations")
-      .update({ unread_count: 0 })
-      .eq("id", data.conversationId);
     return {
       messages: rowsWithFreshMediaUrls,
       lead: leadRow,
       window: serviceWindow(lastInbound?.created_at ?? null),
+      temMais: pagina.temMais,
+      antes: pagina.antes,
+      naoLidas: conv?.unread_count ?? 0,
     };
+  });
+
+/**
+ * Zera as não lidas. Só a tela chama, e só com a conversa visível, em foco e
+ * no fim — abrir ou buscar a mensagem não é ler.
+ */
+export const marcarComoLida = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => z.object({ conversationId: z.string().uuid() }).parse(d))
+  .handler(async ({ data, context }) => {
+    const { supabase } = context;
+    const { error } = await supabase
+      .from("whatsapp_conversations")
+      .update({ unread_count: 0 })
+      .eq("id", data.conversationId)
+      .gt("unread_count", 0);
+    if (error) throw new Error(error.message);
+    return { ok: true };
   });
 
 /** Envia mensagem via provider configurado. */
