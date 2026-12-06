@@ -17,7 +17,7 @@ import { FiltroPeriodo, periodoDoAtalho, type Periodo } from "@/components/filtr
 import { Skeleton } from "@/components/ui/skeleton";
 
 export const Route = createFileRoute("/_app/campanhas")({
-  head: () => ({ meta: [{ title: "Campanhas Meta — SDR GROU" }] }),
+  head: () => ({ meta: [{ title: "Campanhas Meta | Grou Compass" }] }),
   component: CampanhasPage,
 });
 

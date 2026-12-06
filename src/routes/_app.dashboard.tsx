@@ -14,7 +14,7 @@ import {
 } from "@/components/filtro-periodo";
 
 export const Route = createFileRoute("/_app/dashboard")({
-  head: () => ({ meta: [{ title: "Dashboard — SDR GROU" }] }),
+  head: () => ({ meta: [{ title: "Dashboard | Grou Compass" }] }),
   component: DashboardPage,
 });
 

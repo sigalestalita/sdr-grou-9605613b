@@ -3,17 +3,17 @@ import { createFileRoute } from "@tanstack/react-router";
 export const Route = createFileRoute("/privacidade")({
   head: () => ({
     meta: [
-      { title: "Política de Privacidade — SDR GROU" },
+      { title: "Política de Privacidade | Grou Compass" },
       {
         name: "description",
         content:
-          "Como o SDR GROU coleta, usa, armazena e protege dados de leads e mensagens de WhatsApp Business.",
+          "Como o Grou Compass coleta, usa, armazena e protege dados de leads e mensagens de WhatsApp Business.",
       },
-      { property: "og:title", content: "Política de Privacidade — SDR GROU" },
+      { property: "og:title", content: "Política de Privacidade | Grou Compass" },
       {
         property: "og:description",
         content:
-          "Política de privacidade do SDR GROU: tratamento de dados de leads, mensagens de WhatsApp e direitos do titular (LGPD).",
+          "Política de privacidade do Grou Compass: tratamento de dados de leads, mensagens de WhatsApp e direitos do titular (LGPD).",
       },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },

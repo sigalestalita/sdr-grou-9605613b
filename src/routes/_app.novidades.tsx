@@ -11,7 +11,7 @@ import { Sparkles, Pencil, Send, FileText, Eye, Rocket } from "lucide-react";
 import { DigestEditor } from "@/components/digest-editor";
 
 export const Route = createFileRoute("/_app/novidades")({
-  head: () => ({ meta: [{ title: "Novidades — SDR GROU" }] }),
+  head: () => ({ meta: [{ title: "Novidades | Grou Compass" }] }),
   component: NovidadesPage,
 });
 

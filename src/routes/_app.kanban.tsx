@@ -96,7 +96,7 @@ import { rotuloDaOrigem, VINDO_DO_WHATSAPP } from "@/lib/leads/origem";
 import { comEsperandoNoTopo, tempoDeEspera } from "@/lib/leads/esperando-resposta";
 
 export const Route = createFileRoute("/_app/kanban")({
-  head: () => ({ meta: [{ title: "Kanban — SDR GROU" }] }),
+  head: () => ({ meta: [{ title: "Kanban | Grou Compass" }] }),
   component: KanbanPage,
 });
 
