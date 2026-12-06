@@ -1092,9 +1092,8 @@
   font-weight: 600;
 }
 
-/* Âmbar e verde de status: texto neutro e um ponto. O vermelho fica. */
-[data-ui="minimal"] [data-slot="badge"][data-tone="ambar"],
-[data-ui="minimal"] [data-slot="badge"][data-tone="verde"] {
+/* Status colorido vira texto neutro e um ponto. O selo destructive continua vermelho. */
+[data-ui="minimal"] [data-slot="badge"][data-tone]:not([data-variant="destructive"]) {
   border-color: transparent;
   background-color: transparent;
   color: var(--muted-foreground);
@@ -1102,19 +1101,33 @@
   font-weight: 500;
   gap: 0.35rem;
 }
-[data-ui="minimal"] [data-slot="badge"][data-tone="ambar"]::before,
-[data-ui="minimal"] [data-slot="badge"][data-tone="verde"]::before {
+[data-ui="minimal"] [data-slot="badge"][data-tone]:not([data-variant="destructive"])::before {
   content: "";
   width: 6px;
   height: 6px;
   border-radius: 999px;
   flex: none;
+  background: var(--muted-foreground);
 }
-[data-ui="minimal"] [data-slot="badge"][data-tone="ambar"]::before {
+[data-ui="minimal"]
+  [data-slot="badge"][data-tone="ambar"]:not([data-variant="destructive"])::before {
   background: var(--warning);
 }
-[data-ui="minimal"] [data-slot="badge"][data-tone="verde"]::before {
+[data-ui="minimal"]
+  [data-slot="badge"][data-tone="verde"]:not([data-variant="destructive"])::before {
   background: var(--success);
+}
+[data-ui="minimal"]
+  [data-slot="badge"][data-tone="alerta"]:not([data-variant="destructive"])::before {
+  background: var(--destructive);
+}
+[data-ui="minimal"]
+  [data-slot="badge"][data-tone="info"]:not([data-variant="destructive"])::before {
+  background: var(--info);
+}
+[data-ui="minimal"]
+  [data-slot="badge"][data-tone="outro"]:not([data-variant="destructive"])::before {
+  background: oklch(0.58 0.12 300);
 }
 
 /* ---------------------------------------------------------------------------
