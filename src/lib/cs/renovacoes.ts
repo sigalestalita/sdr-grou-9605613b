@@ -15,6 +15,8 @@
  * vale 0. A cor da sinaleira aparece ao lado e não entra numa nota nova.
  *
  * Empresas só. Consultoria fica de fora. Registro de exemplo também.
+ * Ficha do CS já mesclada (mesclado_em) fica de fora. Empresa ou negócio
+ * arquivado na mescla nova (absorvido_por / arquivado_em) também.
  *
  * Quem vê: a gestão vê todas as empresas. Quem não é gestão vê a própria
  * carteira — é o CS ou o executivo da ficha, ou cobre essa pessoa numa
@@ -120,6 +122,8 @@ export type EntradaRenovacao = {
   ativo: boolean;
   mesclado: boolean;
   exemplo: boolean;
+  /** Empresa arquivada na mescla (absorvido_por ou arquivado_em). */
+  arquivada: boolean;
   /** Expiração dos créditos na Sinaleira. Null = a Sinaleira não tem essa data. */
   data: string | null;
   aporte: number | null;
@@ -166,7 +170,7 @@ export function prepararRenovacoes(
   let semData = 0;
   const linhas: LinhaRenovacao[] = [];
   for (const e of entradas) {
-    if (!e.ativo || e.mesclado || e.exemplo) continue;
+    if (!e.ativo || e.mesclado || e.exemplo || e.arquivada) continue;
     if (e.tipoLead === "consultoria" || e.empresaConsultoria) continue;
     if (!visivelNaCarteira(e, opts.quem)) continue;
     const valor = valorDaRenovacao(e.aporte, e.negocioValor);

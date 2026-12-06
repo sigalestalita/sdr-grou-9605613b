@@ -44,71 +44,88 @@ export const listarRenovacoes = createServerFn({ method: "GET" })
     if (erroSemana) throw new Error(erroSemana.message);
     const semana = (ultimaSemana?.week_start as string | undefined) ?? null;
 
-    const [clientes, empresas, perfis, delegacoes, negocios, snaps] = await Promise.all([
-      fetchAllRows<{
-        client_uid: string;
-        nome_empresa: string;
-        company_id: string | null;
-        tipo_lead: string | null;
-        aporte_valor: number | null;
-        cs_responsavel_id: string | null;
-        comercial_responsavel_id: string | null;
-        health_score: number | null;
-        last_contact_at: string | null;
-        ativo: boolean | null;
-        mesclado_em: string | null;
-        exemplo: boolean | null;
-      }>((from, to) =>
-        supabase
-          .from("cs_clients")
-          .select(
-            "client_uid, nome_empresa, company_id, tipo_lead, aporte_valor, cs_responsavel_id, comercial_responsavel_id, health_score, last_contact_at, ativo, mesclado_em, exemplo",
-          )
-          .eq("ativo", true)
-          .eq("exemplo", false)
-          .is("mesclado_em", null)
-          .range(from, to),
-      ),
-      fetchAllRows<{ id: string; uid: string | null }>((from, to) =>
-        supabase.from("companies").select("id, uid").eq("tipo_lead", "consultoria").range(from, to),
-      ),
-      supabase.from("profiles").select("id, full_name, email"),
-      gestao
-        ? Promise.resolve({ data: [], error: null })
-        : supabase
-            .from("cs_delegations")
-            .select("from_user_id, starts_at, ends_at")
-            .eq("to_user_id", userId),
-      fetchAllRows<{
-        id: string;
-        company_id: string;
-        amount: number | null;
-        updated_at: string;
-        exemplo: boolean | null;
-      }>((from, to) =>
-        supabase
-          .from("deals")
-          .select("id, company_id, amount, updated_at, exemplo")
-          .eq("status", "open")
-          .eq("exemplo", false)
-          .ilike("nome", "%renova%")
-          .range(from, to),
-      ),
-      semana
-        ? fetchAllRows<{ client_uid: string; signal: string; metadata: unknown }>((from, to) =>
-            supabase
-              .from("cs_signal_snapshots")
-              .select("client_uid, signal, metadata")
-              .eq("week_start", semana)
-              .range(from, to),
-          )
-        : Promise.resolve([] as Array<{ client_uid: string; signal: string; metadata: unknown }>),
-    ]);
+    const [clientes, empresas, arquivadas, perfis, delegacoes, negocios, snaps] = await Promise.all(
+      [
+        fetchAllRows<{
+          client_uid: string;
+          nome_empresa: string;
+          company_id: string | null;
+          tipo_lead: string | null;
+          aporte_valor: number | null;
+          cs_responsavel_id: string | null;
+          comercial_responsavel_id: string | null;
+          health_score: number | null;
+          last_contact_at: string | null;
+          ativo: boolean | null;
+          mesclado_em: string | null;
+          exemplo: boolean | null;
+        }>((from, to) =>
+          supabase
+            .from("cs_clients")
+            .select(
+              "client_uid, nome_empresa, company_id, tipo_lead, aporte_valor, cs_responsavel_id, comercial_responsavel_id, health_score, last_contact_at, ativo, mesclado_em, exemplo",
+            )
+            .eq("ativo", true)
+            .eq("exemplo", false)
+            .is("mesclado_em", null)
+            .range(from, to),
+        ),
+        fetchAllRows<{ id: string; uid: string | null }>((from, to) =>
+          supabase
+            .from("companies")
+            .select("id, uid")
+            .eq("tipo_lead", "consultoria")
+            .range(from, to),
+        ),
+        fetchAllRows<{ id: string; uid: string | null }>((from, to) =>
+          supabase
+            .from("companies")
+            .select("id, uid")
+            .or("absorvido_por.not.is.null,arquivado_em.not.is.null")
+            .range(from, to),
+        ),
+        supabase.from("profiles").select("id, full_name, email"),
+        gestao
+          ? Promise.resolve({ data: [], error: null })
+          : supabase
+              .from("cs_delegations")
+              .select("from_user_id, starts_at, ends_at")
+              .eq("to_user_id", userId),
+        fetchAllRows<{
+          id: string;
+          company_id: string;
+          amount: number | null;
+          updated_at: string;
+          exemplo: boolean | null;
+        }>((from, to) =>
+          supabase
+            .from("deals")
+            .select("id, company_id, amount, updated_at, exemplo")
+            .eq("status", "open")
+            .eq("exemplo", false)
+            .is("absorvido_por", null)
+            .is("arquivado_em", null)
+            .ilike("nome", "%renova%")
+            .range(from, to),
+        ),
+        semana
+          ? fetchAllRows<{ client_uid: string; signal: string; metadata: unknown }>((from, to) =>
+              supabase
+                .from("cs_signal_snapshots")
+                .select("client_uid, signal, metadata")
+                .eq("week_start", semana)
+                .range(from, to),
+            )
+          : Promise.resolve([] as Array<{ client_uid: string; signal: string; metadata: unknown }>),
+      ],
+    );
     if (perfis.error) throw new Error(perfis.error.message);
     if (delegacoes.error) throw new Error(delegacoes.error.message);
 
     const consultoriaUid = new Set(empresas.map((e) => e.uid).filter((u): u is string => !!u));
     const consultoriaId = new Set(empresas.map((e) => e.id));
+    const arquivadaId = new Set(arquivadas.map((e) => e.id));
+    const arquivadaUid = new Set(arquivadas.map((e) => e.uid).filter((u): u is string => !!u));
     const nomeDe = new Map(
       (perfis.data ?? []).map((p) => [p.id, p.full_name || p.email || "—"] as const),
     );
@@ -154,6 +171,8 @@ export const listarRenovacoes = createServerFn({ method: "GET" })
         ativo: c.ativo !== false,
         mesclado: !!c.mesclado_em,
         exemplo: !!c.exemplo,
+        arquivada:
+          (!!c.company_id && arquivadaId.has(c.company_id)) || arquivadaUid.has(c.client_uid),
         data: leitura?.data ?? null,
         aporte: c.aporte_valor,
         negocioId: negocio?.id ?? null,

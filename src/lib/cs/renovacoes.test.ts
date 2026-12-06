@@ -27,6 +27,7 @@ function entrada(
     ativo: true,
     mesclado: false,
     exemplo: false,
+    arquivada: false,
     data: "2027-01-05",
     aporte: 1000,
     negocioId: null,
@@ -147,7 +148,7 @@ describe("classificação de saúde", () => {
 });
 
 describe("quem entra na central", () => {
-  it("consultoria, exemplo, inativa e ficha mesclada ficam de fora", () => {
+  it("consultoria, exemplo, inativa, ficha mesclada e empresa arquivada ficam de fora", () => {
     const { linhas, semData } = prepararRenovacoes(
       [
         entrada({ clientUid: "ok" }),
@@ -156,6 +157,7 @@ describe("quem entra na central", () => {
         entrada({ clientUid: "exemplo", exemplo: true }),
         entrada({ clientUid: "inativa", ativo: false }),
         entrada({ clientUid: "mesclada", mesclado: true }),
+        entrada({ clientUid: "arquivada", arquivada: true }),
       ],
       { hoje, quem: gestao },
     );
