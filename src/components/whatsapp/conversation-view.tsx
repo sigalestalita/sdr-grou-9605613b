@@ -1,4 +1,13 @@
-import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+  Fragment,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ComponentProps,
+} from "react";
+import { createPortal } from "react-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import {
@@ -14,7 +23,6 @@ import { agendarRevalidacaoDaCaixa } from "@/lib/whatsapp/caixa-ao-vivo.realtime
 import { deveMarcarComoLida, deveRolarParaOFim, estaNoFim } from "@/lib/whatsapp/leitura";
 import { juntarMensagens, mensagensQueSairamDaJanela } from "@/lib/whatsapp/pagina-de-mensagens";
 import { listTemplates } from "@/lib/whatsapp-templates.functions";
-import { explainWhatsappError } from "@/lib/whatsapp/send-error";
 import {
   summarizeConversation,
   salvarResumoNoHistorico,
@@ -24,6 +32,14 @@ import {
   suggestApproachPlan,
 } from "@/lib/whatsapp-ai.functions";
 import { supabase } from "@/integrations/supabase/client";
+import { BolhaMensagem, SeparadorDeDia } from "@/components/whatsapp/inbox/bolha";
+import {
+  chaveDoRemetente,
+  eUltimaDoGrupo,
+  exibirRemetente,
+  mesmoDia,
+  rotuloNovas,
+} from "@/components/whatsapp/inbox/modelo";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
@@ -32,9 +48,6 @@ import { toast } from "sonner";
 import { useOwnerLabel } from "@/lib/use-owner-label";
 import {
   Send,
-  Check,
-  CheckCheck,
-  AlertCircle,
   Clock,
   Sparkles,
   FileText,
@@ -42,8 +55,7 @@ import {
   Loader2,
   Paperclip,
   Target,
-  EyeOff,
-  SmilePlus,
+  ChevronDown,
 } from "lucide-react";
 
 type Msg = {
@@ -73,9 +85,21 @@ type Msg = {
   } | null;
 };
 
-const EMOJIS_RAPIDOS = ["👍", "❤️", "😂", "😮", "😢", "🙏"];
-
-export function ConversationView({ conversationId }: { conversationId: string }) {
+export function ConversationView({
+  conversationId,
+  variante = "classica",
+  ancoraIa = null,
+}: {
+  conversationId: string;
+  /**
+   * "minimal" é a caixa nova: bolha recebida neutra, remetente só na troca,
+   * rolagem que não pula se a pessoa está lendo o histórico.
+   * A caixa atual fica na variante clássica.
+   */
+  variante?: "classica" | "minimal";
+  /** Elemento do cabeçalho onde o menu de IA é encaixado, na variante minimal. */
+  ancoraIa?: HTMLElement | null;
+}) {
   const listFn = useServerFn(listMessages);
   const marcarFn = useServerFn(marcarComoLida);
   const sendFn = useServerFn(sendMessage);
@@ -115,6 +139,9 @@ export function ConversationView({ conversationId }: { conversationId: string })
   const [text, setText] = useState("");
   const scrollRef = useRef<HTMLDivElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  const prevCount = useRef(0);
+  const [novas, setNovas] = useState(0);
+  const [foraDoFim, setForaDoFim] = useState(false);
   const [uploading, setUploading] = useState(false);
 
   const { data, isLoading } = useQuery({
@@ -148,6 +175,9 @@ export function ConversationView({ conversationId }: { conversationId: string })
     noFim.current = true;
     jaRolou.current = false;
     alturaAntes.current = null;
+    prevCount.current = 0;
+    setNovas(0);
+    setForaDoFim(false);
   }
 
   const recentes = data?.messages as Msg[] | undefined;
@@ -220,26 +250,38 @@ export function ConversationView({ conversationId }: { conversationId: string })
     };
   }, [conversationId, qc]);
 
-  // Desce só na abertura e quando a pessoa já está no fim. Página anterior fica no lugar.
+  /*
+   * Desce na abertura e quando a pessoa já está no fim. "Carregar anteriores"
+   * preserva o ponto da leitura. Na caixa nova, o que chegou enquanto ela lia
+   * vira o contador "N novas".
+   */
   useLayoutEffect(() => {
     const el = scrollRef.current;
     if (!el) return;
     const carregouAnteriores = alturaAntes.current != null;
-    if (
-      deveRolarParaOFim({
-        primeiraCarga: !jaRolou.current,
-        estavaNoFim: noFim.current,
-        carregouAnteriores,
-      })
-    ) {
+    const primeiraCarga = !jaRolou.current;
+    const rolar = deveRolarParaOFim({
+      primeiraCarga,
+      estavaNoFim: noFim.current,
+      carregouAnteriores,
+    });
+    const delta = mensagens.length - prevCount.current;
+    prevCount.current = mensagens.length;
+    if (rolar) {
       el.scrollTop = el.scrollHeight;
     } else if (carregouAnteriores && alturaAntes.current != null) {
       el.scrollTop += el.scrollHeight - alturaAntes.current;
+    } else if (variante === "minimal" && delta > 0) {
+      setNovas((v) => v + delta);
     }
     alturaAntes.current = null;
     jaRolou.current = true;
     noFim.current = estaNoFim(el.scrollTop, el.scrollHeight, el.clientHeight);
-  }, [mensagens]);
+    if (variante === "minimal") {
+      if (noFim.current) setNovas(0);
+      setForaDoFim(!noFim.current);
+    }
+  }, [mensagens, variante]);
 
   useEffect(() => {
     const acordar = () => setLeituraTick((n) => n + 1);
@@ -271,6 +313,16 @@ export function ConversationView({ conversationId }: { conversationId: string })
     }, 500);
     return () => window.clearTimeout(t);
   }, [conversationId, maisNovaId, leituraTick]);
+
+  function irAoFim() {
+    const el = scrollRef.current;
+    if (!el) return;
+    el.scrollTop = el.scrollHeight;
+    noFim.current = true;
+    setForaDoFim(false);
+    setNovas(0);
+    setLeituraTick((n) => n + 1);
+  }
 
   const send = useMutation({
     mutationFn: (body: string) => sendFn({ data: { conversationId, body, messageType: "text" } }),
@@ -364,71 +416,112 @@ export function ConversationView({ conversationId }: { conversationId: string })
     send.mutate(v);
   }
 
+  const propsIa = {
+    ai: ai ?? null,
+    summarizing: summarize.isPending,
+    salvandoResumo: salvarResumo.isPending,
+    onSalvarResumo: () => salvarResumo.mutate(),
+    classifying: classify.isPending,
+    planning: plan.isPending,
+    plan: plan.data ?? null,
+    onSummarize: () => summarize.mutate(),
+    onClassify: () => classify.mutate(),
+    onPlan: () => plan.mutate(),
+    onUsePlanMessage: (m: string) => setText(m),
+  };
+
   return (
     <div className="flex flex-col h-full min-h-0">
-      <AiToolbar
-        ai={ai ?? null}
-        summarizing={summarize.isPending}
-        salvandoResumo={salvarResumo.isPending}
-        onSalvarResumo={() => salvarResumo.mutate()}
-        classifying={classify.isPending}
-        planning={plan.isPending}
-        plan={plan.data ?? null}
-        onSummarize={() => summarize.mutate()}
-        onClassify={() => classify.mutate()}
-        onPlan={() => plan.mutate()}
-        onUsePlanMessage={(m) => setText(m)}
-      />
-      <div
-        ref={scrollRef}
-        onScroll={() => {
-          const el = scrollRef.current;
-          if (!el) return;
-          const fim = estaNoFim(el.scrollTop, el.scrollHeight, el.clientHeight);
-          if (fim === noFim.current) return;
-          noFim.current = fim;
-          if (fim) setLeituraTick((n) => n + 1);
-        }}
-        className="flex-1 min-h-0 overflow-y-auto px-4 py-3 space-y-2 bg-muted/20"
-      >
-        {isLoading && <p className="text-xs text-muted-foreground text-center">Carregando…</p>}
-        {temMais && (
-          <p className="text-center">
-            <button
-              type="button"
-              className="text-xs text-muted-foreground underline-offset-2 hover:underline disabled:opacity-60"
-              disabled={carregandoAntigas || !cursor}
-              onClick={() => void carregarAnteriores()}
-            >
-              {carregandoAntigas ? "Carregando…" : "Carregar mensagens anteriores"}
-            </button>
-          </p>
+      {variante === "classica" && <AiToolbar {...propsIa} />}
+      {variante === "minimal" && ancoraIa && createPortal(<MenuDeIa {...propsIa} />, ancoraIa)}
+      <div className="relative min-h-0 flex-1">
+        <div
+          ref={scrollRef}
+          onScroll={() => {
+            const el = scrollRef.current;
+            if (!el) return;
+            const fim = estaNoFim(el.scrollTop, el.scrollHeight, el.clientHeight);
+            if (fim === noFim.current) return;
+            noFim.current = fim;
+            if (variante === "minimal") {
+              setForaDoFim(!fim);
+              if (fim) setNovas(0);
+            }
+            if (fim) setLeituraTick((n) => n + 1);
+          }}
+          className={`h-full overflow-y-auto bg-muted/20 px-4 py-3 ${variante === "minimal" ? "" : "space-y-2"}`}
+        >
+          {isLoading && <p className="text-xs text-muted-foreground text-center">Carregando…</p>}
+          {temMais && (
+            <p className="text-center">
+              <button
+                type="button"
+                className="text-xs text-muted-foreground underline-offset-2 hover:underline disabled:opacity-60"
+                disabled={carregandoAntigas || !cursor}
+                onClick={() => void carregarAnteriores()}
+              >
+                {carregandoAntigas ? "Carregando…" : "Carregar mensagens anteriores"}
+              </button>
+            </p>
+          )}
+          {!isLoading && mensagens.length === 0 && (
+            <p className="text-xs text-muted-foreground text-center py-8">
+              Nenhuma mensagem ainda. Envie a primeira para iniciar a conversa.
+            </p>
+          )}
+          {mensagens.map((msg, i) => {
+            const prev = i > 0 ? mensagens[i - 1] : null;
+            const next = i < mensagens.length - 1 ? mensagens[i + 1] : null;
+            const mudouDia = !prev || !mesmoDia(prev.created_at, msg.created_at);
+            const proximoOutroDia = !next || !mesmoDia(msg.created_at, next.created_at);
+            const minimal = variante === "minimal";
+            const chave = chaveDoRemetente(msg.sender_type);
+            return (
+              <Fragment key={msg.id}>
+                {mudouDia && <SeparadorDeDia iso={msg.created_at} variante={variante} />}
+                <BolhaMensagem
+                  m={msg}
+                  leadName={data?.lead?.name ?? null}
+                  variante={variante}
+                  mostrarRemetente={
+                    minimal
+                      ? exibirRemetente({
+                          remetente: chave,
+                          anterior: prev ? chaveDoRemetente(prev.sender_type) : null,
+                          mudouDeDia: mudouDia,
+                        })
+                      : true
+                  }
+                  ultimaDoGrupo={
+                    minimal
+                      ? eUltimaDoGrupo({
+                          remetente: chave,
+                          proximo: next ? chaveDoRemetente(next.sender_type) : null,
+                          proximoEmOutroDia: proximoOutroDia,
+                        })
+                      : true
+                  }
+                  onOcultar={() => ocultar.mutate(msg.id)}
+                  onReagir={
+                    msg.provider_message_id
+                      ? (emoji) => reagir.mutate({ messageId: msg.id, emoji })
+                      : undefined
+                  }
+                />
+              </Fragment>
+            );
+          })}
+        </div>
+        {variante === "minimal" && foraDoFim && (
+          <button
+            type="button"
+            onClick={irAoFim}
+            className="absolute bottom-3 left-1/2 z-10 inline-flex -translate-x-1/2 items-center rounded-full border border-border bg-card px-3 py-1 text-[11px] font-medium text-foreground shadow-sm hover:bg-accent"
+          >
+            {rotuloNovas(novas)}
+            <ChevronDown className="ml-1 h-3 w-3" />
+          </button>
         )}
-        {!isLoading && mensagens.length === 0 && (
-          <p className="text-xs text-muted-foreground text-center py-8">
-            Nenhuma mensagem ainda. Envie a primeira para iniciar a conversa.
-          </p>
-        )}
-        {mensagens.map((msg, i) => {
-          const prev = i > 0 ? mensagens[i - 1] : null;
-          return (
-            <Fragment key={msg.id}>
-              {(!prev || !sameDay(prev.created_at, msg.created_at)) && (
-                <DaySeparator iso={msg.created_at} />
-              )}
-              <MessageBubble
-                m={msg}
-                leadName={data?.lead?.name ?? null}
-                onOcultar={() => ocultar.mutate(msg.id)}
-                onReagir={
-                  msg.provider_message_id
-                    ? (emoji) => reagir.mutate({ messageId: msg.id, emoji })
-                    : undefined
-                }
-              />
-            </Fragment>
-          );
-        })}
       </div>
       <WindowBar
         window={data?.window ?? null}
@@ -439,7 +532,10 @@ export function ConversationView({ conversationId }: { conversationId: string })
           agendarRevalidacaoDaCaixa(qc);
         }}
       />
-      <form onSubmit={onSubmit} className="border-t border-white/5 p-3 flex gap-2 items-end">
+      <form
+        onSubmit={onSubmit}
+        className={`flex items-end gap-2 border-t p-3 ${variante === "minimal" ? "border-border bg-background" : "border-white/5"}`}
+      >
         <Button
           type="button"
           variant="outline"
@@ -622,257 +718,6 @@ function WindowBar({
       </Popover>
     </div>
   );
-}
-
-const startOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
-
-function sameDay(a: string, b: string) {
-  return startOfDay(new Date(a)) === startOfDay(new Date(b));
-}
-
-/** "Hoje", "Ontem" ou "quarta-feira, 10/09/2026". */
-function dayLabel(iso: string) {
-  const d = new Date(iso);
-  const dias = Math.round((startOfDay(new Date()) - startOfDay(d)) / 86400000);
-  if (dias === 0) return "Hoje";
-  if (dias === 1) return "Ontem";
-  return d.toLocaleDateString("pt-BR", {
-    weekday: "long",
-    day: "2-digit",
-    month: "2-digit",
-    year: "numeric",
-  });
-}
-
-/** Marca a virada de dia na conversa, como no WhatsApp. */
-function DaySeparator({ iso }: { iso: string }) {
-  return (
-    <div className="flex items-center gap-2 py-1">
-      <span className="h-px flex-1 bg-border" />
-      <span className="rounded-full bg-card px-2.5 py-0.5 text-[10px] font-medium capitalize text-muted-foreground ring-1 ring-border">
-        {dayLabel(iso)}
-      </span>
-      <span className="h-px flex-1 bg-border" />
-    </div>
-  );
-}
-
-function MessageBubble({
-  m,
-  leadName,
-  onOcultar,
-  onReagir,
-}: {
-  m: Msg;
-  leadName?: string | null;
-  onOcultar?: () => void;
-  /** Reagir como no celular (emoji vazio tira a reação do time). */
-  onReagir?: (emoji: string) => void;
-}) {
-  const mine =
-    m.sender_type === "sdr" ||
-    m.sender_type === "bot" ||
-    m.sender_type === "automation" ||
-    m.sender_type === "agent";
-  const templateFallback =
-    m.message_type === "template"
-      ? (m.body ??
-        m.metadata?.rendered_body ??
-        (m.metadata?.template_name ? `[HSM] ${m.metadata.template_name}` : null))
-      : null;
-  const displayBody = templateFallback ?? m.body;
-  const isAudio = m.message_type === "audio" || m.media_mime?.startsWith("audio/");
-  const isImagem = m.message_type === "image" || !!m.media_mime?.startsWith("image/");
-  const isVideo = m.message_type === "video" || !!m.media_mime?.startsWith("video/");
-  const figurinha = !!m.metadata?.figurinha;
-  const reacoes = m.metadata?.reacoes ?? [];
-  const minhaReacao = reacoes.find((r) => r.de === "time")?.emoji ?? null;
-  const senderLabel =
-    m.sender_type === "bot"
-      ? "IA"
-      : m.sender_type === "automation"
-        ? "Automação"
-        : m.sender_type === "sdr" || m.sender_type === "agent"
-          ? "Time"
-          : leadName?.trim() || "Lead";
-  // Só o que saiu daqui pode ser escondido: a fala do lead é o contexto.
-  const podeEsconder = !!onOcultar && m.sender_type !== "lead";
-  return (
-    <div className={`group flex items-center gap-1 ${mine ? "justify-end" : "justify-start"}`}>
-      {podeEsconder && mine && (
-        <button
-          type="button"
-          onClick={() => {
-            if (
-              confirm(
-                "Esconder esta mensagem do histórico do CRM?\n\nEla continua no celular do lead — o WhatsApp não permite apagar mensagem já entregue.",
-              )
-            )
-              onOcultar?.();
-          }}
-          title="Esconder do histórico do CRM"
-          className="opacity-0 transition-opacity group-hover:opacity-100 text-muted-foreground hover:text-foreground"
-        >
-          <EyeOff className="h-3.5 w-3.5" />
-        </button>
-      )}
-      <div
-        className={`max-w-[78%] rounded-2xl px-3 py-2 text-sm shadow-sm ${
-          mine
-            ? "bg-primary text-primary-foreground rounded-br-sm"
-            : "bg-card border border-white/5 rounded-bl-sm"
-        }`}
-      >
-        <div
-          className={`mb-1 text-[10px] uppercase tracking-wide ${mine ? "text-primary-foreground/70" : "text-muted-foreground"}`}
-        >
-          {senderLabel}
-        </div>
-        {m.media_url ? (
-          isAudio ? (
-            <audio controls preload="metadata" className="mb-2 h-10 w-full max-w-[280px]">
-              <source src={m.media_url} type={m.media_mime ?? undefined} />
-              Seu navegador não suporta reprodução de áudio.
-            </audio>
-          ) : isImagem ? (
-            <a href={m.media_url} target="_blank" rel="noreferrer" className="mb-1 block">
-              <img
-                src={m.media_url}
-                alt={figurinha ? "Figurinha" : "Imagem"}
-                loading="lazy"
-                className={`rounded-lg object-contain ${figurinha ? "h-28 w-28" : "max-h-72 max-w-[260px]"}`}
-              />
-            </a>
-          ) : isVideo ? (
-            <video
-              controls
-              preload="metadata"
-              className="mb-1 max-h-72 max-w-[280px] rounded-lg"
-              src={m.media_url}
-            />
-          ) : (
-            <a
-              href={m.media_url}
-              target="_blank"
-              rel="noreferrer"
-              className="block mb-1 underline text-xs opacity-80"
-            >
-              Anexo
-            </a>
-          )
-        ) : isAudio ? (
-          <div
-            className={`mb-2 flex items-center gap-2 rounded-md border px-2 py-1.5 text-xs ${mine ? "border-primary-foreground/20 text-primary-foreground/80" : "border-white/10 text-muted-foreground"}`}
-          >
-            <AlertCircle className="h-3.5 w-3.5 shrink-0" />
-            <span>Áudio recebido sem arquivo disponível</span>
-          </div>
-        ) : null}
-        {displayBody && (
-          <p
-            className={`whitespace-pre-wrap break-words ${m.metadata?.apagada_em ? "line-through opacity-60" : ""}`}
-          >
-            {displayBody}
-          </p>
-        )}
-        {m.metadata?.apagada_em && (
-          <p className="mt-0.5 text-[10px] italic opacity-70">Apagada por quem enviou</p>
-        )}
-        <div
-          className={`flex items-center gap-1 mt-1 text-[10px] ${mine ? "text-primary-foreground/70" : "text-muted-foreground"}`}
-        >
-          <span title={new Date(m.created_at).toLocaleString("pt-BR")}>
-            {new Date(m.created_at).toLocaleTimeString("pt-BR", {
-              hour: "2-digit",
-              minute: "2-digit",
-            })}
-          </span>
-          {m.metadata?.editada_em && (
-            <span
-              className="italic"
-              title={m.metadata.texto_original ? `Antes: ${m.metadata.texto_original}` : "Editada"}
-            >
-              · editada
-            </span>
-          )}
-          {mine && <StatusIcon status={m.status} />}
-        </div>
-        {mine && m.status === "failed" && <FailureNote error={m.error} />}
-        {reacoes.length > 0 && (
-          <div className={`-mb-1 mt-1 flex gap-1 ${mine ? "justify-end" : "justify-start"}`}>
-            {reacoes.map((r) => (
-              <span
-                key={`${r.de}-${r.emoji}`}
-                title={r.de === "time" ? "Reação do time" : "Reação do cliente"}
-                className="rounded-full bg-background/90 px-1.5 text-[13px] leading-5 text-foreground shadow ring-1 ring-border"
-              >
-                {r.emoji}
-              </span>
-            ))}
-          </div>
-        )}
-      </div>
-      {onReagir && (
-        <Popover>
-          <PopoverTrigger asChild>
-            <button
-              type="button"
-              title="Reagir"
-              className={`text-muted-foreground opacity-0 transition-opacity hover:text-foreground group-hover:opacity-100 ${mine ? "order-first" : ""}`}
-            >
-              <SmilePlus className="h-3.5 w-3.5" />
-            </button>
-          </PopoverTrigger>
-          <PopoverContent className="flex w-auto gap-1 p-1.5" side="top">
-            {EMOJIS_RAPIDOS.map((e) => (
-              <button
-                key={e}
-                type="button"
-                onClick={() => onReagir(minhaReacao === e ? "" : e)}
-                className={`rounded-md px-1.5 py-1 text-lg hover:bg-muted ${minhaReacao === e ? "bg-muted" : ""}`}
-              >
-                {e}
-              </button>
-            ))}
-          </PopoverContent>
-        </Popover>
-      )}
-    </div>
-  );
-}
-
-/** Por que a mensagem não chegou — em português, com o que fazer. */
-function FailureNote({ error }: { error?: string | null }) {
-  const f = explainWhatsappError(error);
-  return (
-    <div className="mt-1.5 rounded-lg bg-red-950/30 px-2 py-1.5 text-[11px] leading-snug text-red-50 ring-1 ring-red-300/40">
-      <p className="flex items-center gap-1 font-semibold">
-        <AlertCircle className="h-3 w-3 shrink-0" />
-        Não entregue · {f.title}
-        {f.scope === "conta" && (
-          <span className="rounded-full bg-red-100/20 px-1.5 py-px text-[9px] font-medium uppercase tracking-wide">
-            afeta a conta toda
-          </span>
-        )}
-      </p>
-      <p className="mt-0.5 opacity-90">{f.action}</p>
-      {error && (
-        <p className="mt-0.5 truncate font-mono text-[10px] opacity-60" title={error}>
-          {f.code ? `#${f.code} · ` : ""}
-          {error}
-        </p>
-      )}
-    </div>
-  );
-}
-
-function StatusIcon({ status }: { status: string }) {
-  if (status === "sending") return <Clock className="h-3 w-3" />;
-  if (status === "sent") return <Check className="h-3 w-3" />;
-  if (status === "delivered") return <CheckCheck className="h-3 w-3" />;
-  if (status === "read") return <CheckCheck className="h-3 w-3 text-blue-300" />;
-  if (status === "failed") return <AlertCircle className="h-3 w-3 text-red-300" />;
-  return null;
 }
 
 type AiState = {
@@ -1106,5 +951,157 @@ function AiToolbar({
         </PopoverContent>
       </Popover>
     </div>
+  );
+}
+
+/** As mesmas ferramentas da barra, num ícone do cabeçalho da caixa nova. */
+function MenuDeIa(props: ComponentProps<typeof AiToolbar>) {
+  const {
+    ai,
+    summarizing,
+    salvandoResumo,
+    onSalvarResumo,
+    classifying,
+    planning,
+    plan,
+    onSummarize,
+    onClassify,
+    onPlan,
+    onUsePlanMessage,
+  } = props;
+  return (
+    <Popover>
+      <PopoverTrigger asChild>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          className="h-8 w-8 text-muted-foreground"
+          aria-label="Ferramentas de IA"
+        >
+          <Sparkles className="h-4 w-4" />
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent align="end" className="max-h-[70vh] w-96 space-y-4 overflow-y-auto">
+        <section className="space-y-1.5">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-xs font-medium">Resumo</p>
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              className="h-6 text-[11px]"
+              onClick={onSummarize}
+              disabled={summarizing}
+            >
+              {summarizing ? (
+                <Loader2 className="h-3 w-3 animate-spin" />
+              ) : ai?.ai_summary ? (
+                "Atualizar"
+              ) : (
+                "Gerar"
+              )}
+            </Button>
+          </div>
+          <p className="whitespace-pre-wrap text-xs text-muted-foreground">
+            {ai?.ai_summary ?? "Ainda sem resumo."}
+          </p>
+          {ai?.ai_summary && (
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              className="h-7 w-full text-[11px]"
+              onClick={onSalvarResumo}
+              disabled={salvandoResumo || summarizing}
+            >
+              {salvandoResumo ? (
+                <Loader2 className="h-3 w-3 animate-spin" />
+              ) : (
+                "Salvar no histórico da empresa"
+              )}
+            </Button>
+          )}
+        </section>
+        <section className="space-y-1.5 border-t border-border pt-3">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-xs font-medium">Temperatura</p>
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              className="h-6 text-[11px]"
+              onClick={onClassify}
+              disabled={classifying}
+            >
+              {classifying ? (
+                <Loader2 className="h-3 w-3 animate-spin" />
+              ) : ai?.temperature ? (
+                "Reclassificar"
+              ) : (
+                "Classificar"
+              )}
+            </Button>
+          </div>
+          {ai?.temperature ? (
+            <>
+              <Badge variant="outline" className="text-[10px]">
+                {ai.temperature}
+              </Badge>
+              {ai.temperature_reason && (
+                <p className="text-xs text-muted-foreground">{ai.temperature_reason}</p>
+              )}
+            </>
+          ) : (
+            <p className="text-[11px] text-muted-foreground">
+              A IA indica se o lead está quente, morno ou frio.
+            </p>
+          )}
+        </section>
+        <section className="space-y-1.5 border-t border-border pt-3">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-xs font-medium">Plano de abordagem</p>
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              className="h-6 text-[11px]"
+              onClick={onPlan}
+              disabled={planning}
+            >
+              {planning ? (
+                <Loader2 className="h-3 w-3 animate-spin" />
+              ) : plan ? (
+                "Atualizar"
+              ) : (
+                "Gerar"
+              )}
+            </Button>
+          </div>
+          {!plan && (
+            <p className="text-[11px] text-muted-foreground">
+              Três próximos passos, do mais provável ao menos.
+            </p>
+          )}
+          {plan?.options.map((opt, i) => (
+            <div key={i} className="space-y-1 rounded-md border border-border p-2">
+              <p className="text-xs font-medium">
+                {i + 1}. {opt.strategy}
+              </p>
+              <p className="whitespace-pre-wrap rounded bg-muted/40 p-1.5 text-xs">{opt.message}</p>
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                className="h-6 w-full text-[11px]"
+                onClick={() => onUsePlanMessage(opt.message)}
+              >
+                Usar esta mensagem
+              </Button>
+            </div>
+          ))}
+        </section>
+      </PopoverContent>
+    </Popover>
   );
 }

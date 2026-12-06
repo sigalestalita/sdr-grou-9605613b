@@ -3,6 +3,7 @@ import {
   aplicarEventoNaLista,
   compactarChaves,
   filtroDaChaveSdr,
+  filtroDaChaveV2,
   type ConversaNaLista,
   type EventoDaCaixa,
 } from "./caixa-ao-vivo";
@@ -127,6 +128,39 @@ describe("aplicarEventoNaLista", () => {
     const r = aplicarEventoNaLista(lista, atualizar("a", { unread_count: 1 }), filtro);
     expect(r.conversas).toBe(lista);
     expect(r.precisaBuscar).toBe(false);
+  });
+});
+
+describe("filtroDaChaveV2", () => {
+  it("separa a área e o número da caixa nova", () => {
+    const filtro = filtroDaChaveV2(["wa-conversations", "v2", "cs", "conta-cs"], "user-1", [
+      { id: "conta-cs", minha: true },
+    ]);
+    expect(filtro.area).toBe("cs");
+    expect(filtro.accountId).toBe("conta-cs");
+
+    const lista = [conversa({ id: "a", area: "cs", account_id: "conta-cs" })];
+    const subiu = aplicarEventoNaLista(
+      lista,
+      atualizar("a", {
+        last_message_at: "2026-12-06T13:00:00.000Z",
+        area: "cs",
+        account_id: "conta-cs",
+      }),
+      filtro,
+    );
+    expect(subiu.conversas.map((c) => c.id)).toEqual(["a"]);
+
+    const saiu = aplicarEventoNaLista(
+      lista,
+      atualizar("a", {
+        area: "sdr",
+        account_id: "conta-cs",
+        last_message_at: "2026-12-06T13:00:00.000Z",
+      }),
+      filtro,
+    );
+    expect(saiu.conversas).toHaveLength(0);
   });
 });
 

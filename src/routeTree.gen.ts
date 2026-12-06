@@ -16,6 +16,7 @@ import { Route as LoginRouteImport } from './routes/login'
 import { Route as ManualRouteImport } from './routes/manual'
 import { Route as PrivacidadeRouteImport } from './routes/privacidade'
 import { Route as ResetPasswordRouteImport } from './routes/reset-password'
+import { Route as WhatsappV2PreviaRouteImport } from './routes/whatsapp-v2-previa'
 import { Route as AppAgendaRouteImport } from './routes/_app.agenda'
 import { Route as AppAnalyticsChatRouteImport } from './routes/_app.analytics-chat'
 import { Route as AppAutomacoesRouteImport } from './routes/_app.automacoes'
@@ -70,6 +71,7 @@ import { Route as AppTurmasRouteImport } from './routes/_app.turmas'
 import { Route as AppUsoRouteImport } from './routes/_app.uso'
 import { Route as AppUsuariosRouteImport } from './routes/_app.usuarios'
 import { Route as AppWhatsappRouteImport } from './routes/_app.whatsapp'
+import { Route as AppWhatsappV2RouteImport } from './routes/_app.whatsapp-v2'
 import { Route as PropostaTokenRouteImport } from './routes/proposta.$token'
 import { Route as RelatorioTokenRouteImport } from './routes/relatorio.$token'
 import { Route as ReuniaoTokenRouteImport } from './routes/reuniao.$token'
@@ -176,6 +178,11 @@ const PrivacidadeRoute = PrivacidadeRouteImport.update({
 const ResetPasswordRoute = ResetPasswordRouteImport.update({
   id: '/reset-password',
   path: '/reset-password',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const WhatsappV2PreviaRoute = WhatsappV2PreviaRouteImport.update({
+  id: '/whatsapp-v2-previa',
+  path: '/whatsapp-v2-previa',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AppAgendaRoute = AppAgendaRouteImport.update({
@@ -446,6 +453,11 @@ const AppUsuariosRoute = AppUsuariosRouteImport.update({
 const AppWhatsappRoute = AppWhatsappRouteImport.update({
   id: '/whatsapp',
   path: '/whatsapp',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppWhatsappV2Route = AppWhatsappV2RouteImport.update({
+  id: '/whatsapp-v2',
+  path: '/whatsapp-v2',
   getParentRoute: () => AppRoute,
 } as any)
 const PropostaTokenRoute = PropostaTokenRouteImport.update({
@@ -856,6 +868,7 @@ export interface FileRoutesByFullPath {
   '/manual': typeof ManualRoute
   '/privacidade': typeof PrivacidadeRoute
   '/reset-password': typeof ResetPasswordRoute
+  '/whatsapp-v2-previa': typeof WhatsappV2PreviaRoute
   '/agenda': typeof AppAgendaRoute
   '/analytics-chat': typeof AppAnalyticsChatRouteWithChildren
   '/automacoes': typeof AppAutomacoesRoute
@@ -910,6 +923,7 @@ export interface FileRoutesByFullPath {
   '/uso': typeof AppUsoRoute
   '/usuarios': typeof AppUsuariosRoute
   '/whatsapp': typeof AppWhatsappRouteWithChildren
+  '/whatsapp-v2': typeof AppWhatsappV2Route
   '/proposta/$token': typeof PropostaTokenRoute
   '/relatorio/$token': typeof RelatorioTokenRoute
   '/reuniao/$token': typeof ReuniaoTokenRoute
@@ -991,6 +1005,7 @@ export interface FileRoutesByTo {
   '/manual': typeof ManualRoute
   '/privacidade': typeof PrivacidadeRoute
   '/reset-password': typeof ResetPasswordRoute
+  '/whatsapp-v2-previa': typeof WhatsappV2PreviaRoute
   '/agenda': typeof AppAgendaRoute
   '/analytics-chat': typeof AppAnalyticsChatRouteWithChildren
   '/automacoes': typeof AppAutomacoesRoute
@@ -1043,6 +1058,7 @@ export interface FileRoutesByTo {
   '/turmas': typeof AppTurmasRoute
   '/uso': typeof AppUsoRoute
   '/usuarios': typeof AppUsuariosRoute
+  '/whatsapp-v2': typeof AppWhatsappV2Route
   '/proposta/$token': typeof PropostaTokenRoute
   '/relatorio/$token': typeof RelatorioTokenRoute
   '/reuniao/$token': typeof ReuniaoTokenRoute
@@ -1126,6 +1142,7 @@ export interface FileRoutesById {
   '/manual': typeof ManualRoute
   '/privacidade': typeof PrivacidadeRoute
   '/reset-password': typeof ResetPasswordRoute
+  '/whatsapp-v2-previa': typeof WhatsappV2PreviaRoute
   '/_app/agenda': typeof AppAgendaRoute
   '/_app/analytics-chat': typeof AppAnalyticsChatRouteWithChildren
   '/_app/automacoes': typeof AppAutomacoesRoute
@@ -1180,6 +1197,7 @@ export interface FileRoutesById {
   '/_app/uso': typeof AppUsoRoute
   '/_app/usuarios': typeof AppUsuariosRoute
   '/_app/whatsapp': typeof AppWhatsappRouteWithChildren
+  '/_app/whatsapp-v2': typeof AppWhatsappV2Route
   '/proposta/$token': typeof PropostaTokenRoute
   '/relatorio/$token': typeof RelatorioTokenRoute
   '/reuniao/$token': typeof ReuniaoTokenRoute
@@ -1263,6 +1281,7 @@ export interface FileRouteTypes {
     | '/manual'
     | '/privacidade'
     | '/reset-password'
+    | '/whatsapp-v2-previa'
     | '/agenda'
     | '/analytics-chat'
     | '/automacoes'
@@ -1317,6 +1336,7 @@ export interface FileRouteTypes {
     | '/uso'
     | '/usuarios'
     | '/whatsapp'
+    | '/whatsapp-v2'
     | '/proposta/$token'
     | '/relatorio/$token'
     | '/reuniao/$token'
@@ -1398,6 +1418,7 @@ export interface FileRouteTypes {
     | '/manual'
     | '/privacidade'
     | '/reset-password'
+    | '/whatsapp-v2-previa'
     | '/agenda'
     | '/analytics-chat'
     | '/automacoes'
@@ -1450,6 +1471,7 @@ export interface FileRouteTypes {
     | '/turmas'
     | '/uso'
     | '/usuarios'
+    | '/whatsapp-v2'
     | '/proposta/$token'
     | '/relatorio/$token'
     | '/reuniao/$token'
@@ -1532,6 +1554,7 @@ export interface FileRouteTypes {
     | '/manual'
     | '/privacidade'
     | '/reset-password'
+    | '/whatsapp-v2-previa'
     | '/_app/agenda'
     | '/_app/analytics-chat'
     | '/_app/automacoes'
@@ -1586,6 +1609,7 @@ export interface FileRouteTypes {
     | '/_app/uso'
     | '/_app/usuarios'
     | '/_app/whatsapp'
+    | '/_app/whatsapp-v2'
     | '/proposta/$token'
     | '/relatorio/$token'
     | '/reuniao/$token'
@@ -1669,6 +1693,7 @@ export interface RootRouteChildren {
   ManualRoute: typeof ManualRoute
   PrivacidadeRoute: typeof PrivacidadeRoute
   ResetPasswordRoute: typeof ResetPasswordRoute
+  WhatsappV2PreviaRoute: typeof WhatsappV2PreviaRoute
   PropostaTokenRoute: typeof PropostaTokenRoute
   RelatorioTokenRoute: typeof RelatorioTokenRoute
   ReuniaoTokenRoute: typeof ReuniaoTokenRoute
@@ -1768,6 +1793,13 @@ declare module '@tanstack/react-router' {
       path: '/reset-password'
       fullPath: '/reset-password'
       preLoaderRoute: typeof ResetPasswordRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/whatsapp-v2-previa': {
+      id: '/whatsapp-v2-previa'
+      path: '/whatsapp-v2-previa'
+      fullPath: '/whatsapp-v2-previa'
+      preLoaderRoute: typeof WhatsappV2PreviaRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/_app/agenda': {
@@ -2146,6 +2178,13 @@ declare module '@tanstack/react-router' {
       path: '/whatsapp'
       fullPath: '/whatsapp'
       preLoaderRoute: typeof AppWhatsappRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/whatsapp-v2': {
+      id: '/_app/whatsapp-v2'
+      path: '/whatsapp-v2'
+      fullPath: '/whatsapp-v2'
+      preLoaderRoute: typeof AppWhatsappV2RouteImport
       parentRoute: typeof AppRoute
     }
     '/proposta/$token': {
@@ -2790,6 +2829,7 @@ interface AppRouteChildren {
   AppUsoRoute: typeof AppUsoRoute
   AppUsuariosRoute: typeof AppUsuariosRoute
   AppWhatsappRoute: typeof AppWhatsappRouteWithChildren
+  AppWhatsappV2Route: typeof AppWhatsappV2Route
   AppEmpresasUidRoute: typeof AppEmpresasUidRoute
   AppLeadIdRoute: typeof AppLeadIdRoute
   AppMarketingGeradorRoute: typeof AppMarketingGeradorRoute
@@ -2854,6 +2894,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppUsoRoute: AppUsoRoute,
   AppUsuariosRoute: AppUsuariosRoute,
   AppWhatsappRoute: AppWhatsappRouteWithChildren,
+  AppWhatsappV2Route: AppWhatsappV2Route,
   AppEmpresasUidRoute: AppEmpresasUidRoute,
   AppLeadIdRoute: AppLeadIdRoute,
   AppMarketingGeradorRoute: AppMarketingGeradorRoute,
@@ -2873,6 +2914,7 @@ const rootRouteChildren: RootRouteChildren = {
   ManualRoute: ManualRoute,
   PrivacidadeRoute: PrivacidadeRoute,
   ResetPasswordRoute: ResetPasswordRoute,
+  WhatsappV2PreviaRoute: WhatsappV2PreviaRoute,
   PropostaTokenRoute: PropostaTokenRoute,
   RelatorioTokenRoute: RelatorioTokenRoute,
   ReuniaoTokenRoute: ReuniaoTokenRoute,

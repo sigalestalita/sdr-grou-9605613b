@@ -44,6 +44,13 @@ function CsWhatsappPage() {
           <div className="flex items-center justify-between gap-2">
             <h1 className="text-sm font-semibold">Atendimento do CS</h1>
             <Link
+              to="/whatsapp-v2"
+              search={{ area: "cs" }}
+              className="text-[11px] text-muted-foreground hover:text-foreground"
+            >
+              Caixa nova
+            </Link>
+            <Link
               to="/cs-tickets"
               className="inline-flex items-center gap-1 text-[11px] text-primary hover:underline"
             >

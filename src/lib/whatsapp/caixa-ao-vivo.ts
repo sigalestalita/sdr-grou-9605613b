@@ -236,6 +236,32 @@ export function filtroDaChaveSdr(
   return filtro;
 }
 
+/**
+ * Chave da caixa nova: `["wa-conversations", "v2", area, conta]`.
+ * A conta segue a mesma regra da caixa atual ("meu", "todos" ou o id).
+ */
+export function filtroDaChaveV2(
+  key: readonly unknown[],
+  userId: string | null,
+  contas: ContaDaCaixa[] | undefined,
+): FiltroDaCaixa {
+  const filtro: FiltroDaCaixa = {
+    area: key[2] === "cs" ? "cs" : "sdr",
+    status: "all",
+    assigned: "all",
+    userId,
+  };
+  const conta = key[3];
+  if (conta === "todos") return filtro;
+  if (typeof conta === "string" && conta !== "meu") {
+    filtro.accountId = conta;
+    return filtro;
+  }
+  const minhas = (contas ?? []).filter((c) => c.minha).map((c) => c.id);
+  if (minhas.length > 0) filtro.accountIds = minhas;
+  return filtro;
+}
+
 /** Chave `["cs-conversas", busca]`. */
 export function filtroDaChaveCs(key: readonly unknown[]): FiltroDaCaixa {
   return {

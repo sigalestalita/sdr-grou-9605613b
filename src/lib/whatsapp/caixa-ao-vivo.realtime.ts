@@ -15,6 +15,7 @@ import {
   compactarChaves,
   filtroDaChaveCs,
   filtroDaChaveSdr,
+  filtroDaChaveV2,
   type CamposAoVivo,
   type ContaDaCaixa,
   type ConversaNaLista,
@@ -59,7 +60,11 @@ function chavesAfetadas(qc: QueryClient, evento: EventoDaCaixa, userId: string |
   for (const lista of listas) {
     for (const [key, data] of qc.getQueriesData<CacheDaLista>({ queryKey: [lista.prefixo] })) {
       if (!data?.conversations) continue;
-      const filtro = lista.cs ? filtroDaChaveCs(key) : filtroDaChaveSdr(key, userId, data.contas);
+      const filtro = lista.cs
+        ? filtroDaChaveCs(key)
+        : key[1] === "v2"
+          ? filtroDaChaveV2(key, userId, data.contas)
+          : filtroDaChaveSdr(key, userId, data.contas);
       const antes = data.conversations;
       const resultado = aplicarEventoNaLista(antes, evento, filtro);
       if (resultado.conversas !== antes) {
