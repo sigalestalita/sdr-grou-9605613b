@@ -1070,6 +1070,8 @@ export type Database = {
         Row: {
           analista_pda_declarado: boolean
           ativo: boolean
+          absorvido_por: string | null
+          arquivado_em: string | null
           cep: string | null
           cidade: string | null
           cnpj: string | null
@@ -1117,6 +1119,8 @@ export type Database = {
         Insert: {
           analista_pda_declarado?: boolean
           ativo?: boolean
+          absorvido_por?: string | null
+          arquivado_em?: string | null
           cep?: string | null
           cidade?: string | null
           cnpj?: string | null
@@ -1163,6 +1167,8 @@ export type Database = {
         Update: {
           analista_pda_declarado?: boolean
           ativo?: boolean
+          absorvido_por?: string | null
+          arquivado_em?: string | null
           cep?: string | null
           cidade?: string | null
           cnpj?: string | null
@@ -1501,6 +1507,8 @@ export type Database = {
           analista_certificado_em: string | null
           analista_pda: boolean
           ativo: boolean
+          absorvido_por: string | null
+          arquivado_em: string | null
           cargo: string | null
           cidade: string | null
           company_id: string | null
@@ -1537,6 +1545,8 @@ export type Database = {
           analista_certificado_em?: string | null
           analista_pda?: boolean
           ativo?: boolean
+          absorvido_por?: string | null
+          arquivado_em?: string | null
           cargo?: string | null
           cidade?: string | null
           company_id?: string | null
@@ -1572,6 +1582,8 @@ export type Database = {
           analista_certificado_em?: string | null
           analista_pda?: boolean
           ativo?: boolean
+          absorvido_por?: string | null
+          arquivado_em?: string | null
           cargo?: string | null
           cidade?: string | null
           company_id?: string | null
@@ -3796,6 +3808,8 @@ export type Database = {
           valor_impostos: number | null
           valor_liquido: number | null
           vezes_congelado: number
+          absorvido_por: string | null
+          arquivado_em: string | null
           deal_data_ganho: string | null
         }
         ComputedFields: "deal_data_ganho"
@@ -3879,6 +3893,8 @@ export type Database = {
           valor_impostos?: number | null
           valor_liquido?: number | null
           vezes_congelado?: number
+          absorvido_por?: string | null
+          arquivado_em?: string | null
         }
         Update: {
           adm_checked_at?: string | null
@@ -3960,6 +3976,8 @@ export type Database = {
           valor_impostos?: number | null
           valor_liquido?: number | null
           vezes_congelado?: number
+          absorvido_por?: string | null
+          arquivado_em?: string | null
         }
         Relationships: [
           {
@@ -9101,6 +9119,46 @@ export type Database = {
           },
         ]
       }
+      registros_mesclados: {
+        Row: {
+          entidade: string
+          fica_id: string
+          id: string
+          mesclado_em: string
+          mesclado_por: string | null
+          movidos: Json
+          sai_dados: Json
+          sai_id: string
+          sai_nome: string | null
+          sai_rd_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          entidade: string
+          fica_id: string
+          id?: string
+          mesclado_em?: string
+          mesclado_por?: string | null
+          movidos?: Json
+          sai_dados: Json
+          sai_id: string
+          sai_nome?: string | null
+          sai_rd_id?: string | null
+        }
+        Update: {
+          entidade?: string
+          fica_id?: string
+          id?: string
+          mesclado_em?: string
+          mesclado_por?: string | null
+          movidos?: Json
+          sai_dados?: Json
+          sai_id?: string
+          sai_nome?: string | null
+          sai_rd_id?: string | null
+        }
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never
@@ -9434,6 +9492,10 @@ export type Database = {
         Returns: Json
       }
       mesclar_empresas: { Args: { _fica: string; _sai: string }; Returns: Json }
+      mesclar_registros: {
+        Args: { _entidade: string; _fica: string; _sais: string[] }
+        Returns: Json
+      }
       mkt_cliques_por_link: {
         Args: { _ids: string[] }
         Returns: {
@@ -9600,6 +9662,7 @@ export type Database = {
         Args: { _account_id: string; _assigned: string; _lead_id: string }
         Returns: boolean
       }
+      pode_mesclar_registros: { Args: { _user_id?: string }; Returns: boolean }
       pode_ver_empresas: { Args: { _user_id: string }; Returns: boolean }
       pode_ver_fatura: { Args: { _deal_id: string }; Returns: boolean }
       pode_ver_requerimento: { Args: { _req: string }; Returns: boolean }

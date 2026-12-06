@@ -47,6 +47,7 @@ export const buscaGlobal = createServerFn({ method: "GET" })
       supabase
         .from("companies")
         .select("id, uid, nome, segmento, cnpj, provenance")
+        .eq("ativo", true)
         .or(`nome.ilike.${alvo},provenance->>nome_anterior.ilike.${alvo}`)
         .limit(6),
       supabase
@@ -67,6 +68,7 @@ export const buscaGlobal = createServerFn({ method: "GET" })
         .select("id, nome, status, companies:company_id(nome)")
         .ilike("nome", alvo)
         .eq("exemplo", false)
+        .is("absorvido_por", null)
         .order("updated_at", { ascending: false })
         .limit(6),
     ]);

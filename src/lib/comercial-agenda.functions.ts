@@ -110,6 +110,7 @@ export const getComercialAgenda = createServerFn({ method: "GET" })
         supabaseAdmin
           .from("deals")
           .select("id, nome, executivo_user_id, reuniao_em, companies:company_id(nome)")
+          .is("absorvido_por", null)
           .in("executivo_user_id", alvos)
           .gte("reuniao_em", data.from)
           .lte("reuniao_em", data.to),
