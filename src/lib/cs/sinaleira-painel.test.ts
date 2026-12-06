@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   corDaSinaleira,
   dataDaPlanilha,
+  expiracaoDeCreditosDaSinaleira,
   faixaDeVencimento,
   numeroDaPlanilha,
   resumoDaSinaleira,
@@ -19,6 +20,42 @@ describe("leitura da planilha", () => {
     expect(dataDaPlanilha("—")).toBeNull();
     expect(corDaSinaleira("VERMELHO".toLowerCase())).toBe("vermelho");
     expect(corDaSinaleira("xpto")).toBe("sem_dado");
+  });
+});
+
+describe("expiração de créditos da sinaleira", () => {
+  it("é a data de créditos do metadata, no formato da planilha", () => {
+    expect(expiracaoDeCreditosDaSinaleira({ data_expiracao_creditos: "16/01/2027" })).toBe(
+      "2027-01-16",
+    );
+    expect(expiracaoDeCreditosDaSinaleira({ data_expiracao_creditos: "2027-03-06" })).toBe(
+      "2027-03-06",
+    );
+  });
+
+  it("cai para a coluna da planilha só quando o metadata não traz a data", () => {
+    expect(
+      expiracaoDeCreditosDaSinaleira({
+        sheet: { "Data Expiracao dos Creditos": "6/3/2027" },
+      }),
+    ).toBe("2027-03-06");
+    expect(
+      expiracaoDeCreditosDaSinaleira({
+        data_expiracao_creditos: "01/02/2027",
+        sheet: { "Data Expiracao dos Creditos": "6/3/2027" },
+      }),
+    ).toBe("2027-02-01");
+  });
+
+  it("não usa a expiração da conta, nem inventa data para conta azul", () => {
+    const semCreditos = {
+      data_expiracao_creditos: null,
+      data_expiracao_conta: "31/12/2027",
+      sheet: { "Data Expiracao da Conta (informativo)": "31/12/2027" },
+    };
+    expect(expiracaoDeCreditosDaSinaleira(semCreditos)).toBeNull();
+    expect(expiracaoDeCreditosDaSinaleira(null)).toBeNull();
+    expect(expiracaoDeCreditosDaSinaleira({ data_expiracao_creditos: "—" })).toBeNull();
   });
 });
 

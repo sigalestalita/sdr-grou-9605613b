@@ -229,6 +229,12 @@ export const TELAS: TelaDoGuia[] = [
     texto: `Cadência do Playbook Sinaleira GROU v2: quem precisa de contato agora, por que e em qual dia útil. Mostra clientes na carteira, contatos devidos, em carência e escaladas, e a "Distribuição sugerida da semana". Filtre por CS, cor da sinaleira e urgência (ex.: Só observar, Envolver Executivo, Revisão com diretoria) ou busque cliente; a lista mostra os 200 mais urgentes.`,
   },
   {
+    rota: "/renovacoes",
+    nome: "Renovações",
+    area: "CS",
+    texto: `Central de renovações das empresas (consultoria não entra). A data é a expiração dos créditos na Sinaleira, a mesma coluna do painel, na semana mais recente. Quem não tem essa data aparece em "Sem data" — a data da ficha não entra no lugar. Azul é licença ilimitada (Sicredi) e segue a mesma regra. Mostra quem renova em 30, 60 ou 90 dias e quem já venceu, com o valor, o CS, o executivo e a saúde do cliente (o health score da ficha: saudável, atenção ou risco) e a cor da sinaleira. Dá para filtrar por CS e por executivo e ordenar por data ou por risco. O nome abre a ficha; "Negócio" abre o negócio de renovação quando já existe um aberto. A gestão vê todas as empresas; CS e executivo veem a própria carteira.`,
+  },
+  {
     rota: "/cs-consultorias",
     nome: "Consultorias",
     area: "CS",

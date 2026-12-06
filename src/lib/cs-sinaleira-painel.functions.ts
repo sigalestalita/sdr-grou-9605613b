@@ -3,6 +3,7 @@ import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import {
   corDaSinaleira,
   dataDaPlanilha,
+  expiracaoDeCreditosDaSinaleira,
   numeroDaPlanilha,
   type LinhaDaSinaleira,
 } from "@/lib/cs/sinaleira-painel";
@@ -89,9 +90,7 @@ export const painelDaSinaleira = createServerFn({ method: "GET" })
         mesesRestantes: numeroDaPlanilha(m.meses_restantes ?? sheet["Meses Restantes"]),
         meta,
         comparativo,
-        expCreditos: dataDaPlanilha(
-          m.data_expiracao_creditos ?? sheet["Data Expiracao dos Creditos"],
-        ),
+        expCreditos: expiracaoDeCreditosDaSinaleira(s.metadata),
         expConta: dataDaPlanilha(
           m.data_expiracao_conta ?? sheet["Data Expiracao da Conta (informativo)"],
         ),

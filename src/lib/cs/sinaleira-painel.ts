@@ -54,6 +54,19 @@ export function dataDaPlanilha(v: unknown): string | null {
   return `${m[3]}-${m[2].padStart(2, "0")}-${m[1].padStart(2, "0")}`;
 }
 
+/**
+ * Expiração dos créditos de uma linha da Sinaleira — a coluna "Exp. créditos"
+ * do painel. Lê `metadata.data_expiracao_creditos` e, se não vier, a coluna
+ * "Data Expiracao dos Creditos" da planilha. Não usa a expiração da conta nem
+ * a data da ficha. Conta azul (Sicredi, ilimitada) passa pela mesma leitura:
+ * sem essa data, o resultado é null.
+ */
+export function expiracaoDeCreditosDaSinaleira(metadata: unknown): string | null {
+  const m = (metadata && typeof metadata === "object" ? metadata : {}) as Record<string, unknown>;
+  const sheet = (m.sheet && typeof m.sheet === "object" ? m.sheet : {}) as Record<string, unknown>;
+  return dataDaPlanilha(m.data_expiracao_creditos ?? sheet["Data Expiracao dos Creditos"]);
+}
+
 export function corDaSinaleira(v: unknown): CorDaSinaleira {
   const s = String(v ?? "").toLowerCase();
   return (CORES_DA_SINALEIRA as readonly string[]).includes(s) ? (s as CorDaSinaleira) : "sem_dado";
