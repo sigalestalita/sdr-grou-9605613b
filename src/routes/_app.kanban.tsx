@@ -91,6 +91,8 @@ import {
 import { formatDistanceToNow, format, differenceInDays } from "date-fns";
 import { FiltroPeriodo } from "@/components/filtro-periodo";
 import { EtapasVisiveis, useEtapasOcultas } from "@/components/kanban/etapas-ocultas";
+import { BarraDeFerramentas } from "@/components/layout/barra-de-ferramentas";
+import { useVisualLigado } from "@/lib/use-visual";
 import { ptBR } from "date-fns/locale";
 import { rotuloDaOrigem, VINDO_DO_WHATSAPP } from "@/lib/leads/origem";
 import { comEsperandoNoTopo, tempoDeEspera } from "@/lib/leads/esperando-resposta";
@@ -135,6 +137,7 @@ function KanbanPage() {
   const recalcFn = useServerFn(recalculatePendingScores);
   const sheetSyncFn = useServerFn(syncLeadsFromSheet);
   const qc = useQueryClient();
+  const minimal = useVisualLigado();
   const [search, setSearch] = useState("");
   const [priority, setPriority] = useState<string>("all");
   const [showNew, setShowNew] = useState(false);
@@ -677,35 +680,67 @@ function KanbanPage() {
             <SlidersHorizontal className="mr-1 h-3.5 w-3.5" />
             Filtros{activeFilterCount ? ` (${activeFilterCount})` : ""}
           </Button>
-          <EtapasVisiveis
-            quadro="sdr"
-            etapas={data.stages.map((s) => ({ id: s.id, nome: s.name }))}
-            contagem={(id) => filtered.filter((l) => l.stage_id === id).length}
-          />
-          <Button
-            variant="outline"
-            size="sm"
-            className="h-8"
-            onClick={exportFiltered}
-            title="Exportar lista filtrada em CSV"
-          >
-            <Download className="mr-1 h-3.5 w-3.5" />
-            Exportar
-          </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            className="h-8"
-            onClick={() => sync.mutate()}
-            disabled={sync.isPending}
-          >
-            <RefreshCw className={`mr-1 h-3.5 w-3.5 ${sync.isPending ? "animate-spin" : ""}`} />
-            Sincronizar RD
-          </Button>
-          <Button size="sm" className="h-8" onClick={() => setShowNew(true)}>
-            <Plus className="mr-1 h-3.5 w-3.5" />
-            Novo lead
-          </Button>
+          {minimal ? (
+            <BarraDeFerramentas
+              acoes={[
+                {
+                  rotulo: "Exportar",
+                  onClick: exportFiltered,
+                  icon: <Download className="h-3.5 w-3.5" />,
+                },
+                {
+                  rotulo: "Sincronizar RD",
+                  onClick: () => sync.mutate(),
+                  disabled: sync.isPending,
+                  icon: <RefreshCw className="h-3.5 w-3.5" />,
+                },
+              ]}
+              primaria={
+                <Button size="sm" className="h-8" onClick={() => setShowNew(true)}>
+                  <Plus className="mr-1 h-3.5 w-3.5" />
+                  Novo lead
+                </Button>
+              }
+            >
+              <EtapasVisiveis
+                quadro="sdr"
+                etapas={data.stages.map((s) => ({ id: s.id, nome: s.name }))}
+                contagem={(id) => filtered.filter((l) => l.stage_id === id).length}
+              />
+            </BarraDeFerramentas>
+          ) : (
+            <>
+              <EtapasVisiveis
+                quadro="sdr"
+                etapas={data.stages.map((s) => ({ id: s.id, nome: s.name }))}
+                contagem={(id) => filtered.filter((l) => l.stage_id === id).length}
+              />
+              <Button
+                variant="outline"
+                size="sm"
+                className="h-8"
+                onClick={exportFiltered}
+                title="Exportar lista filtrada em CSV"
+              >
+                <Download className="mr-1 h-3.5 w-3.5" />
+                Exportar
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                className="h-8"
+                onClick={() => sync.mutate()}
+                disabled={sync.isPending}
+              >
+                <RefreshCw className={`mr-1 h-3.5 w-3.5 ${sync.isPending ? "animate-spin" : ""}`} />
+                Sincronizar RD
+              </Button>
+              <Button size="sm" className="h-8" onClick={() => setShowNew(true)}>
+                <Plus className="mr-1 h-3.5 w-3.5" />
+                Novo lead
+              </Button>
+            </>
+          )}
         </div>
       </div>
 

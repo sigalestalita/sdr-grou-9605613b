@@ -1,7 +1,7 @@
 import * as React from "react";
 import { cva, type VariantProps } from "class-variance-authority";
 
-import { temCorCrua } from "@/lib/visual";
+import { tomDoSelo } from "@/lib/visual";
 import { cn } from "@/lib/utils";
 
 const badgeVariants = cva(
@@ -33,7 +33,7 @@ function Badge({ className, variant, ...props }: BadgeProps) {
       {...props}
       data-slot="badge"
       data-variant={variant ?? "default"}
-      data-tone={temCorCrua(className) ? "cru" : undefined}
+      data-tone={tomDoSelo(className) ?? undefined}
     />
   );
 }
