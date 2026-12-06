@@ -13,6 +13,7 @@ import { rdId, type Json, type RdCustomField } from "./rd-api.server";
 import { destinoDoFunilRd, slugDaEtapa, type DestinoRd } from "./funis";
 import { notaDaReleitura } from "@/lib/comercial/notas-de-valor";
 import { destinoDoRd, type RegistroRd } from "@/lib/mescla/regras";
+import { valorDoNegocioRd } from "./valor-do-negocio";
 import {
   deveImportarItens,
   itensDeProdutosRd,
@@ -225,7 +226,13 @@ function customFields(raw: Json): Record<string, string> {
         .join(", ");
     else if (typeof v === "object") v = String((v as Json).name ?? "");
     const s = clean(v);
+    const slug = clean(f.custom_field?.name ?? f.name ?? "");
     if (label && s) out[label] = s;
+    // O slug grou-valor é o mesmo campo que o rótulo [backup] Valor.
+    if (s && (slug === "grou-valor" || label === "[backup] Valor")) {
+      out["[backup] Valor"] ??= s;
+      out["grou-valor"] ??= s;
+    }
   }
   return out;
 }
@@ -1298,7 +1305,11 @@ export async function transformRdToObjects(opts?: {
       const raw = (d.raw ?? {}) as Json;
       const cf = customFields(raw);
       const proj = project(MAP.deal, cf);
-      const dealProj = proj.deals ?? {};
+      const dealProj = { ...(proj.deals ?? {}) };
+      // O mapa manda [backup] Valor para deals.amount. A escolha real fica
+      // em valorDoNegocioRd, depois dos itens — senão o spread recoloca o
+      // inteiro sem vírgula por cima do valor nativo.
+      delete dealProj.amount;
       let status = String(d.status ?? "open");
       // 10.558 negócios "abertos" na etapa Venda são vendas ganhas que a migração não marcou.
       if (status === "open" && /^venda$/i.test(clean(d.stage))) {
@@ -1307,11 +1318,9 @@ export async function transformRdToObjects(opts?: {
       }
       const pipelineId = pipeBySlug.get(slugDoNegocio(d)) ?? null;
       const amountRd = Number(d.amount ?? 0);
-      const amountBackup = toNumber(cf["[backup] Valor"]);
       const fields: Row = {
         nome: clean(d.name) || "Sem nome",
         status,
-        amount: amountRd > 0 ? amountRd : (amountBackup ?? 0),
         closed_at: status !== "open" ? ((raw.closed_at as string | null) ?? null) : null,
         rd_deal_id: String(d.rd_id),
         rd_pipeline: clean(d.pipeline) || null,
@@ -1387,6 +1396,14 @@ export async function transformRdToObjects(opts?: {
         });
       }
       if (lines.length) productLines.set(String(d.rd_id), lines);
+      const totalItens = lines.length ? lines.reduce((s, l) => s + Number(l.total ?? 0), 0) : null;
+      fields.amount = valorDoNegocioRd({
+        nativo: amountRd > 0 ? amountRd : null,
+        totalItens,
+        admBruto: toNumber(cf["[ADM] Valor bruto"]),
+        admLiquido: toNumber(cf["[ADM] Valor líquido"]),
+        backup: toNumber(cf["[backup] Valor"] ?? cf["grou-valor"]),
+      }).amount;
 
       semUuidInvalido(fields);
       const existing = byRdD.get(String(d.rd_id)) ?? null;
