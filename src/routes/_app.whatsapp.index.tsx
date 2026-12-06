@@ -13,7 +13,7 @@ import {
   setConversationStatus,
 } from "@/lib/whatsapp.functions";
 import { ConversationView } from "@/components/whatsapp/conversation-view";
-import { useCaixaAoVivo } from "@/lib/whatsapp/caixa-ao-vivo.client";
+import { useCaixaAoVivo } from "@/lib/whatsapp/caixa-ao-vivo.realtime";
 import { LeadSidePanel } from "@/components/whatsapp/lead-side-panel";
 import { useAuth } from "@/lib/use-auth";
 import { Input } from "@/components/ui/input";

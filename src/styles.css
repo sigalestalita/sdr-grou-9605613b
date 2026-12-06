@@ -1067,6 +1067,56 @@
   background-color: transparent;
 }
 
+/* Casca: menu mais quieto e cabeçalho mais baixo. Só no visual novo. */
+[data-ui="minimal"] header[data-slot="topo"] {
+  height: calc(2.5rem + env(safe-area-inset-top));
+}
+@media (min-width: 768px) {
+  [data-ui="minimal"] header[data-slot="topo"] {
+    height: 2.5rem;
+  }
+}
+[data-ui="minimal"] .section-label {
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  color: var(--muted-foreground);
+}
+[data-ui="minimal"] aside nav a {
+  height: 2rem;
+  gap: 0.5rem;
+  font-size: 13px;
+  font-weight: 400;
+}
+[data-ui="minimal"] aside nav a[data-active] {
+  font-weight: 600;
+}
+
+/* Âmbar e verde de status: texto neutro e um ponto. O vermelho fica. */
+[data-ui="minimal"] [data-slot="badge"][data-tone="ambar"],
+[data-ui="minimal"] [data-slot="badge"][data-tone="verde"] {
+  border-color: transparent;
+  background-color: transparent;
+  color: var(--muted-foreground);
+  box-shadow: none;
+  font-weight: 500;
+  gap: 0.35rem;
+}
+[data-ui="minimal"] [data-slot="badge"][data-tone="ambar"]::before,
+[data-ui="minimal"] [data-slot="badge"][data-tone="verde"]::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  flex: none;
+}
+[data-ui="minimal"] [data-slot="badge"][data-tone="ambar"]::before {
+  background: var(--warning);
+}
+[data-ui="minimal"] [data-slot="badge"][data-tone="verde"]::before {
+  background: var(--success);
+}
+
 /* ---------------------------------------------------------------------------
  * Splash e login: a jornada do lead, do formulário à renovação.
  * Seis etapas acendem em sequência (2s cada) e a volta recomeça.

@@ -8,6 +8,7 @@ import {
   resolverVisual,
   rotaComVisual,
   temCorCrua,
+  tomDoSelo,
 } from "./visual";
 
 describe("resolverVisual", () => {
@@ -65,6 +66,17 @@ describe("temCorCrua", () => {
     expect(temCorCrua("bg-primary text-primary-foreground")).toBe(false);
     expect(temCorCrua("bg-muted text-muted-foreground")).toBe(false);
     expect(temCorCrua(undefined)).toBe(false);
+  });
+});
+
+describe("tomDoSelo", () => {
+  it("separa âmbar e verde das outras cores cruas", () => {
+    expect(tomDoSelo("bg-amber-500/10 text-amber-700")).toBe("ambar");
+    expect(tomDoSelo("border-emerald-500/40 text-emerald-600")).toBe("verde");
+    expect(tomDoSelo("text-green-700")).toBe("verde");
+    expect(tomDoSelo("border-red-500/60 bg-red-500/10 text-red-600")).toBe("cru");
+    expect(tomDoSelo("bg-primary text-primary-foreground")).toBeNull();
+    expect(tomDoSelo(undefined)).toBeNull();
   });
 });
 

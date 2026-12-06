@@ -61,6 +61,8 @@ import {
   Recolhivel,
 } from "@/components/ui/cartoes";
 import { Button } from "@/components/ui/button";
+import { MenuDeAcoes } from "@/components/layout/barra-de-ferramentas";
+import { useVisualLigado } from "@/lib/use-visual";
 import { CurrencyInput } from "@/components/ui/currency-input";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -110,6 +112,7 @@ function paraLocal(d: Date) {
  * histórico de follow-up que a gestão acompanha.
  */
 function NegocioPage() {
+  const minimal = useVisualLigado();
   const { id } = useParams({ from: "/_app/negocio/$id" });
   const { proposta: abrirProposta } = Route.useSearch();
   const navegar = useNavigate();
@@ -255,26 +258,51 @@ function NegocioPage() {
                 {n.status === "won" ? "Venda ganha" : "Perdido"}
               </Badge>
             )}
-            {aberto && (
-              <>
-                <Button size="sm" onClick={() => setFechando("ganho")}>
-                  <CheckCircle2 className="mr-1 h-3.5 w-3.5" /> Registrar venda
-                </Button>
-                <Button size="sm" variant="outline" onClick={() => setFechando("perdido")}>
-                  <XCircle className="mr-1 h-3.5 w-3.5" /> Marcar perda
-                </Button>
-                {!n.congelado_ate && (
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    onClick={() => setCongelando(true)}
-                    title="Cliente decide depois do nosso ciclo: tira do funil ativo até uma data, sem dar perda"
-                  >
-                    <Snowflake className="mr-1 h-3.5 w-3.5" /> Congelar
+            {aberto &&
+              (minimal ? (
+                <>
+                  <MenuDeAcoes
+                    itens={[
+                      {
+                        rotulo: "Marcar perda",
+                        onClick: () => setFechando("perdido"),
+                        icon: <XCircle className="h-3.5 w-3.5" />,
+                      },
+                      ...(!n.congelado_ate
+                        ? [
+                            {
+                              rotulo: "Congelar",
+                              onClick: () => setCongelando(true),
+                              icon: <Snowflake className="h-3.5 w-3.5" />,
+                            },
+                          ]
+                        : []),
+                    ]}
+                  />
+                  <Button size="sm" onClick={() => setFechando("ganho")}>
+                    <CheckCircle2 className="mr-1 h-3.5 w-3.5" /> Registrar venda
                   </Button>
-                )}
-              </>
-            )}
+                </>
+              ) : (
+                <>
+                  <Button size="sm" onClick={() => setFechando("ganho")}>
+                    <CheckCircle2 className="mr-1 h-3.5 w-3.5" /> Registrar venda
+                  </Button>
+                  <Button size="sm" variant="outline" onClick={() => setFechando("perdido")}>
+                    <XCircle className="mr-1 h-3.5 w-3.5" /> Marcar perda
+                  </Button>
+                  {!n.congelado_ate && (
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => setCongelando(true)}
+                      title="Cliente decide depois do nosso ciclo: tira do funil ativo até uma data, sem dar perda"
+                    >
+                      <Snowflake className="mr-1 h-3.5 w-3.5" /> Congelar
+                    </Button>
+                  )}
+                </>
+              ))}
           </div>
         </header>
 

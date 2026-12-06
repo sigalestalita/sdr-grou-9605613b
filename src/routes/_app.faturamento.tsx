@@ -43,6 +43,11 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import {
+  AlternarVistaDoQuadro,
+  TabelaDoQuadro,
+  useVistaDoQuadro,
+} from "@/components/quadros/vista-do-quadro";
+import {
   Dialog,
   DialogContent,
   DialogDescription,
@@ -130,6 +135,7 @@ function FaturamentoPage() {
 // Fila
 // ---------------------------------------------------------------------------
 function Fila() {
+  const [vista, setVista] = useVistaDoQuadro("faturamento");
   const fn = useServerFn(listarFilaFaturamento);
   const { data, isLoading, error } = useQuery({
     queryKey: ["faturamento", "fila"],
@@ -148,106 +154,133 @@ function Fila() {
 
   return (
     <>
-      <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-5">
-        {ETAPAS.map((e) => {
-          const col = itens.filter((i) => i.etapa === e.v);
-          const total = col.reduce((s, i) => s + (e.v === "a_receber" ? i.aReceber : i.valor), 0);
-          return (
-            <section key={e.v} className="surface-panel flex min-h-[200px] flex-col p-3">
-              <div className="mb-2">
-                <p className="flex items-center justify-between text-[13px] font-medium">
-                  {e.l}
-                  <span className="text-[11px] text-muted-foreground">{col.length}</span>
-                </p>
-                <p className="text-[11px] text-muted-foreground">
-                  {e.dica}
-                  {col.length > 0 ? ` · ${moeda(total)}` : ""}
-                </p>
-              </div>
-              <div className="space-y-2">
-                {col.map((i) => (
-                  <button
-                    key={i.id}
-                    type="button"
-                    onClick={() => setAberto(i.id)}
-                    className="w-full rounded-md border bg-background p-2 text-left text-[12px] transition-colors hover:border-primary/50"
-                  >
-                    <p className="truncate font-medium">{i.empresa?.nome ?? i.nome}</p>
-                    <p className="truncate text-muted-foreground">{i.nome}</p>
-                    <p className="mt-1 flex justify-between gap-2">
-                      <span>{moeda(e.v === "a_receber" ? i.aReceber : i.valor)}</span>
-                      <span className="text-muted-foreground">{i.executivo ?? "—"}</span>
-                    </p>
-                    <div className="mt-1 flex flex-wrap gap-1">
-                      {i.contaAzul.vendaNumero ? (
-                        <Badge variant="outline" className="text-[10px]">
-                          CA venda {i.contaAzul.vendaNumero}
-                        </Badge>
-                      ) : i.codigoWebmais ? (
-                        <Badge variant="outline" className="text-[10px]">
-                          WM {i.codigoWebmais}
-                        </Badge>
-                      ) : (
-                        <Badge
-                          variant="outline"
-                          className="border-amber-500/40 text-[10px] text-amber-700 dark:text-amber-400"
-                        >
-                          sem venda na Conta Azul
-                        </Badge>
-                      )}
-                      {i.contaAzul.nfNumeros && (
-                        <Badge variant="outline" className="text-[10px]">
-                          NF {i.contaAzul.nfNumeros}
-                        </Badge>
-                      )}
-                      {i.contaAzul.nfStatus === "FALHA" && (
-                        <Badge variant="destructive" className="text-[10px]">
-                          nota com problema
-                        </Badge>
-                      )}
-                      {i.contaAzul.nfStatus === "EM_EMISSAO" && (
-                        <Badge variant="outline" className="text-[10px]">
-                          nota em emissão
-                        </Badge>
-                      )}
-                      {i.contaAzul.nfStatus === "PARCIAL" && (
-                        <Badge
-                          variant="outline"
-                          className="border-emerald-500/40 text-[10px] text-emerald-700 dark:text-emerald-400"
-                        >
-                          faturado {moeda(i.faturado)} de {moeda(i.valor)}
-                        </Badge>
-                      )}
-                      {i.emissaoPrevistaEm && e.v !== "a_receber" && e.v !== "recebido" && (
-                        <Badge variant="outline" className="text-[10px]">
-                          emitir {dataBr(i.emissaoPrevistaEm)}
-                        </Badge>
-                      )}
-                      {i.vencidas > 0 && (
-                        <Badge variant="destructive" className="text-[10px]">
-                          {i.vencidas} vencida(s)
-                        </Badge>
-                      )}
-                    </div>
-                    {(e.v === "a_conferir" || e.v === "a_faturar") &&
-                      i.resumoPendencias.length > 0 && (
-                        <p className="mt-1 flex items-start gap-1 text-[11px] text-amber-700 dark:text-amber-400">
-                          <AlertTriangle className="mt-0.5 h-3 w-3 shrink-0" />
-                          {i.resumoPendencias.join(" · ")}
+      <div className="mb-3 flex justify-end">
+        <AlternarVistaDoQuadro valor={vista} onChange={setVista} />
+      </div>
+      {vista === "lista" ? (
+        <TabelaDoQuadro
+          linhas={itens}
+          vazio="Nada na fila."
+          onAbrir={(i) => setAberto(i.id)}
+          colunas={[
+            { id: "empresa", titulo: "Empresa", valor: (i) => i.empresa?.nome ?? i.nome },
+            { id: "negocio", titulo: "Negócio", valor: (i) => i.nome },
+            {
+              id: "etapa",
+              titulo: "Etapa",
+              valor: (i) => ETAPAS.find((e) => e.v === i.etapa)?.l ?? i.etapa,
+            },
+            {
+              id: "valor",
+              titulo: "Valor",
+              valor: (i) => (i.etapa === "a_receber" ? i.aReceber : i.valor),
+              render: (i) => moeda(i.etapa === "a_receber" ? i.aReceber : i.valor),
+            },
+            { id: "executivo", titulo: "Executivo", valor: (i) => i.executivo ?? "" },
+          ]}
+        />
+      ) : (
+        <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-5">
+          {ETAPAS.map((e) => {
+            const col = itens.filter((i) => i.etapa === e.v);
+            const total = col.reduce((s, i) => s + (e.v === "a_receber" ? i.aReceber : i.valor), 0);
+            return (
+              <section key={e.v} className="surface-panel flex min-h-[200px] flex-col p-3">
+                <div className="mb-2">
+                  <p className="flex items-center justify-between text-[13px] font-medium">
+                    {e.l}
+                    <span className="text-[11px] text-muted-foreground">{col.length}</span>
+                  </p>
+                  <p className="text-[11px] text-muted-foreground">
+                    {e.dica}
+                    {col.length > 0 ? ` · ${moeda(total)}` : ""}
+                  </p>
+                </div>
+                <div className="space-y-2">
+                  {col.map((i) => (
+                    <button
+                      key={i.id}
+                      type="button"
+                      onClick={() => setAberto(i.id)}
+                      className="w-full rounded-md border bg-background p-2 text-left text-[12px] transition-colors hover:border-primary/50"
+                    >
+                      <p className="truncate font-medium">{i.empresa?.nome ?? i.nome}</p>
+                      <p className="truncate text-muted-foreground">{i.nome}</p>
+                      <p className="mt-1 flex justify-between gap-2">
+                        <span>{moeda(e.v === "a_receber" ? i.aReceber : i.valor)}</span>
+                        <span className="text-muted-foreground">{i.executivo ?? "—"}</span>
+                      </p>
+                      <div className="mt-1 flex flex-wrap gap-1">
+                        {i.contaAzul.vendaNumero ? (
+                          <Badge variant="outline" className="text-[10px]">
+                            CA venda {i.contaAzul.vendaNumero}
+                          </Badge>
+                        ) : i.codigoWebmais ? (
+                          <Badge variant="outline" className="text-[10px]">
+                            WM {i.codigoWebmais}
+                          </Badge>
+                        ) : (
+                          <Badge
+                            variant="outline"
+                            className="border-amber-500/40 text-[10px] text-amber-700 dark:text-amber-400"
+                          >
+                            sem venda na Conta Azul
+                          </Badge>
+                        )}
+                        {i.contaAzul.nfNumeros && (
+                          <Badge variant="outline" className="text-[10px]">
+                            NF {i.contaAzul.nfNumeros}
+                          </Badge>
+                        )}
+                        {i.contaAzul.nfStatus === "FALHA" && (
+                          <Badge variant="destructive" className="text-[10px]">
+                            nota com problema
+                          </Badge>
+                        )}
+                        {i.contaAzul.nfStatus === "EM_EMISSAO" && (
+                          <Badge variant="outline" className="text-[10px]">
+                            nota em emissão
+                          </Badge>
+                        )}
+                        {i.contaAzul.nfStatus === "PARCIAL" && (
+                          <Badge
+                            variant="outline"
+                            className="border-emerald-500/40 text-[10px] text-emerald-700 dark:text-emerald-400"
+                          >
+                            faturado {moeda(i.faturado)} de {moeda(i.valor)}
+                          </Badge>
+                        )}
+                        {i.emissaoPrevistaEm && e.v !== "a_receber" && e.v !== "recebido" && (
+                          <Badge variant="outline" className="text-[10px]">
+                            emitir {dataBr(i.emissaoPrevistaEm)}
+                          </Badge>
+                        )}
+                        {i.vencidas > 0 && (
+                          <Badge variant="destructive" className="text-[10px]">
+                            {i.vencidas} vencida(s)
+                          </Badge>
+                        )}
+                      </div>
+                      {(e.v === "a_conferir" || e.v === "a_faturar") &&
+                        i.resumoPendencias.length > 0 && (
+                          <p className="mt-1 flex items-start gap-1 text-[11px] text-amber-700 dark:text-amber-400">
+                            <AlertTriangle className="mt-0.5 h-3 w-3 shrink-0" />
+                            {i.resumoPendencias.join(" · ")}
+                          </p>
+                        )}
+                      {e.v === "pendencia" && i.pendenciaAdm && (
+                        <p className="mt-1 line-clamp-2 text-[11px] text-muted-foreground">
+                          {i.pendenciaAdm}
                         </p>
                       )}
-                    {e.v === "pendencia" && i.pendenciaAdm && (
-                      <p className="mt-1 line-clamp-2 text-[11px] text-muted-foreground">
-                        {i.pendenciaAdm}
-                      </p>
-                    )}
-                  </button>
-                ))}
-              </div>
-            </section>
-          );
-        })}
-      </div>
+                    </button>
+                  ))}
+                </div>
+              </section>
+            );
+          })}
+        </div>
+      )}
       {aberto && <NegocioDialog dealId={aberto} onClose={() => setAberto(null)} />}
     </>
   );

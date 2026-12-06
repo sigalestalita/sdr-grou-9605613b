@@ -361,6 +361,198 @@ export type Database = {
         }
         Relationships: []
       }
+      bkp_limpeza_f1_20261205_contacts: {
+        Row: {
+          analista_certificado_em: string | null
+          analista_pda: boolean | null
+          ativo: boolean | null
+          cargo: string | null
+          cidade: string | null
+          company_id: string | null
+          created_at: string | null
+          created_at_original: string | null
+          created_by: string | null
+          cs_owner_original: string | null
+          departamento: string | null
+          dor_interesse: string | null
+          email: string | null
+          emails: string[] | null
+          estado: string | null
+          fonte_original: string | null
+          fonte_recente_original: string | null
+          hubspot_id: string | null
+          id: string | null
+          interesse: string | null
+          last_activity_original: string | null
+          lifecycle: string | null
+          linkedin_url: string | null
+          modulos: string[] | null
+          nome: string | null
+          owner_original: string | null
+          phones: string[] | null
+          provenance: Json | null
+          rd_contact_id: string | null
+          sdr_original: string | null
+          sdr_user_id: string | null
+          telefone: string | null
+          updated_at: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          analista_certificado_em?: string | null
+          analista_pda?: boolean | null
+          ativo?: boolean | null
+          cargo?: string | null
+          cidade?: string | null
+          company_id?: string | null
+          created_at?: string | null
+          created_at_original?: string | null
+          created_by?: string | null
+          cs_owner_original?: string | null
+          departamento?: string | null
+          dor_interesse?: string | null
+          email?: string | null
+          emails?: string[] | null
+          estado?: string | null
+          fonte_original?: string | null
+          fonte_recente_original?: string | null
+          hubspot_id?: string | null
+          id?: string | null
+          interesse?: string | null
+          last_activity_original?: string | null
+          lifecycle?: string | null
+          linkedin_url?: string | null
+          modulos?: string[] | null
+          nome?: string | null
+          owner_original?: string | null
+          phones?: string[] | null
+          provenance?: Json | null
+          rd_contact_id?: string | null
+          sdr_original?: string | null
+          sdr_user_id?: string | null
+          telefone?: string | null
+          updated_at?: string | null
+        }
+        Update: {
+          analista_certificado_em?: string | null
+          analista_pda?: boolean | null
+          ativo?: boolean | null
+          cargo?: string | null
+          cidade?: string | null
+          company_id?: string | null
+          created_at?: string | null
+          created_at_original?: string | null
+          created_by?: string | null
+          cs_owner_original?: string | null
+          departamento?: string | null
+          dor_interesse?: string | null
+          email?: string | null
+          emails?: string[] | null
+          estado?: string | null
+          fonte_original?: string | null
+          fonte_recente_original?: string | null
+          hubspot_id?: string | null
+          id?: string | null
+          interesse?: string | null
+          last_activity_original?: string | null
+          lifecycle?: string | null
+          linkedin_url?: string | null
+          modulos?: string[] | null
+          nome?: string | null
+          owner_original?: string | null
+          phones?: string[] | null
+          provenance?: Json | null
+          rd_contact_id?: string | null
+          sdr_original?: string | null
+          sdr_user_id?: string | null
+          telefone?: string | null
+          updated_at?: string | null
+        }
+        Relationships: []
+      }
+      bkp_limpeza_f1_20261205_cs_contacts: {
+        Row: {
+          analista_certificado_em: string | null
+          analista_pda: boolean | null
+          ativo_no_cliente: boolean | null
+          cargo: string | null
+          client_uid: string | null
+          contact_id: string | null
+          created_at: string | null
+          email: string | null
+          id: string | null
+          modulos_vinculados: string[] | null
+          nome: string | null
+          origem_detecao:
+            | Database["public"]["Enums"]["cs_contact_origin"]
+            | null
+          phone_key: string | null
+          rd_contact_id: string | null
+          tags: string[] | null
+          updated_at: string | null
+          whatsapp: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          analista_certificado_em?: string | null
+          analista_pda?: boolean | null
+          ativo_no_cliente?: boolean | null
+          cargo?: string | null
+          client_uid?: string | null
+          contact_id?: string | null
+          created_at?: string | null
+          email?: string | null
+          id?: string | null
+          modulos_vinculados?: string[] | null
+          nome?: string | null
+          origem_detecao?:
+            | Database["public"]["Enums"]["cs_contact_origin"]
+            | null
+          phone_key?: string | null
+          rd_contact_id?: string | null
+          tags?: string[] | null
+          updated_at?: string | null
+          whatsapp?: string | null
+        }
+        Update: {
+          analista_certificado_em?: string | null
+          analista_pda?: boolean | null
+          ativo_no_cliente?: boolean | null
+          cargo?: string | null
+          client_uid?: string | null
+          contact_id?: string | null
+          created_at?: string | null
+          email?: string | null
+          id?: string | null
+          modulos_vinculados?: string[] | null
+          nome?: string | null
+          origem_detecao?:
+            | Database["public"]["Enums"]["cs_contact_origin"]
+            | null
+          phone_key?: string | null
+          rd_contact_id?: string | null
+          tags?: string[] | null
+          updated_at?: string | null
+          whatsapp?: string | null
+        }
+        Relationships: []
+      }
+      bkp_limpeza_f1_20261205_ids: {
+        Row: {
+          id: string
+          tier: string
+        }
+        ComputedFields: never
+        Insert: {
+          id: string
+          tier: string
+        }
+        Update: {
+          id?: string
+          tier?: string
+        }
+        Relationships: []
+      }
       ca_clientes: {
         Row: {
           ativo: boolean | null
@@ -6567,10 +6759,10 @@ export type Database = {
           modelo_id: string | null
           modelo_versao: number | null
           numero: number
-          recusa_motivo: string | null
-          recusada_em: string | null
           rd_proposal_id: string | null
           rd_public_url: string | null
+          recusa_motivo: string | null
+          recusada_em: string | null
           status: string
           token: string
           updated_at: string
@@ -6601,10 +6793,10 @@ export type Database = {
           modelo_id?: string | null
           modelo_versao?: number | null
           numero?: number
-          recusa_motivo?: string | null
-          recusada_em?: string | null
           rd_proposal_id?: string | null
           rd_public_url?: string | null
+          recusa_motivo?: string | null
+          recusada_em?: string | null
           status?: string
           token?: string
           updated_at?: string
@@ -6634,10 +6826,10 @@ export type Database = {
           modelo_id?: string | null
           modelo_versao?: number | null
           numero?: number
-          recusa_motivo?: string | null
-          recusada_em?: string | null
           rd_proposal_id?: string | null
           rd_public_url?: string | null
+          recusa_motivo?: string | null
+          recusada_em?: string | null
           status?: string
           token?: string
           updated_at?: string
@@ -7538,13 +7730,13 @@ export type Database = {
           bases_coletadas: number
           bases_total: number
           contas_total: number
-          cores: Json
+          cores: NonNullable<Json>
           data_rodada: string
           error_message: string | null
           etapa_atual: string | null
           finished_at: string | null
           id: string
-          pendencias: Json
+          pendencias: NonNullable<Json>
           progresso_pct: number
           run_id: string
           sheet_tab_name: string | null
@@ -7559,13 +7751,13 @@ export type Database = {
           bases_coletadas?: number
           bases_total?: number
           contas_total?: number
-          cores?: Json
+          cores?: NonNullable<Json>
           data_rodada: string
           error_message?: string | null
           etapa_atual?: string | null
           finished_at?: string | null
           id?: string
-          pendencias?: Json
+          pendencias?: NonNullable<Json>
           progresso_pct?: number
           run_id: string
           sheet_tab_name?: string | null
@@ -7579,13 +7771,13 @@ export type Database = {
           bases_coletadas?: number
           bases_total?: number
           contas_total?: number
-          cores?: Json
+          cores?: NonNullable<Json>
           data_rodada?: string
           error_message?: string | null
           etapa_atual?: string | null
           finished_at?: string | null
           id?: string
-          pendencias?: Json
+          pendencias?: NonNullable<Json>
           progresso_pct?: number
           run_id?: string
           sheet_tab_name?: string | null
@@ -9054,6 +9246,13 @@ export type Database = {
             Args: { _renewal?: string; _start: string }
             Returns: Database["public"]["Enums"]["cs_journey_stage"]
           }
+      cs_texto_do_card_pela_cor: {
+        Args: { _cor: string }
+        Returns: {
+          title: string
+          urgency: string
+        }[]
+      }
       cs_trazer_pessoas_da_empresa: {
         Args: { _client_uid?: string; _contact_id?: string }
         Returns: number
@@ -9493,7 +9692,13 @@ export type Database = {
         | "empresa"
       cs_journey_stage: "onboarding" | "ativacao" | "renovacao"
       cs_origin: "marketing" | "indicacao" | "outbound" | "renovacao"
-      cs_signal: "verde" | "amarelo" | "vermelho" | "sem_dado" | "preto" | "azul"
+      cs_signal:
+        | "verde"
+        | "amarelo"
+        | "vermelho"
+        | "sem_dado"
+        | "preto"
+        | "azul"
       enrichment_status: "pending" | "found" | "not_found" | "manual"
       lead_priority: "alta" | "media" | "baixa" | "fora_icp" | "pendente"
     }

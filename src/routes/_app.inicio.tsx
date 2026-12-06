@@ -20,6 +20,7 @@ import {
   Users,
 } from "lucide-react";
 import { useAuth } from "@/lib/use-auth";
+import { useVisualLigado } from "@/lib/use-visual";
 import { useCurrentRole } from "@/lib/use-role";
 import {
   getWelcome,
@@ -98,6 +99,7 @@ const pct = (v: number | null) => (v === null ? "—" : `${v}%`);
  *  - Gestão: além das próprias, a tabela do time de SDR e o seletor de pessoa
  */
 function WelcomePage() {
+  const minimal = useVisualLigado();
   const { user } = useAuth();
   const role = useCurrentRole();
   const fn = useServerFn(getWelcome);
@@ -126,7 +128,13 @@ function WelcomePage() {
     <div className="mx-auto max-w-[1240px] space-y-6 p-4 lg:p-8">
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-[34px] leading-tight font-bold tracking-tight text-primary">
+          <h1
+            className={
+              minimal
+                ? "page-title text-xl"
+                : "text-[34px] leading-tight font-bold tracking-tight text-primary"
+            }
+          >
             {greeting(new Date())}
             {firstName ? `, ${firstName}` : ""}
           </h1>

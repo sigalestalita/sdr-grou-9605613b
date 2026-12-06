@@ -5,7 +5,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { Building2, Ticket } from "lucide-react";
 import { listConversations } from "@/lib/whatsapp.functions";
 import { ConversationView } from "@/components/whatsapp/conversation-view";
-import { useCaixaAoVivo } from "@/lib/whatsapp/caixa-ao-vivo.client";
+import { useCaixaAoVivo } from "@/lib/whatsapp/caixa-ao-vivo.realtime";
 import { AbrirTicketDaConversa } from "@/components/cs/abrir-ticket-da-conversa";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";

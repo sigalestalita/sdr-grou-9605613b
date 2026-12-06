@@ -19,7 +19,7 @@ import {
   ocultarMensagemNoCrm,
   reagirMensagem,
 } from "@/lib/whatsapp.functions";
-import { agendarRevalidacaoDaCaixa } from "@/lib/whatsapp/caixa-ao-vivo.client";
+import { agendarRevalidacaoDaCaixa } from "@/lib/whatsapp/caixa-ao-vivo.realtime";
 import { deveMarcarComoLida, deveRolarParaOFim, estaNoFim } from "@/lib/whatsapp/leitura";
 import { juntarMensagens, mensagensQueSairamDaJanela } from "@/lib/whatsapp/pagina-de-mensagens";
 import { listTemplates } from "@/lib/whatsapp-templates.functions";
