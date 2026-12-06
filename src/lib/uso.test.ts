@@ -30,6 +30,13 @@ describe("rotuloDaRota", () => {
     expect(rotuloDaRota(null)).toBe("/");
   });
 
+  it("ignora a marca do visual minimalista ao nomear a tela", () => {
+    expect(rotuloDaRota("/kanban·novo")).toBe("Pipeline (SDR)");
+    expect(rotuloDaRota("/negocio/0f8b3c1e-2a4d-4e5f-9a1b-2c3d4e5f6a7b·novo")).toBe(
+      "Página do negócio",
+    );
+  });
+
   it("troca uuid por :id", () => {
     expect(rotaSemIds("/negocio/0F8B3C1E-2A4D-4E5F-9A1B-2C3D4E5F6A7B/x")).toBe("/negocio/:id/x");
   });
