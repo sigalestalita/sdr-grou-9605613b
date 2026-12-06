@@ -8,6 +8,10 @@ import { conferirGanho, resolverPolitica, soDigitos } from "@/lib/faturamento/po
 import { carregarPolitica, type Db } from "@/lib/faturamento/politica.server";
 import { notificar } from "@/lib/notificacoes.server";
 import { notaDeValor } from "@/lib/comercial/notas-de-valor";
+import { nomeDoNovoNegocio } from "@/lib/comercial/fluxo-proposta";
+import { totalItens } from "@/lib/catalogo/itens";
+import { SalvarItensSchema, salvarItensNucleo } from "@/lib/catalogo.functions";
+import { usuarioPodeMudarValorUnitario } from "@/lib/catalogo/preco-unitario";
 
 /*
  * O que o executivo comercial roda no dia a dia.
@@ -568,6 +572,25 @@ export const CriarNegocioSchema = z
     contatosIds: z.array(z.string().uuid()).max(100).default([]),
     /** Qual deles é o principal (sem contato novo). Padrão: o primeiro. */
     principalId: z.string().uuid().nullable().default(null),
+    /**
+     * Itens de catálogo. O formulário exige ao menos um; a assistente ainda
+     * pode abrir o negócio e gravar os itens no passo seguinte.
+     */
+    itens: z
+      .array(
+        z.object({
+          product_id: z.string().uuid().nullable(),
+          nome: z.string().trim().min(1).max(160),
+          quantidade: z.number().min(0.01).max(1_000_000),
+          valor_unitario: z.number().min(0).max(100_000_000),
+          desconto_tipo: z.enum(["pct", "valor"]).default("pct"),
+          desconto: z.number().min(0).max(100_000_000).default(0),
+          recorrencia: z.enum(["unico", "mensal", "anual"]).default("unico"),
+        }),
+      )
+      .max(60)
+      .default([]),
+    valorImpostos: z.number().min(0).max(100_000_000).nullable().default(null),
   })
   .refine((d) => d.empresaId || d.empresaNome, "Escolha ou digite a empresa");
 export type CriarNegocioInput = z.infer<typeof CriarNegocioSchema>;
@@ -613,6 +636,7 @@ export async function criarNegocioNucleo(
   }
   const { data: empresa } = await db.from("companies").select("nome").eq("id", companyId).single();
   const nomeEmpresa = (empresa as { nome: string } | null)?.nome ?? data.empresaNome;
+  const nomeNegocio = nomeDoNovoNegocio(data.nome, data.itens[0]?.nome ?? "", nomeEmpresa);
 
   // Contato: o de mesmo e-mail, se já existe; senão, um novo na empresa.
   let contactId: string | null = null;
@@ -685,18 +709,20 @@ export async function criarNegocioNucleo(
   const { data: negocio, error } = await db
     .from("deals")
     .insert({
-      nome: data.nome || nomeEmpresa,
+      nome: nomeNegocio,
       company_id: companyId,
       contact_id: contactId,
       pipeline_id: pipelineId,
       stage_id: (etapa as { id: string } | null)?.id ?? null,
       status: "open",
-      amount: data.valor,
+      amount: data.itens.length ? totalItens(data.itens) : data.valor,
       executivo_user_id: executivo,
       owner_user_id: executivo,
       fonte: data.fonte || "Prospecção do executivo",
       tipo_venda: (ganhos ?? 0) > 0 ? "Recompra" : "Cliente novo",
-      produtos_texto: data.produtos,
+      produtos_texto: data.itens.length
+        ? data.itens.map((i) => `${i.quantidade}× ${i.nome}`).join(", ")
+        : data.produtos,
       proximo_passo: data.proximoPasso,
       proximo_passo_em: data.proximoPassoEm,
     })
@@ -754,12 +780,26 @@ export async function criarNegocioNucleo(
     await notificar(db as Db, userId, {
       para: [executivo],
       tipo: "mencao",
-      titulo: `Novo negócio para você: ${data.nome || nomeEmpresa}`,
+      titulo: `Novo negócio para você: ${nomeNegocio}`,
       corpo: "Aberto pela gestão comercial.",
       link: `/negocio/${dealId}`,
       dealId,
     });
-  return { dealId };
+  // Itens pelo mesmo núcleo da ficha (preço de tabela travado para quem não é gestão/financeiro).
+  let itensErro: string | null = null;
+  if (data.itens.length) {
+    try {
+      const payload = SalvarItensSchema.parse({
+        dealId,
+        itens: data.itens,
+        valorImpostos: data.valorImpostos,
+      });
+      await salvarItensNucleo(supabase, payload, userId);
+    } catch (e) {
+      itensErro = e instanceof Error ? e.message : "Erro ao salvar os itens";
+    }
+  }
+  return { dealId, itensErro };
 }
 
 /**
@@ -803,6 +843,8 @@ export const opcoesNovoNegocio = createServerFn({ method: "GET" })
       meuId: userId,
       pipelines: (pipelines ?? []) as Array<{ id: string; nome: string; slug: string }>,
       executivos,
+      /** Time Administrativo ou super_admin. Gestão e Trainers não entram. */
+      podeMudarValorUnitario: await usuarioPodeMudarValorUnitario(supabase, userId),
     };
   });
 

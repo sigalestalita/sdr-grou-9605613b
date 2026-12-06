@@ -24,6 +24,12 @@ import { remetenteDaProposta } from "@/lib/propostas/remetente";
 import type { EtapaDoFunil } from "@/lib/comercial/etapa-proposta";
 import { notaDePropostaGerada } from "@/lib/comercial/notas-de-valor";
 import { desfechoDaProposta, tituloDaProposta, type Desfecho } from "@/lib/propostas/titulo";
+import {
+  diasDeValidade,
+  executivoDaProposta,
+  herdarCondicoes,
+  pagamentoPeloParcelamento,
+} from "@/lib/comercial/fluxo-proposta";
 
 /*
  * Propostas comerciais e seus modelos (lado logado). O cliente entra pela
@@ -417,25 +423,35 @@ export type GerarPropostaInput = z.infer<typeof GerarPropostaSchema>;
 
 /** Monta o conteúdo da proposta a partir dos itens do negócio e dos modelos escolhidos. */
 async function construirConteudo(db: SupabaseClient, userId: string, data: GerarPropostaInput) {
-  const [{ data: deal }, { data: itens }, { data: modelos }, { data: eu }, contato] =
-    await Promise.all([
-      db
-        .from("deals")
-        .select("id, nome, company_id, valor_impostos, companies:company_id(nome, cnpj)")
-        .eq("id", data.dealId)
-        .maybeSingle(),
-      db
-        .from("deal_products")
-        .select("nome, quantidade, valor_unitario, desconto_tipo, desconto, recorrencia")
-        .eq("deal_id", data.dealId)
-        .order("ordem"),
-      db.from("proposta_modelos").select(COLS_MODELO).in("id", data.modeloIds),
-      db.from("profiles").select("full_name, email").eq("id", userId).maybeSingle(),
-      data.contactId
-        ? db.from("contacts").select("id, nome, cargo").eq("id", data.contactId).maybeSingle()
-        : Promise.resolve({ data: null }),
-    ]);
+  // O executivo da proposta é o dono do negócio, não quem clicou em gerar.
+  void userId;
+  const { data: deal } = await db
+    .from("deals")
+    .select(
+      "id, nome, company_id, valor_impostos, executivo_user_id, owner_user_id, companies:company_id(nome, cnpj)",
+    )
+    .eq("id", data.dealId)
+    .maybeSingle();
   if (!deal) throw new Error("Negócio não encontrado");
+  const previa = deal as {
+    executivo_user_id: string | null;
+    owner_user_id: string | null;
+  };
+  const donoId = executivoDaProposta(previa);
+  const [{ data: itens }, { data: modelos }, { data: eu }, contato] = await Promise.all([
+    db
+      .from("deal_products")
+      .select("nome, quantidade, valor_unitario, desconto_tipo, desconto, recorrencia")
+      .eq("deal_id", data.dealId)
+      .order("ordem"),
+    db.from("proposta_modelos").select(COLS_MODELO).in("id", data.modeloIds),
+    donoId
+      ? db.from("profiles").select("full_name, email").eq("id", donoId).maybeSingle()
+      : Promise.resolve({ data: null }),
+    data.contactId
+      ? db.from("contacts").select("id, nome, cargo").eq("id", data.contactId).maybeSingle()
+      : Promise.resolve({ data: null }),
+  ]);
   const linhas = (itens ?? []) as Array<Record<string, unknown>>;
   if (linhas.length === 0)
     throw new Error("Adicione os itens do negócio antes de gerar a proposta");
@@ -558,22 +574,30 @@ export const dadosParaProposta = createServerFn({ method: "GET" })
     if (error) throw new Error(error.message);
     if (!deal) throw new Error("Negócio não encontrado");
     const d = deal as Record<string, unknown>;
-    const [{ data: itens }, { data: dc }, { data: modelos }] = await Promise.all([
-      db
-        .from("deal_products")
-        .select("nome, quantidade, products:product_id(proposta_modelo_id, parcelamento_max)")
-        .eq("deal_id", data.dealId)
-        .order("ordem"),
-      db
-        .from("deal_contacts")
-        .select("principal, contacts:contact_id(id, nome, email, cargo, telefone)")
-        .eq("deal_id", data.dealId),
-      db
-        .from("proposta_modelos")
-        .select("id, nome, padrao, validade_dias")
-        .eq("ativo", true)
-        .order("ordem"),
-    ]);
+    const [{ data: itens }, { data: dc }, { data: modelos }, { data: anterior }] =
+      await Promise.all([
+        db
+          .from("deal_products")
+          .select("nome, quantidade, products:product_id(proposta_modelo_id, parcelamento_max)")
+          .eq("deal_id", data.dealId)
+          .order("ordem"),
+        db
+          .from("deal_contacts")
+          .select("principal, contacts:contact_id(id, nome, email, cargo, telefone)")
+          .eq("deal_id", data.dealId),
+        db
+          .from("proposta_modelos")
+          .select("id, nome, padrao, validade_dias")
+          .eq("ativo", true)
+          .order("ordem"),
+        db
+          .from("propostas")
+          .select("versao, conteudo, validade_ate")
+          .eq("deal_id", data.dealId)
+          .order("versao", { ascending: false })
+          .limit(1)
+          .maybeSingle(),
+      ]);
     type C = {
       id: string;
       nome: string | null;
@@ -613,6 +637,25 @@ export const dadosParaProposta = createServerFn({ method: "GET" })
     ).filter((id) => ms.some((m) => m.id === id));
     const parcelas = Math.max(0, ...linhas.map((l) => l.products?.parcelamento_max ?? 0));
     const emp = d.companies as { nome: string; cnpj: string | null } | null;
+    const validadeModelo = ms.find((m) => m.id === sugeridos[0])?.validade_dias ?? 10;
+    const ult = anterior as {
+      versao: number;
+      conteudo: ConteudoProposta | null;
+      validade_ate: string | null;
+    } | null;
+    const condicoes = herdarCondicoes(
+      ult?.conteudo
+        ? {
+            pagamento: ult.conteudo.pagamento ?? "",
+            validadeDias: diasDeValidade(
+              ult.conteudo.emitidaEm ?? "",
+              ult.validade_ate ?? ult.conteudo.validadeAte ?? null,
+              validadeModelo,
+            ),
+          }
+        : null,
+      { pagamento: pagamentoPeloParcelamento(parcelas), validadeDias: validadeModelo },
+    );
     return {
       negocio: String(d.nome ?? ""),
       empresa: emp?.nome ?? null,
@@ -622,9 +665,11 @@ export const dadosParaProposta = createServerFn({ method: "GET" })
       contatos: [...contatos.values()].sort((a, b) => Number(b.principal) - Number(a.principal)),
       modelos: ms,
       sugeridos,
-      validadeDias: ms.find((m) => m.id === sugeridos[0])?.validade_dias ?? 10,
-      pagamentoSugerido:
-        parcelas > 1 ? `À vista ou em até ${parcelas}x sem juros no boleto` : "À vista",
+      validadeDias: condicoes.validadeDias,
+      pagamentoSugerido: condicoes.pagamento,
+      /** Pagamento e validade vieram da última versão deste negócio. */
+      herdado: condicoes.herdado,
+      versaoAnterior: ult?.versao ?? null,
     };
   });
 
