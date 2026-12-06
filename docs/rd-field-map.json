@@ -369,7 +369,7 @@
       "fill": 39,
       "action": "history",
       "target": "deals.amount",
-      "note": "Preencher amount quando o valor nativo do RD for 0 (94% dos negócios)."
+      "note": "Slug grou-valor. A migração do HubSpot tirou a vírgula (3.274,80 virou 32748) e os valores são inteiros. Não entra em deals.amount se houver itens ou [ADM] Valor bruto/líquido; só quando o valor nativo do RD é 0 e não há essas fontes."
     },
     {
       "rd": "[backup] Produtos",
