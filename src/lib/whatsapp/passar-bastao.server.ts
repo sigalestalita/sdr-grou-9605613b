@@ -26,7 +26,12 @@ export async function passarBastaoParaHumano({
   donoDoBastao: string;
   motivo: string;
   preview: string;
-  unreadCount: number;
+  /*
+   * O webhook já incrementou as não lidas ao gravar a mensagem. Passar o
+   * número de novo aqui sobrescrevia com a leitura velha e apagava o aviso.
+   * Quem não veio desse caminho ainda pode mandar o valor absoluto.
+   */
+  unreadCount?: number;
   origem: string;
 }): Promise<void> {
   const agora = new Date().toISOString();
@@ -36,9 +41,9 @@ export async function passarBastaoParaHumano({
     .update({
       assigned_user_id: donoDoBastao,
       status: "pending",
-      unread_count: unreadCount,
       last_message_at: agora,
       last_preview: preview.slice(0, 200),
+      ...(unreadCount !== undefined ? { unread_count: unreadCount } : {}),
     })
     .eq("id", conversaId);
 
