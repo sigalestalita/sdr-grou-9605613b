@@ -12,7 +12,7 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 
 export const Route = createFileRoute("/_app/funil-sdr")({
-  head: () => ({ meta: [{ title: "Funil SDR (RD) — SDR GROU" }] }),
+  head: () => ({ meta: [{ title: "Funil SDR (RD) | Grou Compass" }] }),
   component: FunilSdrPage,
 });
 

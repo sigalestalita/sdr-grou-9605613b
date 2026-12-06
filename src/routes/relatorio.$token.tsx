@@ -11,7 +11,7 @@ import { Input } from "@/components/ui/input";
 export const Route = createFileRoute("/relatorio/$token")({
   head: () => ({
     meta: [
-      { title: "Relatório de campanha" },
+      { title: "Relatório de campanha | Grou" },
       { name: "robots", content: "noindex, nofollow" },
       { name: "referrer", content: "no-referrer" },
     ],

@@ -26,7 +26,7 @@ import { Switch } from "@/components/ui/switch";
 import { toast } from "sonner";
 
 export const Route = createFileRoute("/_app/configuracoes")({
-  head: () => ({ meta: [{ title: "Configurações — SDR GROU" }] }),
+  head: () => ({ meta: [{ title: "Configurações | Grou Compass" }] }),
   component: SettingsPage,
 });
 

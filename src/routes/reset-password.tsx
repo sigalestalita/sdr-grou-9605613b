@@ -11,12 +11,12 @@ import { Eye, EyeOff } from "lucide-react";
 export const Route = createFileRoute("/reset-password")({
   head: () => ({
     meta: [
-      { title: "Redefinir senha — SDR GROU" },
-      { name: "description", content: "Defina uma nova senha para acessar a plataforma SDR GROU." },
-      { property: "og:title", content: "Redefinir senha — SDR GROU" },
+      { title: "Redefinir senha | Grou Compass" },
+      { name: "description", content: "Defina uma nova senha para acessar o Grou Compass." },
+      { property: "og:title", content: "Redefinir senha | Grou Compass" },
       {
         property: "og:description",
-        content: "Defina uma nova senha para acessar a plataforma SDR GROU.",
+        content: "Defina uma nova senha para acessar o Grou Compass.",
       },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
