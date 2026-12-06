@@ -9,6 +9,7 @@ import {
   composicaoIgual,
   mudancasDePrecoUnitario,
   precoUnitarioRecusado,
+  usuarioPodeMudarValorUnitario,
   type LinhaSalva,
 } from "@/lib/catalogo/preco-unitario";
 import { totalRetencaoPct } from "@/lib/faturamento/politica";
@@ -128,12 +129,12 @@ export const getItensNegocio = createServerFn({ method: "GET" })
     ]);
     if (error) throw new Error(error.message);
     if (!deal) throw new Error("Negócio não encontrado");
-    const podeAlterarPreco = await podeFaturar(db, context.userId);
+    const podeAlterarPreco = await usuarioPodeMudarValorUnitario(db, context.userId);
     const d = deal as Record<string, unknown>;
     // % de retenção da política do cliente, para sugerir os impostos.
     const pol = d.company_id ? await carregarPolitica(db, d.company_id as string) : null;
     return {
-      /** Gestão ou financeiro: pode digitar o valor unitário. Os demais usam a tabela. */
+      /** Time Administrativo ou papel admin: pode digitar o valor unitário. */
       podeAlterarPreco,
       valor: Number(d.amount ?? 0),
       valorImpostos: d.valor_impostos == null ? null : Number(d.valor_impostos),
@@ -217,8 +218,8 @@ const comoLinha = (i: {
 
 /**
  * Núcleo (também usado pela assistente, com o acesso de quem pede).
- * Gestão e financeiro podem mudar o valor unitário; os demais ficam no
- * preço de tabela (ou no preço que a linha já tinha).
+ * O time Administrativo e o papel admin podem mudar o valor unitário; os
+ * demais ficam no preço de tabela (ou no preço que a linha já tinha).
  */
 export async function salvarItensNucleo(
   db: SupabaseClient,
@@ -242,7 +243,7 @@ export async function salvarItensNucleo(
       .eq("deal_id", data.dealId)
       .order("ordem"),
     db.from("deals").select("amount, valor_impostos").eq("id", data.dealId).maybeSingle(),
-    podeFaturar(db, userId),
+    usuarioPodeMudarValorUnitario(db, userId),
   ]);
   if (errAntigos) throw new Error(errAntigos.message);
   if (errNegocio) throw new Error(errNegocio.message);
@@ -273,7 +274,7 @@ export async function salvarItensNucleo(
     const recusa = precoUnitarioRecusado(novos, linhasAtuais, tabela);
     if (recusa) {
       throw new Error(
-        `Só a gestão e o financeiro alteram o valor unitário de "${recusa.nome}" (pedido ${moedaComCentavos(recusa.pedido)}; preço de tabela ${moedaComCentavos(recusa.esperado)}).`,
+        `Só o time Administrativo ou um admin altera o valor unitário de "${recusa.nome}" (pedido ${moedaComCentavos(recusa.pedido)}; preço de tabela ${moedaComCentavos(recusa.esperado)}).`,
       );
     }
   }

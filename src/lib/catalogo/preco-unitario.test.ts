@@ -2,9 +2,30 @@ import { describe, expect, it } from "vitest";
 import {
   composicaoIgual,
   mudancasDePrecoUnitario,
+  podeMudarValorUnitario,
   precoUnitarioRecusado,
   type LinhaSalva,
 } from "./preco-unitario";
+
+describe("quem pode mudar o valor unitário", () => {
+  it("admin muda mesmo fora do time Administrativo", () => {
+    expect(podeMudarValorUnitario({ papeis: ["super_admin"], times: ["comercial"] })).toBe(true);
+    expect(podeMudarValorUnitario({ papeis: ["super_admin"], times: [] })).toBe(true);
+  });
+
+  it("membro do time Administrativo muda, qualquer acesso", () => {
+    expect(podeMudarValorUnitario({ papeis: ["trainer"], times: ["administrativo"] })).toBe(true);
+    expect(podeMudarValorUnitario({ papeis: [], times: ["administrativo"] })).toBe(true);
+  });
+
+  it("gestão, executivo e o time Trainers não mudam", () => {
+    expect(podeMudarValorUnitario({ papeis: ["gestao"], times: ["comercial"] })).toBe(false);
+    expect(podeMudarValorUnitario({ papeis: ["gestao"], times: ["cs"] })).toBe(false);
+    expect(podeMudarValorUnitario({ papeis: ["executivo"], times: ["comercial"] })).toBe(false);
+    expect(podeMudarValorUnitario({ papeis: ["trainer"], times: ["trainers"] })).toBe(false);
+    expect(podeMudarValorUnitario({ papeis: [], times: [] })).toBe(false);
+  });
+});
 
 const tabela = new Map<string, number | null>([
   ["licenca", 10000],

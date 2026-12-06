@@ -48,7 +48,7 @@ export function CalculadoraImpostos({
 }: {
   dealId: string;
   onClose: () => void;
-  /** Gestão ou financeiro: pode subir o valor unitário para chegar num líquido. */
+  /** Time Administrativo ou papel admin: pode subir o valor unitário para chegar num líquido. */
   podeAlterarPreco?: boolean;
 }) {
   const qc = useQueryClient();
@@ -339,8 +339,8 @@ export function CalculadoraImpostos({
                 </>
               ) : (
                 <p className="text-[12px] text-muted-foreground">
-                  Subir o valor unitário para chegar num líquido é da gestão e do financeiro. O
-                  preço de tabela fica travado.
+                  Subir o valor unitário para chegar num líquido é do time Administrativo ou de um
+                  admin. O preço de tabela fica travado.
                 </p>
               )}
             </div>
