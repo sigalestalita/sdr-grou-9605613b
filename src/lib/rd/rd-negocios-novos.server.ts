@@ -88,6 +88,16 @@ export async function trazerNegociosNovosDoRd(opts?: {
       .in("rd_deal_id", part);
     if (error) throw new Error(error.message);
     for (const r of (data ?? []) as Array<{ rd_deal_id: string }>) existentes.add(r.rd_deal_id);
+    const { data: mesclados, error: errMescla } = await supabaseAdmin
+      .from("registros_mesclados")
+      .select("sai_rd_id")
+      .eq("entidade", "negocio")
+      .in("sai_rd_id", part);
+    if (!errMescla) {
+      for (const r of (mesclados ?? []) as Array<{ sai_rd_id: string | null }>) {
+        if (r.sai_rd_id) existentes.add(r.sai_rd_id);
+      }
+    }
   }
   const novos = linhas.filter((l) => !existentes.has(l.rd_id));
 
@@ -119,6 +129,16 @@ export async function trazerNegociosNovosDoRd(opts?: {
       .in("sai_rd_org_id", part);
     for (const r of (mescladas ?? []) as Array<{ sai_rd_org_id: string }>)
       conhecidas.add(r.sai_rd_org_id);
+    const { data: aliases, error: errAlias } = await supabaseAdmin
+      .from("registros_mesclados")
+      .select("sai_rd_id")
+      .eq("entidade", "empresa")
+      .in("sai_rd_id", part);
+    if (!errAlias) {
+      for (const r of (aliases ?? []) as Array<{ sai_rd_id: string | null }>) {
+        if (r.sai_rd_id) conhecidas.add(r.sai_rd_id);
+      }
+    }
   }
   const orgsNovas = orgIds.filter((id) => !conhecidas.has(id));
 

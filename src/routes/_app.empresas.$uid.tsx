@@ -11,6 +11,7 @@ import { TudoDaEmpresaPanel } from "@/components/empresa/tudo-da-empresa";
 import { ConversasWhatsappDaEmpresa } from "@/components/empresa/conversas-whatsapp";
 import { FichaDaEmpresa } from "@/components/empresa/ficha-da-empresa";
 import { NovoNegocioButton } from "@/components/comercial/novo-negocio";
+import { BotaoMesclar, FaixaArquivado } from "@/components/mescla/mesclar-dialog";
 import { ResumoDaConta } from "@/components/empresa/resumo-da-conta";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -364,6 +365,13 @@ function FichaDoCliente({ clientUid }: { clientUid: string }) {
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <AlternarVistaDaFicha />
+            {client.company_id && (
+              <BotaoMesclar
+                entidade="empresa"
+                registro={{ id: client.company_id, nome: client.nome_empresa }}
+                ocultar={client.tipo_lead === "consultoria"}
+              />
+            )}
             {/* Mesmo botão da ficha de quem ainda não é cliente: o negócio nasce nesta empresa. */}
             <NovoNegocioButton
               variant="outline"
@@ -393,6 +401,8 @@ function FichaDoCliente({ clientUid }: { clientUid: string }) {
             </Button>
           </div>
         </div>
+
+        {client.company_id ? <FaixaArquivado entidade="empresa" id={client.company_id} /> : null}
 
         {/* Resumo por time: o que cada time fez com a conta (todos veem). */}
         {client.company_id ? <ResumoDaConta companyId={client.company_id} /> : null}

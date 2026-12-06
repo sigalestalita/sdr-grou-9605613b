@@ -42,6 +42,7 @@ import {
 } from "@/lib/faturamento/politica";
 import { PoliticaFaturamentoCard } from "@/components/faturamento/politica-card";
 import { ContaAzulDoNegocio } from "@/components/faturamento/conta-azul";
+import { BotaoMesclar, FaixaArquivado } from "@/components/mescla/mesclar-dialog";
 import { RateioCnpjs } from "@/components/faturamento/jornada";
 import { ultimoGanhoDaEmpresa } from "@/lib/jornada-faturamento.functions";
 import { FaturamentoDoNegocio } from "@/components/faturamento/faturamento-do-negocio";
@@ -255,6 +256,7 @@ function NegocioPage() {
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
+            <BotaoMesclar entidade="negocio" registro={{ id, nome: String(n.nome ?? "Negócio") }} />
             <AlternarVistaDaFicha />
             {!aberto && (
               <Badge
@@ -315,6 +317,8 @@ function NegocioPage() {
               ))}
           </div>
         </header>
+
+        <FaixaArquivado entidade="negocio" id={id} />
 
         {aberto && n.congelado_ate ? (
           <FaixaCongelado
@@ -472,7 +476,8 @@ function NegocioPage() {
                           <p className="text-[12px] font-medium">
                             {a.tipo === "etapa"
                               ? `Mudou de etapa${a.deEtapa ? ` · ${a.deEtapa}` : ""} → ${a.paraEtapa ?? "—"}`
-                              : (TIPOS_ATIVIDADE.find((t) => t.valor === a.tipo)?.rotulo ?? a.tipo)}
+                              : (TIPOS_ATIVIDADE.find((t) => t.valor === a.tipo)?.rotulo ??
+                                (a.tipo === "mescla" ? "Mescla" : a.tipo))}
                           </p>
                           {a.descricao && (
                             <p className="mt-0.5 whitespace-pre-wrap text-[12px] leading-relaxed text-muted-foreground">
