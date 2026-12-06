@@ -161,6 +161,12 @@ export const TELAS: TelaDoGuia[] = [
     texto: `Página que o cliente recebe por link, sem login. Mostra a proposta comercial da Grou com "Baixar PDF" e o "Aceite da proposta" (nome completo, cargo, e-mail e CPF opcional) ou "Não vou seguir" com "Confirmar recusa". Avisa quando a versão foi substituída ou a validade terminou. Quando quem enviou abre o link, aparece "Prévia de quem envia" e a visita não conta como abertura do cliente.`,
   },
   {
+    rota: "/comercial-previsao",
+    nome: "Previsão de vendas",
+    area: "Comercial",
+    texto: `Previsão mensal do comercial. Por mês: valor bruto do pipeline aberto (pela data "Previsão de fechamento" do negócio), valor ponderado pela probabilidade da etapa, o que já foi ganho no mês, o ajuste da gestão e a meta, com o atingimento em %. Filtre por executivo e, quando há mais de um time com executivo, por time. Executivo vê só os próprios negócios. Gestão, time Administrativo e super admin veem tudo, gravam o ajuste (do mês e de cada pessoa, com quem ajustou e quando), a meta e a probabilidade de cada etapa. Consultoria, negócio de exemplo, perdido e congelado não entram. Sem data de fechamento, o negócio aparece em "Sem previsão de fechamento".`,
+  },
+  {
     rota: "/comercial-metas",
     nome: "Metas comerciais",
     area: "Comercial",

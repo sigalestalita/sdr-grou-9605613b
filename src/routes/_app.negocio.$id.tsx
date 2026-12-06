@@ -150,6 +150,7 @@ function NegocioPage() {
     qc.invalidateQueries({ queryKey: ["comercial"] });
     qc.invalidateQueries({ queryKey: ["comercial-pipeline"] });
     qc.invalidateQueries({ queryKey: ["comercial-fila"] });
+    qc.invalidateQueries({ queryKey: ["previsao"] });
   };
 
   const registrar = useMutation({
@@ -567,6 +568,29 @@ function NegocioPage() {
                     ))}
                   </div>
                 </div>
+
+                {aberto && "previsao_fechamento" in n && (
+                  <div className="space-y-1">
+                    <Label className="text-[11px]">Previsão de fechamento</Label>
+                    <Input
+                      type="date"
+                      key={String(n.previsao_fechamento ?? "")}
+                      defaultValue={
+                        n.previsao_fechamento ? String(n.previsao_fechamento).slice(0, 10) : ""
+                      }
+                      onBlur={(e) => {
+                        const v = e.target.value || null;
+                        const atual = n.previsao_fechamento
+                          ? String(n.previsao_fechamento).slice(0, 10)
+                          : null;
+                        if (v !== atual) salvarCampo.mutate({ previsao_fechamento: v });
+                      }}
+                    />
+                    <p className="text-[10px] text-muted-foreground">
+                      Mês em que este negócio deve fechar. Entra na previsão de vendas.
+                    </p>
+                  </div>
+                )}
 
                 {n.reuniao_em || mostrarReuniao ? (
                   <div className="space-y-1">
