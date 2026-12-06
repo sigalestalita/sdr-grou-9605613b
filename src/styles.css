@@ -521,52 +521,11 @@
   border-color: var(--tint-border-strong);
 }
 
-/* ---------------------------------------------------------------------------
- * Menu flutuante "liquid glass" (alternável no rodapé do menu)
- * ------------------------------------------------------------------------- */
 /*
- * Visual "flutuante": menu e cabeçalho são cartões sobre o fundo azulado,
- * com sombra macia e cantos generosos; o item ativo do menu é uma pílula
- * azul-profundo com o ícone em ciano.
+ * O vidro do app (menu flutuante, data-ui="glass") saiu. No lugar ficou o
+ * visual minimalista, mais abaixo, desligado por padrão. O vidro do login
+ * (a seção seguinte) continua: é a tela de entrada, não o interruptor do app.
  */
-@utility glass-nav {
-  background: var(--sidebar);
-  border: 1px solid var(--tint-border);
-  box-shadow: var(--shadow-soft);
-}
-@utility glass-bar {
-  background: var(--card);
-  border: 1px solid var(--tint-border);
-  box-shadow: var(--shadow-soft);
-}
-@utility glass-bg {
-  background-image:
-    radial-gradient(900px 520px at -6% -12%, oklch(0.821 0.077 188.5 / 0.18), transparent 62%),
-    radial-gradient(900px 520px at 108% 110%, oklch(0.62 0.12 266 / 0.12), transparent 60%);
-}
-@utility glass-item-active {
-  background: var(--sidebar-primary);
-  color: var(--sidebar-primary-foreground);
-  box-shadow: var(--shadow-glow);
-  & svg {
-    color: var(--grou-ciano);
-  }
-}
-.dark .glass-item-active svg {
-  color: var(--grou-azul);
-}
-.dark .glass-bg {
-  background-image:
-    radial-gradient(900px 520px at -6% -12%, oklch(0.821 0.077 188.5 / 0.08), transparent 62%),
-    radial-gradient(900px 520px at 108% 110%, oklch(0.45 0.12 266 / 0.25), transparent 60%);
-}
-@media (prefers-reduced-transparency: reduce) {
-  .glass-nav,
-  .glass-bar {
-    backdrop-filter: none;
-    -webkit-backdrop-filter: none;
-  }
-}
 
 /* ---------------------------------------------------------------------------
  * Login — liquid glass
@@ -846,116 +805,266 @@
 }
 
 /* ---------------------------------------------------------------------------
- * Visual de vidro no sistema inteiro ([data-ui="glass"] no <html>).
- * Mesma linguagem da tela de login: fundo líquido suave, cartões e campos
- * translúcidos com brilho interno, botão primário com gradiente. Só CSS por
- * cima dos tokens — nenhuma tela precisou mudar. O visual clássico continua
- * disponível pela varinha no rodapé do menu.
+ * Visual minimalista ([data-ui="minimal"] no <html>). Substitui o vidro:
+ * não é uma terceira opção. Desligado (data-ui="classic" ou ausente), nada
+ * daqui aplica e a tela fica como o sólido de antes.
+ *
+ * Azul da Grou só no botão primário, no anel de foco e no item ativo do menu.
+ * O ciano sai das superfícies. No escuro o botão usa um azul da mesma matiz,
+ * mais claro, porque o #05104C some no fundo escuro.
+ * Fora de camada de propósito: assim estas regras vencem as utilities.
  * ------------------------------------------------------------------------- */
-[data-ui="glass"] {
-  --border: oklch(0.219 0.11 266.6 / 0.1);
-  --input: oklch(0.219 0.11 266.6 / 0.14);
+[data-ui="minimal"] {
+  --radius: 0.625rem;
+  --surface: oklch(0.985 0.003 260);
+  --background: oklch(1 0 0);
+  --foreground: oklch(0.23 0.02 262);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.23 0.02 262);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.23 0.02 262);
+  --primary: var(--grou-azul);
+  --primary-foreground: oklch(0.99 0 0);
+  --secondary: oklch(0.965 0.003 260);
+  --secondary-foreground: oklch(0.3 0.02 262);
+  --muted: oklch(0.965 0.003 260);
+  --muted-foreground: oklch(0.48 0.02 262);
+  --accent: oklch(0.955 0.003 260);
+  --accent-foreground: oklch(0.25 0.02 262);
+  --border: oklch(0.91 0.005 260);
+  --input: oklch(0.91 0.005 260);
+  --ring: var(--grou-azul);
+  --sidebar: oklch(0.992 0.002 260);
+  --sidebar-foreground: oklch(0.25 0.02 262);
+  --sidebar-primary: var(--grou-azul);
+  --sidebar-primary-foreground: oklch(0.99 0 0);
+  --sidebar-accent: oklch(0.955 0.003 260);
+  --sidebar-accent-foreground: oklch(0.25 0.02 262);
+  --sidebar-border: oklch(0.91 0.005 260);
+  --sidebar-ring: var(--grou-azul);
+  --shadow-soft: none;
+  --shadow-glow: none;
+  --brand-soft: oklch(0.219 0.11 266.6 / 0.06);
 }
-[data-ui="glass"].dark,
-[data-ui="glass"] .dark {
-  --border: oklch(1 0 0 / 0.1);
-  --input: oklch(1 0 0 / 0.13);
+
+[data-ui="minimal"].dark {
+  --surface: oklch(0.16 0.006 260);
+  --background: oklch(0.185 0.006 260);
+  --foreground: oklch(0.96 0.004 260);
+  --card: oklch(0.21 0.006 260);
+  --card-foreground: oklch(0.96 0.004 260);
+  --popover: oklch(0.23 0.008 260);
+  --popover-foreground: oklch(0.96 0.004 260);
+  --primary: oklch(0.58 0.15 266);
+  --primary-foreground: oklch(0.99 0 0);
+  --secondary: oklch(1 0 0 / 0.06);
+  --secondary-foreground: oklch(0.96 0.004 260);
+  --muted: oklch(1 0 0 / 0.06);
+  --muted-foreground: oklch(0.74 0.01 260);
+  --accent: oklch(1 0 0 / 0.08);
+  --accent-foreground: oklch(0.96 0.004 260);
+  --border: oklch(1 0 0 / 0.12);
+  --input: oklch(1 0 0 / 0.14);
+  --ring: oklch(0.72 0.12 266);
+  --sidebar: oklch(0.17 0.006 260);
+  --sidebar-foreground: oklch(0.94 0.004 260);
+  --sidebar-primary: oklch(0.58 0.15 266);
+  --sidebar-primary-foreground: oklch(0.99 0 0);
+  --sidebar-accent: oklch(1 0 0 / 0.06);
+  --sidebar-accent-foreground: oklch(0.96 0.004 260);
+  --sidebar-border: oklch(1 0 0 / 0.12);
+  --sidebar-ring: oklch(0.72 0.12 266);
+  --shadow-soft: none;
+  --shadow-glow: none;
+  --brand-soft: oklch(0.58 0.15 266 / 0.14);
 }
-/* fundo: duas luzes bem suaves (ciano e azul) que se mexem devagar */
-[data-ui="glass"] .glass-bg {
-  position: relative;
-  isolation: isolate;
+
+/* Corpo em 13px. O rem continua no html (16px), para não encolher a tela inteira. */
+[data-ui="minimal"] body {
+  font-size: 13px;
+  background: var(--surface);
+  color: var(--foreground);
 }
-[data-ui="glass"] .glass-bg::before,
-[data-ui="glass"] .glass-bg::after {
+[data-ui="minimal"] .text-sm {
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+/* Piso de 11px: o atalho da fase (a). A limpeza tela a tela vem depois. */
+[data-ui="minimal"] [class*="text-[9px]"],
+[data-ui="minimal"] [class*="text-[10px]"] {
+  font-size: 11px;
+  line-height: 1.35;
+}
+
+[data-ui="minimal"] .page-title {
+  color: var(--foreground);
+  font-weight: 600;
+}
+
+[data-ui="minimal"] .section-label {
+  font-size: 11px;
+}
+
+/* Painéis e cartões: borda de 1px, raio do token, sem sombra e sem vidro. */
+[data-ui="minimal"] .surface-panel {
+  border-radius: var(--radius);
+  border-color: var(--border);
+  box-shadow: none;
+}
+[data-ui="minimal"] [data-slot="card"] {
+  border-radius: var(--radius);
+  border-color: var(--border);
+  box-shadow: none;
+  /* A utility do Tailwind grava o blur numa variável. Zerar a variável
+     vence; `backdrop-filter: none` o otimizador apaga. */
+  --tw-backdrop-blur: initial;
+  background-color: var(--card);
+}
+
+/* Botões: um preenchido (o primário). Outline e ghost ficam calmos, sem sombra. */
+[data-ui="minimal"] [data-slot="button"] {
+  box-shadow: none;
+}
+[data-ui="minimal"] [data-slot="button"][data-variant="default"] {
+  background-color: var(--primary);
+  color: var(--primary-foreground);
+}
+[data-ui="minimal"] [data-slot="button"][data-variant="default"]:hover {
+  background-color: color-mix(in oklch, var(--primary) 88%, white);
+}
+[data-ui="minimal"] [data-slot="button"][data-variant="outline"] {
+  border-color: var(--border);
+  background-color: transparent;
+  color: var(--foreground);
+}
+[data-ui="minimal"] [data-slot="button"][data-variant="secondary"] {
+  border-color: transparent;
+  background-color: var(--muted);
+  color: var(--foreground);
+}
+[data-ui="minimal"] [data-slot="button"][data-variant="outline"]:hover,
+[data-ui="minimal"] [data-slot="button"][data-variant="ghost"]:hover,
+[data-ui="minimal"] [data-slot="button"][data-variant="secondary"]:hover {
+  background-color: var(--muted);
+  color: var(--foreground);
+}
+[data-ui="minimal"] [data-slot="button"][data-variant="link"] {
+  color: var(--foreground);
+}
+
+/* Lavagem azul/ciano de fundo vira cinza. O botão primário usa bg-primary, não /10. */
+[data-ui="minimal"] .bg-primary\/10,
+[data-ui="minimal"] .bg-primary\/15,
+[data-ui="minimal"] .bg-primary\/5 {
+  background-color: var(--muted);
+}
+[data-ui="minimal"] .text-primary:not([data-slot="button"]):not([data-active]) {
+  color: var(--foreground);
+}
+
+/* Selo sem cor crua: texto cinza e um ponto. Status colorido (bg-amber…) fica. */
+[data-ui="minimal"] [data-slot="badge"] {
+  box-shadow: none;
+  font-weight: 500;
+}
+[data-ui="minimal"] [data-slot="badge"]:not([data-tone="cru"]) {
+  border-color: transparent;
+  background-color: transparent;
+  color: var(--muted-foreground);
+  gap: 0.35rem;
+  padding-left: 0.15rem;
+  padding-right: 0.35rem;
+}
+[data-ui="minimal"] [data-slot="badge"]:not([data-tone="cru"])::before {
   content: "";
-  position: fixed;
-  z-index: -1;
-  width: 50vw;
-  height: 50vw;
-  min-width: 440px;
-  min-height: 440px;
-  border-radius: 50%;
-  filter: blur(120px);
-  opacity: 0.16;
-  pointer-events: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--muted-foreground);
+  flex: none;
 }
-[data-ui="glass"].dark .glass-bg::before,
-[data-ui="glass"].dark .glass-bg::after,
-[data-ui="glass"] .dark .glass-bg::before,
-[data-ui="glass"] .dark .glass-bg::after {
-  opacity: 0.1;
+[data-ui="minimal"] [data-slot="badge"][data-variant="destructive"]:not([data-tone="cru"]) {
+  color: var(--destructive);
 }
-[data-ui="glass"] .glass-bg::before {
-  top: -22%;
-  left: -12%;
-  background: var(--grou-ciano);
-  animation: liquidA 40s ease-in-out infinite;
-}
-[data-ui="glass"] .glass-bg::after {
-  bottom: -25%;
-  right: -15%;
-  background: oklch(0.55 0.15 266);
-  animation: liquidB 48s ease-in-out infinite;
+[data-ui="minimal"] [data-slot="badge"][data-variant="destructive"]:not([data-tone="cru"])::before {
+  background: var(--destructive);
 }
 
-/* cartões e painéis: brancos, sem borda dura, sombra macia */
-[data-ui="glass"] .bg-card,
-[data-ui="glass"] .surface-panel {
-  border-color: var(--tint-border);
-  box-shadow: var(--shadow-soft);
+/* Campos: borda fina, sem sombra, foco no azul da marca. */
+[data-ui="minimal"] [data-slot="input"],
+[data-ui="minimal"] [data-slot="textarea"],
+[data-ui="minimal"] [data-slot="select-trigger"],
+[data-ui="minimal"] input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+[data-ui="minimal"] textarea,
+[data-ui="minimal"] select {
+  box-shadow: none;
+  border-color: var(--border);
+  background-color: var(--background);
 }
-[data-ui="glass"] .bg-popover {
-  box-shadow: 0 20px 50px -20px rgb(5 16 76 / 0.3);
-}
-
-/* campos: foco com anel ciano */
-[data-ui="glass"] input.border-input,
-[data-ui="glass"] textarea,
-[data-ui="glass"] select {
-  transition:
-    box-shadow 150ms,
-    border-color 150ms;
-}
-[data-ui="glass"] input.border-input:focus-visible,
-[data-ui="glass"] textarea:focus-visible,
-[data-ui="glass"] select:focus-visible {
-  border-color: var(--color-primary);
-  box-shadow: 0 0 0 4px oklch(0.821 0.077 188.5 / 0.4);
+[data-ui="minimal"] [data-slot="input"]:focus-visible,
+[data-ui="minimal"] [data-slot="textarea"]:focus-visible,
+[data-ui="minimal"] [data-slot="select-trigger"]:focus-visible,
+[data-ui="minimal"] input:focus-visible,
+[data-ui="minimal"] textarea:focus-visible,
+[data-ui="minimal"] select:focus-visible,
+[data-ui="minimal"] [data-slot="button"]:focus-visible {
+  outline: none;
+  border-color: var(--ring);
+  box-shadow: 0 0 0 3px color-mix(in oklch, var(--ring) 32%, transparent);
 }
 
-/* botão primário: azul profundo sólido, com sombra da própria cor */
-[data-ui="glass"] button.bg-primary,
-[data-ui="glass"] a.bg-primary {
-  box-shadow: var(--shadow-glow);
-  transition:
-    transform 150ms,
-    box-shadow 150ms,
-    background-color 150ms;
+/* Tabelas: linha de 1px e um pouco mais de ar. O popover guarda a sombra. */
+[data-ui="minimal"] [data-slot="table"] {
+  font-size: 13px;
 }
-[data-ui="glass"] button.bg-primary:hover,
-[data-ui="glass"] a.bg-primary:hover {
-  background-color: var(--brand-dark);
-  transform: translateY(-1px);
+[data-ui="minimal"] .data-table thead th {
+  font-size: 11px;
+  font-weight: 600;
 }
-[data-ui="glass"] button.bg-primary:active,
-[data-ui="glass"] a.bg-primary:active {
-  transform: translateY(0);
+[data-ui="minimal"] .data-table tbody td {
+  height: 44px;
+  border-bottom-color: var(--border);
+}
+[data-ui="minimal"] .bg-popover {
+  box-shadow: 0 12px 32px -16px rgb(0 0 0 / 0.28);
 }
 
-@media (prefers-reduced-motion: reduce) {
-  [data-ui="glass"] .glass-bg::before,
-  [data-ui="glass"] .glass-bg::after {
-    animation: none;
-  }
+/* Menu: borda fina, item ativo em azul, wordmark sem ciano. */
+[data-ui="minimal"] aside {
+  box-shadow: none;
+  border-color: var(--sidebar-border);
+  background-color: var(--sidebar);
 }
-@media (prefers-reduced-transparency: reduce) {
-  [data-ui="glass"] .bg-card,
-  [data-ui="glass"] .surface-panel,
-  [data-ui="glass"] .bg-popover {
-    backdrop-filter: none;
-    -webkit-backdrop-filter: none;
-  }
+[data-ui="minimal"] aside a {
+  border-radius: 0.5rem;
+}
+[data-ui="minimal"] aside a[data-active] {
+  background-color: var(--primary);
+  color: var(--primary-foreground);
+}
+[data-ui="minimal"] aside a[data-active] svg {
+  color: var(--primary-foreground);
+}
+[data-ui="minimal"] [data-slot="wordmark"] span {
+  color: var(--foreground);
+}
+[data-ui="minimal"] [data-slot="wordmark"] span + span {
+  color: var(--muted-foreground);
+}
+[data-ui="minimal"] [data-slot="busca"] {
+  border-radius: 0.5rem;
+  box-shadow: none;
+  background-color: var(--background);
+}
+[data-ui="minimal"] [data-slot="busca"]:hover {
+  border-color: var(--border);
+  color: var(--foreground);
+}
+[data-ui="minimal"] [data-slot="atalhos"] a[data-active],
+[data-ui="minimal"] [data-slot="atalhos"] a[data-active] svg {
+  color: var(--primary);
+  background-color: transparent;
 }
 
 /* ---------------------------------------------------------------------------

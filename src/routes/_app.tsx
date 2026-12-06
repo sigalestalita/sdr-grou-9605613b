@@ -72,6 +72,7 @@ import { NotificacoesBell } from "@/components/app-shell/notificacoes-bell";
 import { CsFollowUpNotifier } from "@/components/app-shell/cs-followup-notifier";
 import { useCurrentRole } from "@/lib/use-role";
 import { useRegistroDeUso } from "@/lib/use-registro-uso";
+import { useVisual } from "@/lib/use-visual";
 import { ACESSO_LOGS_USO, ACESSO_REVISAO_VALORES } from "@/lib/uso";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { TEAM_LABEL, teamForPath, type AppRole, type AppTeam } from "@/lib/teams";
@@ -346,8 +347,6 @@ const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
   },
 ];
 
-type NavStyle = "classico" | "flutuante";
-
 function isActive(item: NavItem, currentPath: string) {
   const prefixes = [item.to, ...(item.also ?? [])];
   return prefixes.some((p) => currentPath === p || currentPath.startsWith(`${p}/`));
@@ -365,7 +364,14 @@ function AppShell() {
    * menu continuava marcando a página anterior até outro motivo redesenhar.
    */
   const currentPath = useRouterState({ select: (s) => s.location.pathname });
-  useRegistroDeUso(user?.id, currentPath);
+  const searchStr = useRouterState({ select: (s) => s.location.searchStr ?? "" });
+  /*
+   * Visual: clássico (padrão, o sólido) ou minimalista. O vidro saiu — quem
+   * tinha "flutuante" gravado cai no clássico. ?visual=novo liga e grava
+   * neste navegador; a varinha do rodapé faz o mesmo.
+   */
+  const { visual, setVisual, pronto } = useVisual(searchStr);
+  useRegistroDeUso(user?.id, currentPath, pronto ? visual : null);
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>(() => {
     if (typeof window === "undefined") return {};
     try {
@@ -387,23 +393,6 @@ function AppShell() {
       }
       return next;
     });
-  // Visual do sistema: "flutuante" = vidro líquido no app inteiro (menu,
-  // cabeçalho, cartões, campos, botões — via [data-ui="glass"] no <html>);
-  // "classico" = o visual sólido de antes. Alternável na varinha do rodapé.
-  const [navStyle, setNavStyle] = useState<NavStyle>(() => {
-    if (typeof window === "undefined") return "flutuante";
-    return (window.localStorage.getItem("sidebar:style") as NavStyle | null) ?? "flutuante";
-  });
-  const glass = navStyle === "flutuante";
-  useEffect(() => {
-    if (typeof window === "undefined") return;
-    window.localStorage.setItem("sidebar:style", navStyle);
-    document.documentElement.dataset.ui = glass ? "glass" : "classic";
-    return () => {
-      delete document.documentElement.dataset.ui;
-    };
-  }, [navStyle, glass]);
-
   const [collapsed, setCollapsed] = useState<boolean>(() => {
     if (typeof window === "undefined") return false;
     return window.localStorage.getItem("sidebar:collapsed") === "1";
@@ -494,9 +483,7 @@ function AppShell() {
             : "h-9 gap-3 px-3 text-[14px]"
         } ${
           active
-            ? glass
-              ? "glass-item-active font-semibold"
-              : "bg-sidebar-accent font-semibold text-sidebar-foreground"
+            ? "bg-sidebar-accent font-semibold text-sidebar-foreground"
             : "text-sidebar-foreground/75 hover:bg-sidebar-accent hover:text-sidebar-foreground"
         }`}
       >
@@ -518,7 +505,7 @@ function AppShell() {
     // painéis (Inbox, Cadência, Visão geral) ganham altura definida para rolar
     // cada coluna por conta própria em vez de arrastar a página inteira. dvh e
     // não vh porque no iOS a barra do Safari some ao rolar e o vh pula junto.
-    <div className={`flex h-[100dvh] overflow-hidden bg-surface ${glass ? "glass-bg" : ""}`}>
+    <div className="flex h-[100dvh] overflow-hidden bg-surface">
       {/* Fundo da gaveta: fecha ao tocar fora, como todo menu de celular. */}
       {drawer && (
         <button
@@ -530,7 +517,7 @@ function AppShell() {
       <aside
         className={`${collapsed ? "w-[248px] md:w-[96px]" : "w-[248px]"} shrink-0 text-sidebar-foreground flex flex-col fixed inset-y-0 left-0 z-50 border-r border-sidebar-border bg-sidebar pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] shadow-2xl transition-transform duration-200 md:static md:z-auto md:translate-x-0 md:pt-0 md:pb-0 md:shadow-none md:transition-[width] md:duration-150 ${
           drawer ? "translate-x-0" : "-translate-x-full"
-        } ${glass ? "md:glass-nav md:m-4 md:mr-0 md:h-[calc(100dvh-2rem)] md:rounded-[24px]" : ""}`}
+        }`}
       >
         <div
           className={`h-16 shrink-0 flex items-center justify-between gap-2 ${menuRecolhido ? "px-2" : "px-4"}`}
@@ -549,7 +536,10 @@ function AppShell() {
             {!menuRecolhido && (
               <>
                 <span aria-hidden className="h-[22px] w-px shrink-0 bg-sidebar-border" />
-                <span className="flex flex-col whitespace-nowrap text-[11px] leading-[1.15] font-bold tracking-[0.22em]">
+                <span
+                  data-slot="wordmark"
+                  className="flex flex-col whitespace-nowrap text-[11px] leading-[1.15] font-bold tracking-[0.22em]"
+                >
                   <span className="text-primary">COMPASS</span>
                   <span className="text-[#4fa79d] dark:text-[#88d5ce]/80">CRM</span>
                 </span>
@@ -642,14 +632,21 @@ function AppShell() {
           </div>
           <div className={`mt-1 flex items-center gap-1 ${menuRecolhido ? "flex-col" : ""}`}>
             <button
-              onClick={() => setNavStyle(glass ? "classico" : "flutuante")}
-              title={glass ? "Usar visual clássico" : "Usar visual de vidro (liquid glass)"}
-              className="rounded-md px-1.5 py-1.5 text-sidebar-foreground/70 transition-colors hover:bg-sidebar-accent hover:text-sidebar-foreground"
+              type="button"
+              onClick={() => setVisual(visual === "minimal" ? "classico" : "minimal")}
+              aria-pressed={visual === "minimal"}
+              title={
+                visual === "minimal"
+                  ? "Voltar ao visual clássico"
+                  : "Ligar o visual minimalista (teste)"
+              }
+              className="flex h-8 items-center gap-1.5 rounded-md px-1.5 text-sidebar-foreground/70 transition-colors hover:bg-sidebar-accent hover:text-sidebar-foreground"
             >
-              {glass ? (
-                <PanelLeft className="h-4 w-4" strokeWidth={1.75} />
-              ) : (
-                <Wand2 className="h-4 w-4" strokeWidth={1.75} />
+              <Wand2 className="h-4 w-4 shrink-0" strokeWidth={1.75} />
+              {!menuRecolhido && (
+                <span className="text-[11px]">
+                  {visual === "minimal" ? "Clássico" : "Visual novo"}
+                </span>
               )}
             </button>
             <ThemeToggle
@@ -671,11 +668,7 @@ function AppShell() {
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header
-          className={`flex h-12 shrink-0 items-center gap-3 border-b border-border bg-background px-4 pt-[env(safe-area-inset-top)] [height:calc(3rem+env(safe-area-inset-top))] md:pt-0 md:[height:3rem] ${
-            glass ? "md:glass-bar md:z-10 md:mx-4 md:mt-4 md:rounded-full" : ""
-          }`}
-        >
+        <header className="flex h-12 shrink-0 items-center gap-3 border-b border-border bg-background px-4 pt-[env(safe-area-inset-top)] [height:calc(3rem+env(safe-area-inset-top))] md:pt-0 md:[height:3rem]">
           <button
             onClick={() => setDrawer(true)}
             aria-label="Abrir menu"
@@ -685,6 +678,7 @@ function AppShell() {
           </button>
           <button
             onClick={() => palette.setOpen(true)}
+            data-slot="busca"
             className="flex h-8 w-full max-w-md items-center gap-2 rounded-full border border-border bg-surface px-3 text-[13px] text-muted-foreground transition-colors hover:border-primary/40 hover:text-foreground"
           >
             <Search className="h-3.5 w-3.5" strokeWidth={1.75} />
@@ -700,11 +694,7 @@ function AppShell() {
             <NotificacoesBell />
           </div>
         </header>
-        <main
-          className={`min-h-0 flex-1 overflow-auto pb-[calc(3.5rem+env(safe-area-inset-bottom))] md:pb-0 ${
-            glass ? "md:px-4 md:pb-4 md:pt-4" : ""
-          }`}
-        >
+        <main className="min-h-0 flex-1 overflow-auto pb-[calc(3.5rem+env(safe-area-inset-bottom))] md:pb-0">
           {blocked ? (
             <div className="grid min-h-full place-items-center p-8">
               <div className="max-w-md rounded-lg border border-border bg-background p-6 text-center">
@@ -741,7 +731,10 @@ function AppShell() {
 
         {/* Barra inferior: o que a pessoa mais usa fica a um toque, e o quinto
             botão abre o menu inteiro — nada fica inalcançável. */}
-        <nav className="fixed inset-x-0 bottom-0 z-30 flex items-stretch border-t border-border bg-background pb-[env(safe-area-inset-bottom)] md:hidden">
+        <nav
+          data-slot="atalhos"
+          className="fixed inset-x-0 bottom-0 z-30 flex items-stretch border-t border-border bg-background pb-[env(safe-area-inset-bottom)] md:hidden"
+        >
           {atalhosMobile.map((n) => {
             const Icon = n.icon;
             const active = isActive(n, currentPath);
@@ -749,6 +742,7 @@ function AppShell() {
               <Link
                 key={n.to}
                 to={n.to}
+                data-active={active || undefined}
                 className={`flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 py-2 text-[10px] transition-colors ${
                   active ? "text-primary" : "text-muted-foreground"
                 }`}

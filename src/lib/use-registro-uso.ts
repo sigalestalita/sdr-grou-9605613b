@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { registrarUso } from "@/lib/uso.functions";
 import { MAX_ROTA, MINUTOS_POR_SINAL } from "@/lib/uso";
+import { rotaComVisual, type Visual } from "@/lib/visual";
 
 /*
  * Grava o uso de quem está logado: a entrada (uma por aba/sessão do
@@ -20,11 +21,20 @@ function novoId(): string {
       );
 }
 
-export function useRegistroDeUso(userId: string | null | undefined, rota: string) {
+export function useRegistroDeUso(
+  userId: string | null | undefined,
+  rota: string,
+  // null enquanto o visual ainda não foi lido do navegador, para não gravar
+  // a primeira tela duas vezes (uma sem a marca e outra com).
+  visual: Visual | null,
+) {
   const registrar = useServerFn(registrarUso);
   const sessao = useRef<string | null>(null);
   const ultimaRota = useRef<string | null>(null);
   const ultimaInteracao = useRef(Date.now());
+  const entradaPendente = useRef(false);
+  const visualRef = useRef(visual);
+  visualRef.current = visual;
 
   const enviar = (tipo: "entrada" | "pagina" | "ativo", r: string | null) => {
     if (!sessao.current) return;
@@ -58,17 +68,26 @@ export function useRegistroDeUso(userId: string | null | undefined, rota: string
       /* sem storage: vale para esta carga da página */
     }
     ultimaRota.current = null;
-    enviar("entrada", window.location.pathname);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    entradaPendente.current = true;
   }, [userId]);
+
+  // entrada: uma por sessão, já com a marca do visual quando ele estiver lido
+  useEffect(() => {
+    if (!userId || !sessao.current || !visual || !entradaPendente.current) return;
+    entradaPendente.current = false;
+    enviar("entrada", rotaComVisual(window.location.pathname, visual));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [userId, visual]);
 
   // cada tela aberta (a mesma rota seguida conta uma vez)
   useEffect(() => {
-    if (!userId || !sessao.current || ultimaRota.current === rota) return;
-    ultimaRota.current = rota;
-    enviar("pagina", rota);
+    if (!userId || !sessao.current || !visual) return;
+    const marcada = rotaComVisual(rota, visual);
+    if (ultimaRota.current === marcada) return;
+    ultimaRota.current = marcada;
+    enviar("pagina", marcada);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [userId, rota]);
+  }, [userId, rota, visual]);
 
   // sinal de ativo
   useEffect(() => {
@@ -81,7 +100,9 @@ export function useRegistroDeUso(userId: string | null | undefined, rota: string
     const timer = window.setInterval(() => {
       if (document.visibilityState !== "visible") return;
       if (Date.now() - ultimaInteracao.current > INTERVALO_MS) return;
-      enviar("ativo", window.location.pathname);
+      const modo = visualRef.current;
+      if (!modo) return;
+      enviar("ativo", rotaComVisual(window.location.pathname, modo));
     }, INTERVALO_MS);
     return () => {
       for (const e of eventos) window.removeEventListener(e, mexeu);

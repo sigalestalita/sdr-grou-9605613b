@@ -26,6 +26,8 @@ const PADROES = TELAS.filter((t) => t.rota.startsWith("/"))
 
 /** Nome da tela como aparece no menu, ou a própria rota quando não há nome. */
 export function rotuloDaRota(rota: string | null | undefined): string {
-  const r = (rota ?? "").split(/[?#]/)[0] || "/";
+  // ·novo marca a rota gravada quando o visual minimalista está ligado.
+  // O nome da tela continua o mesmo, para /uso não virar uma rota crua.
+  const r = (rota ?? "").split(/[?#]/)[0].replace(/·novo$/u, "") || "/";
   return PADROES.find((p) => p.re.test(r))?.nome ?? r;
 }

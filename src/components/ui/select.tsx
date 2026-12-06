@@ -23,6 +23,7 @@ const SelectTrigger = React.forwardRef<
       className,
     )}
     {...props}
+    data-slot="select-trigger"
   >
     {children}
     <SelectPrimitive.Icon asChild>
