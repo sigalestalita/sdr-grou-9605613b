@@ -209,11 +209,20 @@ export async function syncRdClientsToCs(opts?: {
     cnpj: string | null;
     rd_org_id: string | null;
     mesclado_em: string | null;
+    provenance: unknown;
   }>((from, to) =>
     supabaseAdmin
       .from("cs_clients")
-      .select("client_uid, nome_empresa, cnpj, rd_org_id, mesclado_em")
+      .select("client_uid, nome_empresa, cnpj, rd_org_id, mesclado_em, provenance")
       .range(from, to),
+  );
+
+  // Ficha ativada ou desativada à mão no Compass (provenance.ativo = "manual"):
+  // o RD não reativa. Ex.: empresa marcada "Cliente" no RD sem venda de verdade.
+  const ativoManual = new Set(
+    (existing ?? [])
+      .filter((c) => (c.provenance as { ativo?: unknown } | null)?.ativo === "manual")
+      .map((c) => c.client_uid),
   );
 
   // Ficha mesclada em outra: quem a encontrar no RD vai para a ficha que ficou
@@ -266,9 +275,10 @@ export async function syncRdClientsToCs(opts?: {
     }
 
     if (uid) {
+      const { ativo: _ativoDoRd, ...semAtivo } = patch;
       const { error } = await supabaseAdmin
         .from("cs_clients")
-        .update(patch as never)
+        .update((ativoManual.has(uid) ? semAtivo : patch) as never)
         .eq("client_uid", uid);
       if (error) result.errors.push(`${nome}: ${error.message}`);
       else {
