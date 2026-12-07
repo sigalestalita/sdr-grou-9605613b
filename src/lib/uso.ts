@@ -22,6 +22,19 @@ export function podeRevisarValores(email: string | null | undefined): boolean {
   return !!email && ACESSO_REVISAO_VALORES.includes(email.trim().toLowerCase());
 }
 
+/**
+ * Quem vê o filtro "Atendimento" (aguardando/passou por uma pessoa) na caixa
+ * do WhatsApp. Lista de e-mails, pedido da Talita em 07/12/2026.
+ */
+export const ACESSO_FILTRO_HUMANO_WHATSAPP = [
+  "talita.sigales@grougp.com.br",
+  "mariana@grougp.com.br",
+];
+
+export function podeVerFiltroHumanoWhatsapp(email: string | null | undefined): boolean {
+  return !!email && ACESSO_FILTRO_HUMANO_WHATSAPP.includes(email.trim().toLowerCase());
+}
+
 export const MINUTOS_POR_SINAL = 5;
 export const MAX_ROTA = 300;
 

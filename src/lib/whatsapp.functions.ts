@@ -121,7 +121,15 @@ export const listConversations = createServerFn({ method: "GET" })
     let rows: Array<
       Awaited<ReturnType<typeof novaConsulta>>["data"] extends Array<infer R> | null ? R : never
     > = [];
+    // Filtro de atendimento humano: só para a lista de e-mails (src/lib/uso.ts).
+    let filtroHumano = false;
     if (data?.humano && data.pessoaId) {
+      const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+      const { podeVerFiltroHumanoWhatsapp } = await import("@/lib/uso");
+      const { data: eu } = await supabaseAdmin.auth.admin.getUserById(userId);
+      filtroHumano = podeVerFiltroHumanoWhatsapp(eu.user?.email);
+    }
+    if (filtroHumano && data?.humano && data.pessoaId) {
       const { conversasDaPessoa } = await import("./whatsapp/conversas-da-pessoa.server");
       const ids = [...(await conversasDaPessoa(supabase, data.pessoaId, data.humano))];
       for (let i = 0; i < ids.length; i += 100) {
