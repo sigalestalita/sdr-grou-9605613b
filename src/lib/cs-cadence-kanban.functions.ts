@@ -215,6 +215,10 @@ export const fixarSemanaCs = createServerFn({ method: "POST" })
       for (const r of (emp.data ?? []) as Array<{ uid: string | null }>)
         if (r.uid) consultorias.add(r.uid);
     }
+    // Empresa que não é cliente (base não renovada, lead) também não ocupa vaga.
+    const { empresasForaDaCarteira } = await import("@/lib/cs/carteira-ativa.server");
+    for (const uid of await empresasForaDaCarteira(context.supabase, uidsGravados))
+      consultorias.add(uid);
     const jaTem = new Set(
       ((existentes ?? []) as Array<{ client_uid: string }>).map((e) => e.client_uid),
     );
