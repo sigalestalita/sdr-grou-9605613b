@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  creditosDoItem,
   blocos,
   juntarSecoes,
   modelosDosItens,
@@ -142,5 +143,21 @@ describe("markdown simples", () => {
       { t: "txt", v: " em " },
       { t: "link", v: "https://x.com/a" },
     ]);
+  });
+});
+
+describe("creditosDoItem", () => {
+  it("lê os créditos pelo nome do produto", () => {
+    expect(creditosDoItem("LICENÇA 50")).toBe(50);
+    expect(creditosDoItem("Licença PDA 90.000")).toBe(90000);
+    expect(creditosDoItem("LICENÇA OURO (50 créditos)")).toBe(50);
+    expect(creditosDoItem("Pacote Adicional 10 PDA - Licença PDA 15")).toBe(10);
+    expect(creditosDoItem("Pacote Adic. 10 PDA - Licença Prata (15)")).toBe(10);
+    expect(creditosDoItem("Recarga 20", 2)).toBe(40);
+  });
+  it("faixa ou item sem número não mostra crédito", () => {
+    expect(creditosDoItem("LICENÇA BRONZE (05 A 09)")).toBeNull();
+    expect(creditosDoItem("CERTIFICAÇÃO PDA")).toBeNull();
+    expect(creditosDoItem("DG CRÉDITOS (1 A 1.000)")).toBeNull();
   });
 });

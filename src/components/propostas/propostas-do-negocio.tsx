@@ -801,6 +801,9 @@ function GerarPropostaDialog({
   const [pagamento, setPagamento] = useState("");
   const [validade, setValidade] = useState(10);
   const [obs, setObs] = useState("");
+  // Texto próprio desta proposta (vazio = o do modelo principal).
+  const [introTexto, setIntroTexto] = useState("");
+  const [condTexto, setCondTexto] = useState("");
   const [pdf, setPdf] = useState<File | null>(null);
   const { anexar, progresso } = useAnexarApresentacao();
   // Apresentação: da apresentação comercial (acervo, com valores editáveis) ou PDF próprio.
@@ -830,6 +833,8 @@ function GerarPropostaDialog({
       const dias = ate ? Math.round((ate.getTime() - emitida.getTime()) / 86400000) : NaN;
       setValidade(Number.isFinite(dias) && dias > 0 ? dias : data.validadeDias);
       setObs(editar.conteudo.observacoes ?? "");
+      setIntroTexto(editar.conteudo.textoEditado?.introducao ?? "");
+      setCondTexto(editar.conteudo.textoEditado?.condicoes ?? "");
       return;
     }
     const r = lerRascunhoProposta(sessionStorage.getItem(chaveRascunhoProposta(dealId)));
@@ -856,6 +861,8 @@ function GerarPropostaDialog({
         pagamento,
         validadeDias: validade,
         observacoes: obs,
+        introducao: introTexto,
+        condicoes: condTexto,
       };
       if (editar) {
         await editarFn({ data: { id: editar.id, ...comum } });
@@ -1048,6 +1055,13 @@ function GerarPropostaDialog({
               <Label className="text-[11px]">Observações (aparecem na proposta)</Label>
               <Textarea rows={3} value={obs} onChange={(e) => setObs(e.target.value)} />
             </div>
+            <TextoDaProposta
+              modelo={data.modelos.find((m) => m.id === modelos[0]) ?? null}
+              intro={introTexto}
+              cond={condTexto}
+              setIntro={setIntroTexto}
+              setCond={setCondTexto}
+            />
             {(!editar || editar.status === "rascunho") && (
               <div className="space-y-2">
                 <Label className="text-[11px]">
@@ -1258,5 +1272,69 @@ export function SeloDesfecho({ d }: { d: PropostaLista["desfecho"] }) {
     >
       {d.tipo === "ganha" ? "Ganha" : "Perdida"}
     </span>
+  );
+}
+
+/**
+ * Introdução e condições gerais desta proposta. Em branco, vale o texto do
+ * modelo principal; "Editar" copia o texto do modelo para mexer só nesta.
+ * {{pagamento}} e {{validade}} continuam sendo trocados.
+ */
+function TextoDaProposta({
+  modelo,
+  intro,
+  cond,
+  setIntro,
+  setCond,
+}: {
+  modelo: { introducao: string; condicoes: string } | null;
+  intro: string;
+  cond: string;
+  setIntro: (v: string) => void;
+  setCond: (v: string) => void;
+}) {
+  const campos = [
+    { rotulo: "Introdução", valor: intro, set: setIntro, doModelo: modelo?.introducao ?? "" },
+    { rotulo: "Condições gerais", valor: cond, set: setCond, doModelo: modelo?.condicoes ?? "" },
+  ];
+  return (
+    <div className="space-y-2 rounded-md border p-2.5">
+      <p className="text-[11px] text-muted-foreground">
+        Texto da proposta. Em branco, usa o do modelo. Variáveis como {"{{pagamento}}"} e{" "}
+        {"{{validade}}"} são trocadas sozinhas.
+      </p>
+      {campos.map((c) => (
+        <div key={c.rotulo} className="space-y-1">
+          <div className="flex items-center justify-between">
+            <Label className="text-[11px]">{c.rotulo}</Label>
+            {c.valor ? (
+              <button
+                type="button"
+                className="text-[11px] text-muted-foreground underline"
+                onClick={() => c.set("")}
+              >
+                Voltar ao do modelo
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="text-[11px] underline"
+                disabled={!c.doModelo}
+                onClick={() => c.set(c.doModelo)}
+              >
+                Editar nesta proposta
+              </button>
+            )}
+          </div>
+          {c.valor ? (
+            <Textarea rows={4} value={c.valor} onChange={(e) => c.set(e.target.value)} />
+          ) : (
+            <p className="whitespace-pre-line rounded bg-muted/50 px-2 py-1.5 text-[11.5px] text-muted-foreground">
+              {c.doModelo || "O modelo não tem este texto."}
+            </p>
+          )}
+        </div>
+      ))}
+    </div>
   );
 }

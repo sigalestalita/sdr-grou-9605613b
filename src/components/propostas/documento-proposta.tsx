@@ -1,5 +1,12 @@
 import grouLogo from "@/assets/grou-logo.png";
-import { blocos, dataBr, moedaBr, trechos, type ConteudoProposta } from "@/lib/propostas/render";
+import {
+  blocos,
+  creditosDoItem,
+  dataBr,
+  moedaBr,
+  trechos,
+  type ConteudoProposta,
+} from "@/lib/propostas/render";
 
 /*
  * A proposta como o cliente vê: mesma estrutura do PDF do RD (faixa colorida,
@@ -56,7 +63,13 @@ export function DocumentoProposta({
         <tbody>
           {c.itens.map((i, idx) => (
             <tr key={idx} className="border-b border-[#eee] align-top">
-              <td className="py-3 pr-2 font-semibold text-[#222]">{i.nome}</td>
+              <td className="py-3 pr-2 font-semibold text-[#222]">
+                {i.nome}
+                <CreditoUnitario
+                  creditos={i.creditos ?? creditosDoItem(i.nome, i.quantidade)}
+                  subtotal={i.subtotal}
+                />
+              </td>
               <td className="px-2 py-3 text-center tabular-nums">
                 {i.quantidade.toLocaleString("pt-BR")}
               </td>
@@ -177,5 +190,15 @@ function Inline({ linha }: { linha: string }) {
         ),
       )}
     </>
+  );
+}
+
+/** Licença ou pacote PDA: quantos créditos e quanto sai cada um (já com desconto). */
+function CreditoUnitario({ creditos, subtotal }: { creditos: number | null; subtotal: number }) {
+  if (!creditos || subtotal <= 0) return null;
+  return (
+    <span className="block text-[11px] font-normal text-[#666]">
+      {creditos.toLocaleString("pt-BR")} créditos · {moedaBr(subtotal / creditos)} por crédito
+    </span>
   );
 }

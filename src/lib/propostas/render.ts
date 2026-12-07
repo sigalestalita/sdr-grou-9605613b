@@ -32,6 +32,8 @@ export type ItemProposta = {
   desconto_rotulo: string;
   subtotal: number;
   recorrencia: string;
+  /** Créditos PDA do item (licença, pacote, recarga), quando o nome diz quantos. */
+  creditos?: number | null;
 };
 
 /** Apresentação em slides (imagens 16:9, na ordem) que aparece no topo da página do cliente. */
@@ -79,6 +81,8 @@ export type ConteudoProposta = {
   codigosNfse: string[];
   /** Opcional: propostas antigas não têm. */
   apresentacao?: Apresentacao;
+  /** Texto escrito à mão nesta proposta (no lugar do texto do modelo), com as variáveis. */
+  textoEditado?: { introducao?: string; condicoes?: string };
   /** Preenchido na importação do RD Station CRM. */
   origem?: "rd" | "compass";
   rd_proposal_id?: string | null;
@@ -171,6 +175,9 @@ export type DadosProposta = {
   validadeDias: number;
   pagamento: string;
   observacoes: string;
+  /** Texto próprio desta proposta; vazio = o do modelo principal. */
+  introducao?: string | null;
+  condicoes?: string | null;
   impostos: number;
   negocio: string;
   cliente: ConteudoProposta["cliente"];
@@ -209,6 +216,7 @@ export function montarConteudo(modelos: ModeloTexto[], d: DadosProposta): Conteu
       desconto_rotulo: rotulo,
       subtotal: totalItem(i),
       recorrencia: REC[i.recorrencia ?? "unico"] ?? "Único",
+      creditos: creditosDoItem(i.nome, Number(i.quantidade) || 0),
     };
   });
   const bruto = centavos(d.itens.reduce((s, i) => s + brutoItem(i), 0));
@@ -232,6 +240,13 @@ export function montarConteudo(modelos: ModeloTexto[], d: DadosProposta): Conteu
   };
   const t = (s: string) => trocarVariaveis(s, valores);
 
+  const introProposta = d.introducao?.trim() ? d.introducao : principal.introducao;
+  const condProposta = d.condicoes?.trim() ? d.condicoes : principal.condicoes;
+  const textoEditado = {
+    ...(d.introducao?.trim() ? { introducao: d.introducao } : {}),
+    ...(d.condicoes?.trim() ? { condicoes: d.condicoes } : {}),
+  };
+
   let rodape = principal.rodape;
   for (const m of modelos.slice(1)) rodape = m.rodape ? juntarSemRepetir(rodape, m.rodape) : rodape;
 
@@ -243,8 +258,8 @@ export function montarConteudo(modelos: ModeloTexto[], d: DadosProposta): Conteu
     pagamento: d.pagamento,
     cliente: d.cliente,
     executivo: d.executivo,
-    introducao: t(principal.introducao),
-    condicoes: t(principal.condicoes),
+    introducao: t(introProposta),
+    condicoes: t(condProposta),
     itens,
     totais: {
       bruto,
@@ -261,7 +276,34 @@ export function montarConteudo(modelos: ModeloTexto[], d: DadosProposta): Conteu
     observacoes: d.observacoes.trim(),
     modelos: modelos.map((m) => ({ id: m.id, nome: m.nome, versao: m.versao })),
     codigosNfse: [...new Set(modelos.map((m) => m.codigo_nfse).filter((c): c is string => !!c))],
+    ...(Object.keys(textoEditado).length ? { textoEditado } : {}),
   };
+}
+
+/**
+ * Quantos créditos PDA o item dá, pelo nome do produto: "LICENÇA 50",
+ * "Licença PDA 90.000", "LICENÇA OURO (50 créditos)", "Pacote Adicional 10 PDA
+ * - Licença PDA 15" (10), "Recarga 20". Vezes a quantidade. Faixa ("05 A 09")
+ * e item que não diz o número devolvem null.
+ */
+export function creditosDoItem(nome: string, quantidade = 1): number | null {
+  const n = (nome || "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase();
+  const num = (s: string) => Number(s.replace(/\./g, ""));
+  let c: number | null = null;
+  const m1 = /(\d[\d.]*)\s*creditos?\b/.exec(n);
+  const m2 = /pacote adic(?:ional|\.)?\s*(\d[\d.]*)/.exec(n);
+  const m3 = /\brecarga\s*(?:de\s*)?(\d[\d.]*)/.exec(n);
+  const m4 = /^\s*licenca(?:\s+pda)?\s+(\d[\d.]*)\s*$/.exec(n);
+  if (m2) c = num(m2[1]);
+  else if (m1) c = num(m1[1]);
+  else if (m3) c = num(m3[1]);
+  else if (m4) c = num(m4[1]);
+  if (!c || !Number.isFinite(c) || c <= 0) return null;
+  const q = Number(quantidade) || 1;
+  return c * Math.max(q, 1);
 }
 
 /**

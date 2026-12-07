@@ -418,6 +418,9 @@ export const GerarPropostaSchema = z.object({
   pagamento: z.string().trim().max(400),
   validadeDias: z.number().int().min(1).max(365),
   observacoes: z.string().max(4000).default(""),
+  /** Texto próprio da proposta (vazio = o do modelo). */
+  introducao: z.string().max(4000).optional(),
+  condicoes: z.string().max(4000).optional(),
 });
 export type GerarPropostaInput = z.infer<typeof GerarPropostaSchema>;
 
@@ -469,6 +472,8 @@ async function construirConteudo(db: SupabaseClient, userId: string, data: Gerar
     validadeDias: data.validadeDias,
     pagamento: data.pagamento,
     observacoes: data.observacoes,
+    introducao: data.introducao ?? null,
+    condicoes: data.condicoes ?? null,
     impostos: Number(d.valor_impostos ?? 0),
     negocio: String(d.nome ?? ""),
     cliente: {
@@ -587,7 +592,7 @@ export const dadosParaProposta = createServerFn({ method: "GET" })
           .eq("deal_id", data.dealId),
         db
           .from("proposta_modelos")
-          .select("id, nome, padrao, validade_dias")
+          .select("id, nome, padrao, validade_dias, introducao, condicoes")
           .eq("ativo", true)
           .order("ordem"),
         db
@@ -646,6 +651,8 @@ export const dadosParaProposta = createServerFn({ method: "GET" })
       nome: string;
       padrao: boolean;
       validade_dias: number;
+      introducao: string;
+      condicoes: string;
     }>;
     const padrao = ms.find((m) => m.padrao)?.id ?? ms[0]?.id ?? null;
     const sugeridos = modelosDosItens(
