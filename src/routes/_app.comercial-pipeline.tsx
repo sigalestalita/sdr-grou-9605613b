@@ -67,7 +67,7 @@ import {
 import { toast } from "sonner";
 
 export const Route = createFileRoute("/_app/comercial-pipeline")({
-  component: PipelinePage,
+  component: () => <PipelinePage />,
   head: () => ({ meta: [{ title: "Pipeline comercial | Grou Compass" }] }),
 });
 
@@ -167,9 +167,14 @@ const COR_TIPO: Record<string, string> = {
  * up sell, indicação) tem jornada própria. "Todos" junta os funis de Vendas
  * e quebra cada coluna pelo tipo de venda.
  */
-function PipelinePage() {
+/**
+ * `meuPipeline`: o item "Pipeline" do menu Comercial (pedido dos executivos,
+ * 07/12/2026) — abre sempre na visão "Meu pipeline" (os negócios da pessoa em
+ * todos os funis de Vendas) e no kanban, com a escolha de vista guardada à parte.
+ */
+export function PipelinePage({ meuPipeline = false }: { meuPipeline?: boolean } = {}) {
   const irParaNegocio = useNavigate();
-  const [vista, setVista] = useVistaDoQuadro("comercial");
+  const [vista, setVista] = useVistaDoQuadro(meuPipeline ? "comercial-meu" : "comercial");
   const fn = useServerFn(listComercialDeals);
   const fnFiltro = useServerFn(interpretarFiltroDoPipeline);
   const [pipelineId, setPipelineId] = useState<string | undefined>(undefined);
@@ -203,6 +208,19 @@ function PipelinePage() {
     setFiltros({ ...filtrosVazios(), ...(f.filtros ?? {}) });
   };
   useEffect(() => {
+    if (!visaoId && user?.id && meuPipeline) {
+      const minha =
+        visoes.views.find((v) => v.id === "meu") ??
+        visoes.views.find(
+          (v) =>
+            v.filters.executivo === "eu" &&
+            (v.filters.funil ?? "todos") === "todos" &&
+            (v.filters.tipo ?? "todos") === "todos",
+        ) ??
+        VISOES_PADRAO[0];
+      aplicarVisao(minha);
+      return;
+    }
     if (!visaoId && user?.id && visoes.views[0]) aplicarVisao(visoes.views[0]);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [visaoId, user?.id, visoes.views]);
