@@ -1,4 +1,6 @@
 import type { CsSignal } from "@/lib/cs-types";
+import { inicioDoDiaSP } from "@/lib/datas-sp";
+import { diaEmSaoPaulo, diasUteisEntre, somarDiasUteis } from "./dias-uteis";
 
 /**
  * Motor de cadência do Playbook CS — Sinaleira GROU v2.
@@ -436,10 +438,16 @@ export function computeCadence(input: CadenceInput): CadencePlan {
       dueAt = new Date(now).toISOString();
       overdueDays = interval;
     } else {
-      const dueTime = new Date(input.lastContactAt).getTime() + interval * DAY;
-      dueAt = new Date(dueTime).toISOString();
-      overdueDays = Math.floor((now.getTime() - dueTime) / DAY);
-      due = overdueDays >= 0;
+      // O intervalo do playbook é em dias úteis (pula fim de semana e feriado),
+      // no calendário de São Paulo — não em blocos de 24h em UTC.
+      const contato = diaEmSaoPaulo(new Date(input.lastContactAt));
+      const hoje = diaEmSaoPaulo(now);
+      const vencimento = contato ? somarDiasUteis(contato, interval) : "";
+      if (contato && hoje && vencimento) {
+        dueAt = new Date(inicioDoDiaSP(vencimento)).toISOString();
+        overdueDays = diasUteisEntre(vencimento, hoje);
+        due = hoje >= vencimento;
+      }
     }
   }
 
