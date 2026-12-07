@@ -142,7 +142,18 @@ export const getCsCadence = createServerFn({ method: "GET" })
       c["tipo_lead"] === "consultoria" || consultoriasPelaEmpresa.has(String(c["client_uid"]))
         ? "consultoria"
         : (c["tipo_lead"] as string | null);
+    /*
+     * Ficha ativa de empresa que não é cliente (base não renovada = inativo no
+     * RD, ou lead/oportunidade) não entra no quadro: a Marisol SA, inativa,
+     * virou card na agenda da Marcela (07/12/2026).
+     */
+    const { empresasForaDaCarteira } = await import("@/lib/cs/carteira-ativa.server");
+    const foraDaCarteira = await empresasForaDaCarteira(
+      supabase,
+      todosOsClientes.map((c) => String(c["client_uid"])),
+    );
     const clients = todosOsClientes.filter((c) => {
+      if (foraDaCarteira.has(String(c["client_uid"]))) return false;
       const tipo = tipoEfetivo(c);
       if (data.tipo === "all") return tipo !== "consultoria";
       return tipo === data.tipo;

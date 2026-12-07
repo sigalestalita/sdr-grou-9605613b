@@ -257,7 +257,7 @@ BEGIN
   RETURN n;
 END $$;
 
-REVOKE ALL ON FUNCTION public.trocar_responsavel(text, text[], uuid, text) FROM PUBLIC, anon;
-GRANT EXECUTE ON FUNCTION public.trocar_responsavel(text, text[], uuid, text) TO authenticated, service_role;
+REVOKE ALL ON FUNCTION public.trocar_responsavel(text, text[], text, uuid, text) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.trocar_responsavel(text, text[], text, uuid, text) TO authenticated, service_role;
 
 NOTIFY pgrst, 'reload schema';
