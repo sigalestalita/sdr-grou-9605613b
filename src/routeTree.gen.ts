@@ -28,6 +28,7 @@ import { Route as AppComercialRouteImport } from './routes/_app.comercial'
 import { Route as AppComercialAgendaRouteImport } from './routes/_app.comercial-agenda'
 import { Route as AppComercialAnaliseRouteImport } from './routes/_app.comercial-analise'
 import { Route as AppComercialMetasRouteImport } from './routes/_app.comercial-metas'
+import { Route as AppComercialMeuPipelineRouteImport } from './routes/_app.comercial-meu-pipeline'
 import { Route as AppComercialPipelineRouteImport } from './routes/_app.comercial-pipeline'
 import { Route as AppComercialPrevisaoRouteImport } from './routes/_app.comercial-previsao'
 import { Route as AppComissaoRouteImport } from './routes/_app.comissao'
@@ -242,6 +243,11 @@ const AppComercialAnaliseRoute = AppComercialAnaliseRouteImport.update({
 const AppComercialMetasRoute = AppComercialMetasRouteImport.update({
   id: '/comercial-metas',
   path: '/comercial-metas',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppComercialMeuPipelineRoute = AppComercialMeuPipelineRouteImport.update({
+  id: '/comercial-meu-pipeline',
+  path: '/comercial-meu-pipeline',
   getParentRoute: () => AppRoute,
 } as any)
 const AppComercialPipelineRoute = AppComercialPipelineRouteImport.update({
@@ -904,6 +910,7 @@ export interface FileRoutesByFullPath {
   '/comercial-agenda': typeof AppComercialAgendaRoute
   '/comercial-analise': typeof AppComercialAnaliseRoute
   '/comercial-metas': typeof AppComercialMetasRoute
+  '/comercial-meu-pipeline': typeof AppComercialMeuPipelineRoute
   '/comercial-pipeline': typeof AppComercialPipelineRoute
   '/comercial-previsao': typeof AppComercialPrevisaoRoute
   '/comissao': typeof AppComissaoRoute
@@ -1045,6 +1052,7 @@ export interface FileRoutesByTo {
   '/comercial-agenda': typeof AppComercialAgendaRoute
   '/comercial-analise': typeof AppComercialAnaliseRoute
   '/comercial-metas': typeof AppComercialMetasRoute
+  '/comercial-meu-pipeline': typeof AppComercialMeuPipelineRoute
   '/comercial-pipeline': typeof AppComercialPipelineRoute
   '/comercial-previsao': typeof AppComercialPrevisaoRoute
   '/comissao': typeof AppComissaoRoute
@@ -1186,6 +1194,7 @@ export interface FileRoutesById {
   '/_app/comercial-agenda': typeof AppComercialAgendaRoute
   '/_app/comercial-analise': typeof AppComercialAnaliseRoute
   '/_app/comercial-metas': typeof AppComercialMetasRoute
+  '/_app/comercial-meu-pipeline': typeof AppComercialMeuPipelineRoute
   '/_app/comercial-pipeline': typeof AppComercialPipelineRoute
   '/_app/comercial-previsao': typeof AppComercialPrevisaoRoute
   '/_app/comissao': typeof AppComissaoRoute
@@ -1329,6 +1338,7 @@ export interface FileRouteTypes {
     | '/comercial-agenda'
     | '/comercial-analise'
     | '/comercial-metas'
+    | '/comercial-meu-pipeline'
     | '/comercial-pipeline'
     | '/comercial-previsao'
     | '/comissao'
@@ -1470,6 +1480,7 @@ export interface FileRouteTypes {
     | '/comercial-agenda'
     | '/comercial-analise'
     | '/comercial-metas'
+    | '/comercial-meu-pipeline'
     | '/comercial-pipeline'
     | '/comercial-previsao'
     | '/comissao'
@@ -1610,6 +1621,7 @@ export interface FileRouteTypes {
     | '/_app/comercial-agenda'
     | '/_app/comercial-analise'
     | '/_app/comercial-metas'
+    | '/_app/comercial-meu-pipeline'
     | '/_app/comercial-pipeline'
     | '/_app/comercial-previsao'
     | '/_app/comissao'
@@ -1925,6 +1937,13 @@ declare module '@tanstack/react-router' {
       path: '/comercial-metas'
       fullPath: '/comercial-metas'
       preLoaderRoute: typeof AppComercialMetasRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/comercial-meu-pipeline': {
+      id: '/_app/comercial-meu-pipeline'
+      path: '/comercial-meu-pipeline'
+      fullPath: '/comercial-meu-pipeline'
+      preLoaderRoute: typeof AppComercialMeuPipelineRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/comercial-pipeline': {
@@ -2862,6 +2881,7 @@ interface AppRouteChildren {
   AppComercialAgendaRoute: typeof AppComercialAgendaRoute
   AppComercialAnaliseRoute: typeof AppComercialAnaliseRoute
   AppComercialMetasRoute: typeof AppComercialMetasRoute
+  AppComercialMeuPipelineRoute: typeof AppComercialMeuPipelineRoute
   AppComercialPipelineRoute: typeof AppComercialPipelineRoute
   AppComercialPrevisaoRoute: typeof AppComercialPrevisaoRoute
   AppComissaoRoute: typeof AppComissaoRoute
@@ -2931,6 +2951,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppComercialAgendaRoute: AppComercialAgendaRoute,
   AppComercialAnaliseRoute: AppComercialAnaliseRoute,
   AppComercialMetasRoute: AppComercialMetasRoute,
+  AppComercialMeuPipelineRoute: AppComercialMeuPipelineRoute,
   AppComercialPipelineRoute: AppComercialPipelineRoute,
   AppComercialPrevisaoRoute: AppComercialPrevisaoRoute,
   AppComissaoRoute: AppComissaoRoute,

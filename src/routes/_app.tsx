@@ -158,9 +158,11 @@ const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
         team: "comercial",
         roles: ["executivo"],
       },
+      // "Pipeline" dos executivos: os negócios da pessoa em todos os funis, no
+      // kanban (como o Pipeline do SDR). "Negócios", no topo, é a mesma tela.
       {
-        to: "/comercial-pipeline",
-        label: "Pipeline de negócios",
+        to: "/comercial-meu-pipeline",
+        label: "Pipeline",
         icon: KanbanIcon,
         team: "comercial",
         roles: ["executivo"],
