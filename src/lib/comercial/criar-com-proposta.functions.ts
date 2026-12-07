@@ -5,7 +5,11 @@ import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { modelosDosItens } from "@/lib/propostas/render";
 import { addDias } from "@/lib/propostas/render";
 import { hojeSP, inicioDoDiaSP } from "@/lib/datas-sp";
-import { GerarPropostaSchema, gerarPropostaNucleo } from "@/lib/propostas.functions";
+import {
+  CreditoEditadoSchema,
+  GerarPropostaSchema,
+  gerarPropostaNucleo,
+} from "@/lib/propostas.functions";
 import { CriarNegocioSchema, criarNegocioNucleo } from "@/lib/comercial-negocio.functions";
 import {
   diasDeValidade,
@@ -25,6 +29,7 @@ const AjusteSchema = z.object({
   pagamento: z.string().trim().max(400).default(""),
   validadeDias: z.number().int().min(1).max(365).default(10),
   observacoes: z.string().max(4000).default(""),
+  creditosItens: z.array(CreditoEditadoSchema.nullable()).max(200).optional(),
 });
 
 /**
@@ -153,6 +158,7 @@ export const criarNegocioEProposta = createServerFn({ method: "POST" })
       pagamento: "",
       validadeDias: 10,
       observacoes: "",
+      creditosItens: undefined,
     };
     return executarCriacao({
       criar: () =>
@@ -184,6 +190,7 @@ export const criarNegocioEProposta = createServerFn({ method: "POST" })
               pagamento: ajuste.pagamento,
               validadeDias: ajuste.validadeDias,
               observacoes: ajuste.observacoes,
+              creditosItens: ajustePedido.creditosItens,
             });
             const proposta = await gerarPropostaNucleo(db, context.userId, dados);
             if (!data.proximoPasso) {

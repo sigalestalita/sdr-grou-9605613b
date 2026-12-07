@@ -32,8 +32,17 @@ export type ItemProposta = {
   desconto_rotulo: string;
   subtotal: number;
   recorrencia: string;
-  /** Créditos PDA do item (licença, pacote, recarga), quando o nome diz quantos. */
+  /** Créditos PDA do item (licença, pacote, recarga): do nome do produto ou editado. */
   creditos?: number | null;
+  /** Valor por crédito escrito à mão (vazio = subtotal ÷ créditos). */
+  valor_credito?: number | null;
+};
+
+/** Créditos e valor por crédito de um item, escritos à mão na proposta. */
+export type CreditoEditado = {
+  nome: string;
+  creditos: number | null;
+  valorCredito: number | null;
 };
 
 /** Apresentação em slides (imagens 16:9, na ordem) que aparece no topo da página do cliente. */
@@ -83,6 +92,8 @@ export type ConteudoProposta = {
   apresentacao?: Apresentacao;
   /** Texto escrito à mão nesta proposta (no lugar do texto do modelo), com as variáveis. */
   textoEditado?: { introducao?: string; condicoes?: string };
+  /** Créditos editados à mão, por item (para reabrir a edição preenchida). */
+  creditosEditados?: CreditoEditado[];
   /** Preenchido na importação do RD Station CRM. */
   origem?: "rd" | "compass";
   rd_proposal_id?: string | null;
@@ -178,6 +189,8 @@ export type DadosProposta = {
   /** Texto próprio desta proposta; vazio = o do modelo principal. */
   introducao?: string | null;
   condicoes?: string | null;
+  /** Créditos/valor por crédito escritos à mão, na ordem dos itens. */
+  creditosItens?: Array<CreditoEditado | null> | null;
   impostos: number;
   negocio: string;
   cliente: ConteudoProposta["cliente"];
@@ -200,7 +213,12 @@ export function montarConteudo(modelos: ModeloTexto[], d: DadosProposta): Conteu
   if (modelos.length === 0) throw new Error("Escolha um modelo de proposta");
   const [principal] = modelos;
 
-  const itens: ItemProposta[] = d.itens.map((i) => {
+  const editados = alinharCreditos(
+    d.itens.map((i) => i.nome),
+    d.creditosItens ?? [],
+  );
+  const itens: ItemProposta[] = d.itens.map((i, idx) => {
+    const ed = editados[idx];
     const desc = descontoItem(i);
     const rotulo =
       desc === 0
@@ -216,7 +234,8 @@ export function montarConteudo(modelos: ModeloTexto[], d: DadosProposta): Conteu
       desconto_rotulo: rotulo,
       subtotal: totalItem(i),
       recorrencia: REC[i.recorrencia ?? "unico"] ?? "Único",
-      creditos: creditosDoItem(i.nome, Number(i.quantidade) || 0),
+      creditos: ed?.creditos ?? creditosDoItem(i.nome, Number(i.quantidade) || 0),
+      valor_credito: ed?.valorCredito ?? null,
     };
   });
   const bruto = centavos(d.itens.reduce((s, i) => s + brutoItem(i), 0));
@@ -277,7 +296,49 @@ export function montarConteudo(modelos: ModeloTexto[], d: DadosProposta): Conteu
     modelos: modelos.map((m) => ({ id: m.id, nome: m.nome, versao: m.versao })),
     codigosNfse: [...new Set(modelos.map((m) => m.codigo_nfse).filter((c): c is string => !!c))],
     ...(Object.keys(textoEditado).length ? { textoEditado } : {}),
+    ...(editados.some(Boolean)
+      ? { creditosEditados: editados.filter((e): e is CreditoEditado => !!e) }
+      : {}),
   };
+}
+
+/**
+ * Casa os créditos editados com os itens: pela posição quando o nome bate,
+ * senão pelo primeiro editado ainda livre com o mesmo nome. Item sem nada
+ * editado fica null.
+ */
+export function alinharCreditos(
+  nomes: string[],
+  editados: Array<CreditoEditado | null>,
+): Array<CreditoEditado | null> {
+  const chave = (s: string) => s.trim().toLowerCase();
+  const usados = new Set<number>();
+  const valido = (e: CreditoEditado | null | undefined): e is CreditoEditado =>
+    !!e && (e.creditos != null || e.valorCredito != null);
+  return nomes.map((nome, i) => {
+    const naPosicao = editados[i];
+    if (valido(naPosicao) && !usados.has(i) && chave(naPosicao.nome) === chave(nome)) {
+      usados.add(i);
+      return naPosicao;
+    }
+    const j = editados.findIndex(
+      (e, k) => !usados.has(k) && valido(e) && chave(e.nome) === chave(nome),
+    );
+    if (j < 0) return null;
+    usados.add(j);
+    return editados[j];
+  });
+}
+
+/** Valor por crédito mostrado: o escrito à mão, ou subtotal ÷ créditos. */
+export function valorPorCredito(i: {
+  subtotal: number;
+  creditos?: number | null;
+  valor_credito?: number | null;
+}): number | null {
+  if (i.valor_credito != null && i.valor_credito >= 0) return i.valor_credito;
+  if (!i.creditos || i.subtotal <= 0) return null;
+  return i.subtotal / i.creditos;
 }
 
 /**
@@ -286,6 +347,13 @@ export function montarConteudo(modelos: ModeloTexto[], d: DadosProposta): Conteu
  * - Licença PDA 15" (10), "Recarga 20". Vezes a quantidade. Faixa ("05 A 09")
  * e item que não diz o número devolvem null.
  */
+const CREDITOS_PARTNER: Record<string, number> = {
+  prata: 15,
+  ouro: 50,
+  esmeralda: 100,
+  safira: 250,
+};
+
 export function creditosDoItem(nome: string, quantidade = 1): number | null {
   const n = (nome || "")
     .normalize("NFD")
@@ -294,13 +362,18 @@ export function creditosDoItem(nome: string, quantidade = 1): number | null {
   const num = (s: string) => Number(s.replace(/\./g, ""));
   let c: number | null = null;
   const m1 = /(\d[\d.]*)\s*creditos?\b/.exec(n);
-  const m2 = /pacote adic(?:ional|\.)?\s*(\d[\d.]*)/.exec(n);
+  // "Pacote Adicional 10 PDA ..." (RD) e "PACOTE 10 - LIC. 50" (tabela 2026).
+  const m2 = /\bpacote(?:\s+adic(?:ional|\.)?)?\s+(\d[\d.]*)/.exec(n);
   const m3 = /\brecarga\s*(?:de\s*)?(\d[\d.]*)/.exec(n);
-  const m4 = /^\s*licenca(?:\s+pda)?\s+(\d[\d.]*)\s*$/.exec(n);
+  // "LICENÇA 50", "Licença PDA 90.000", "LICENÇA DIAMANTE 350".
+  const m4 = /^\s*licenca(?:\s+(?:pda|diamante))?\s+(\d[\d.]*)\s*$/.exec(n);
+  // Partner da tabela 2026 sem número no nome.
+  const m5 = /^\s*licenca\s+(prata|ouro|esmeralda|safira)\s*$/.exec(n);
   if (m2) c = num(m2[1]);
   else if (m1) c = num(m1[1]);
   else if (m3) c = num(m3[1]);
   else if (m4) c = num(m4[1]);
+  else if (m5) c = CREDITOS_PARTNER[m5[1]] ?? null;
   if (!c || !Number.isFinite(c) || c <= 0) return null;
   const q = Number(quantidade) || 1;
   return c * Math.max(q, 1);

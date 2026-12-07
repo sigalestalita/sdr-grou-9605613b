@@ -33,9 +33,17 @@ import {
   salvarAvisosEmails,
   type PropostaLista,
 } from "@/lib/propostas.functions";
-import { dataBr, moedaBr, STATUS_PROPOSTA, type Apresentacao } from "@/lib/propostas/render";
+import {
+  alinharCreditos,
+  dataBr,
+  moedaBr,
+  STATUS_PROPOSTA,
+  type Apresentacao,
+  type CreditoEditado,
+} from "@/lib/propostas/render";
 import { propostasParaBasear } from "@/lib/propostas/basear.functions";
 import { EditorDeItens, useItensDoNegocio } from "@/components/catalogo/editor-de-itens";
+import { CreditosDosItens } from "@/components/propostas/creditos-dos-itens";
 import { getItensNegocio } from "@/lib/catalogo.functions";
 import { totalItem } from "@/lib/catalogo/itens";
 import {
@@ -804,6 +812,7 @@ function GerarPropostaDialog({
   // Texto próprio desta proposta (vazio = o do modelo principal).
   const [introTexto, setIntroTexto] = useState("");
   const [condTexto, setCondTexto] = useState("");
+  const [creditosItens, setCreditosItens] = useState<Array<CreditoEditado | null>>([]);
   const [pdf, setPdf] = useState<File | null>(null);
   const { anexar, progresso } = useAnexarApresentacao();
   // Apresentação: da apresentação comercial (acervo, com valores editáveis) ou PDF próprio.
@@ -835,6 +844,12 @@ function GerarPropostaDialog({
       setObs(editar.conteudo.observacoes ?? "");
       setIntroTexto(editar.conteudo.textoEditado?.introducao ?? "");
       setCondTexto(editar.conteudo.textoEditado?.condicoes ?? "");
+      setCreditosItens(
+        alinharCreditos(
+          itens.linhas.map((l) => l.nome),
+          editar.conteudo.creditosEditados ?? [],
+        ),
+      );
       return;
     }
     const r = lerRascunhoProposta(sessionStorage.getItem(chaveRascunhoProposta(dealId)));
@@ -863,6 +878,10 @@ function GerarPropostaDialog({
         observacoes: obs,
         introducao: introTexto,
         condicoes: condTexto,
+        creditosItens: alinharCreditos(
+          itens.linhas.map((l) => l.nome),
+          creditosItens.filter((c): c is CreditoEditado => !!c),
+        ),
       };
       if (editar) {
         await editarFn({ data: { id: editar.id, ...comum } });
@@ -1055,6 +1074,11 @@ function GerarPropostaDialog({
               <Label className="text-[11px]">Observações (aparecem na proposta)</Label>
               <Textarea rows={3} value={obs} onChange={(e) => setObs(e.target.value)} />
             </div>
+            <CreditosDosItens
+              linhas={itens.linhas}
+              valor={creditosItens}
+              onChange={setCreditosItens}
+            />
             <TextoDaProposta
               modelo={data.modelos.find((m) => m.id === modelos[0]) ?? null}
               intro={introTexto}

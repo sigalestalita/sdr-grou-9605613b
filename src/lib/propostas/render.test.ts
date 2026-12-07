@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  alinharCreditos,
+  valorPorCredito,
   creditosDoItem,
   blocos,
   juntarSecoes,
@@ -159,5 +161,26 @@ describe("creditosDoItem", () => {
     expect(creditosDoItem("LICENÇA BRONZE (05 A 09)")).toBeNull();
     expect(creditosDoItem("CERTIFICAÇÃO PDA")).toBeNull();
     expect(creditosDoItem("DG CRÉDITOS (1 A 1.000)")).toBeNull();
+  });
+});
+
+describe("créditos da tabela 2026 e editados", () => {
+  it("lê pacote 10, Diamante e Partner sem número", () => {
+    expect(creditosDoItem("PACOTE 10 - LIC. 50")).toBe(10);
+    expect(creditosDoItem("PACOTE 10 - LIC. DIAMANTE 350")).toBe(10);
+    expect(creditosDoItem("LICENÇA DIAMANTE 350")).toBe(350);
+    expect(creditosDoItem("LICENÇA PRATA")).toBe(15);
+    expect(creditosDoItem("LICENÇA OURO")).toBe(50);
+    expect(creditosDoItem("LICENÇA BRONZE")).toBeNull();
+  });
+  it("casa o editado pelo nome e usa o valor escrito à mão", () => {
+    const ed = alinharCreditos(
+      ["LICENÇA 50", "CERTIFICAÇÃO PDA"],
+      [null, { nome: "LICENÇA 50", creditos: 60, valorCredito: 150 }],
+    );
+    expect(ed[0]).toEqual({ nome: "LICENÇA 50", creditos: 60, valorCredito: 150 });
+    expect(ed[1]).toBeNull();
+    expect(valorPorCredito({ subtotal: 9702, creditos: 50 })).toBeCloseTo(194.04);
+    expect(valorPorCredito({ subtotal: 9702, creditos: 50, valor_credito: 150 })).toBe(150);
   });
 });
