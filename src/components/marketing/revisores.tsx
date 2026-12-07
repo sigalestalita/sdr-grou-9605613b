@@ -161,11 +161,11 @@ export function PainelRevisores({
                       <Button
                         size="sm"
                         variant="ghost"
-                        title="Reenviar link por e-mail (gera um link novo; o anterior deixa de valer)"
+                        title="Reenviar link por e-mail (os links já enviados continuam valendo)"
                         disabled={acao.isPending}
                         onClick={() =>
                           window.confirm(
-                            `Reenviar o link para ${r.nome} (${r.email})? Um link novo é gerado e o anterior deixa de valer. Comentários e aprovações continuam.`,
+                            `Reenviar o link para ${r.nome} (${r.email})? Os links já enviados continuam valendo, e comentários e aprovações continuam.`,
                           ) &&
                           acao.mutate({ revisor_id: r.id, acao: "novo_link", enviar_email: true })
                         }
@@ -175,11 +175,11 @@ export function PainelRevisores({
                       <Button
                         size="sm"
                         variant="ghost"
-                        title="Gerar link novo para copiar (o anterior deixa de valer)"
+                        title="Gerar link para copiar (os já enviados continuam valendo)"
                         disabled={acao.isPending}
                         onClick={() =>
                           window.confirm(
-                            `Gerar um link novo para ${r.nome}? O link anterior deixa de valer.`,
+                            `Gerar um link para copiar para ${r.nome}? Os links já enviados continuam valendo; para bloquear, desative o revisor.`,
                           ) && acao.mutate({ revisor_id: r.id, acao: "novo_link" })
                         }
                       >
@@ -256,7 +256,7 @@ export function PainelRevisores({
             <div className="space-y-3 text-sm">
               <p className="text-muted-foreground">
                 Cada link é pessoal. Ele só aparece agora; depois, use "Reenviar por e-mail" ou gere
-                outro (o anterior deixa de valer).
+                outro (os já enviados continuam valendo).
               </p>
               {links.map((l) => (
                 <div key={l.link} className="space-y-1">

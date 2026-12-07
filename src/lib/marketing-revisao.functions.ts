@@ -129,16 +129,13 @@ export async function revisorAcaoNucleo(ctx: CtxNucleo, data: z.infer<typeof Rev
     return { link: null, enviado: false };
   }
   if (rev.revogado_em) throw new Error("Este revisor foi desativado.");
-  const token = s.novoToken();
-  await db
-    .from("mkt_plano_revisores")
-    .update({ token_hash: s.hashToken(token) })
-    .eq("id", rev.id);
+  // Link novo sem derrubar os já enviados (o anterior fica no evento).
+  const { token, hashAnterior } = await s.trocarLinkDoRevisor(db, rev.id);
   await s.evento(db, {
     plano_id: rev.plano_id,
     revisor_id: rev.id,
     tipo: "novo_link",
-    detalhe: { por: ctx.userId },
+    detalhe: { por: ctx.userId, hash_anterior: hashAnterior },
   });
   const enviado = data.enviar_email
     ? await s.enviarLink(db, await s.carregarPlano(db, rev.plano_id), rev, token, "reenvio")

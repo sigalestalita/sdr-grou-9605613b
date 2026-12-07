@@ -217,6 +217,44 @@ async function taxasRecentes(db: SupabaseClient) {
   );
 }
 
+/**
+ * Link novo para o revisor sem derrubar os já enviados: o código anterior fica
+ * guardado no evento ("hash_anterior") e a página pública ainda aceita. Só
+ * desativar o revisor ou o fim do prazo bloqueiam o acesso.
+ */
+export async function trocarLinkDoRevisor(
+  db: SupabaseClient,
+  revisorId: string,
+): Promise<{ token: string; hashAnterior: string | null }> {
+  const { data } = await db
+    .from("mkt_plano_revisores")
+    .select("token_hash")
+    .eq("id", revisorId)
+    .maybeSingle();
+  const token = novoToken();
+  await db
+    .from("mkt_plano_revisores")
+    .update({ token_hash: hashToken(token) })
+    .eq("id", revisorId);
+  return { token, hashAnterior: (data as { token_hash: string } | null)?.token_hash ?? null };
+}
+
+/** Id do revisor de um link antigo (trocado depois): procura o código nos eventos. */
+export async function revisorDeLinkAntigo(
+  db: SupabaseClient,
+  token: string,
+): Promise<string | null> {
+  const { data } = await db
+    .from("mkt_revisor_eventos")
+    .select("revisor_id")
+    .in("tipo", ["novo_link", "reenviado"])
+    .eq("detalhe->>hash_anterior", hashToken(token))
+    .order("created_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  return (data as { revisor_id: string | null } | null)?.revisor_id ?? null;
+}
+
 export async function evento(
   db: SupabaseClient,
   e: {
@@ -378,7 +416,7 @@ export async function enviarLink(
 /**
  * Depois de salvar o plano: compara a versão de cada peça com a que cada
  * revisor viu. Peça decidida que mudou volta a pendente, o revisor recebe um
- * link novo (o antigo deixa de valer) e o plano deixa de estar "aprovado
+ * link novo (o antigo continua valendo) e o plano deixa de estar "aprovado
  * pelos solicitantes".
  */
 export async function sincronizarRevisoes(planoId: string) {
@@ -466,18 +504,15 @@ export async function sincronizarRevisoes(planoId: string) {
       algumMudou = true;
     }
     if (precisaReenviar(r) || (r.novas.length && rev.status === "aprovou")) {
-      // Link novo por e-mail: só guardamos o hash, então não dá para reenviar o antigo.
-      const token = novoToken();
-      await db
-        .from("mkt_plano_revisores")
-        .update({ token_hash: hashToken(token) })
-        .eq("id", rev.id);
+      // Link novo por e-mail (só guardamos o hash, então não dá para reenviar o
+      // antigo). O antigo continua valendo: o hash dele fica no evento.
+      const { token, hashAnterior } = await trocarLinkDoRevisor(db, rev.id);
       if (await enviarLink(db, plano, rev, token, "mudou")) reenviados++;
       await evento(db, {
         plano_id: planoId,
         revisor_id: rev.id,
         tipo: "reenviado",
-        detalhe: { motivo: "peca_mudou" },
+        detalhe: { motivo: "peca_mudou", hash_anterior: hashAnterior },
       });
     }
   }
