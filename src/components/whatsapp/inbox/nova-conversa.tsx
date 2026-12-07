@@ -31,6 +31,7 @@ export function NovaConversaDialog({
   const criar = useServerFn(getOrCreateConversationForLead);
   const [q, setQ] = useState("");
   const [termo, setTermo] = useState("");
+  const [mostrarArquivados, setMostrarArquivados] = useState(false);
 
   useEffect(() => {
     const t = setTimeout(() => setTermo(q.trim()), 300);
@@ -45,8 +46,8 @@ export function NovaConversaDialog({
   }, [aberto]);
 
   const { data, isFetching } = useQuery({
-    queryKey: ["wa-v2-busca-lead", termo],
-    queryFn: () => buscar({ data: { q: termo } }),
+    queryKey: ["wa-v2-busca-lead", termo, mostrarArquivados],
+    queryFn: () => buscar({ data: { q: termo, incluirArquivados: mostrarArquivados } }),
     enabled: aberto && termo.length >= 2,
   });
 
@@ -83,6 +84,14 @@ export function NovaConversaDialog({
           aria-label="Buscar lead"
           autoFocus
         />
+        <label className="flex items-center gap-2 text-[12px] text-muted-foreground">
+          <input
+            type="checkbox"
+            checked={mostrarArquivados}
+            onChange={(e) => setMostrarArquivados(e.target.checked)}
+          />
+          Mostrar arquivados
+        </label>
         <div className="max-h-64 overflow-y-auto">
           {termo.length < 2 && (
             <p className="px-1 py-6 text-center text-xs text-muted-foreground">

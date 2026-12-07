@@ -40,6 +40,7 @@ export function CommandPalette({
 }) {
   const navigate = useNavigate();
   const [query, setQuery] = useState("");
+  const [mostrarArquivados, setMostrarArquivados] = useState(false);
   const buscar = useServerFn(buscaGlobal);
   // ordem em que os grupos aparecem para quem busca
   const TIPOS: Array<[ResultadoBusca["tipo"], string]> = [
@@ -53,8 +54,8 @@ export function CommandPalette({
 
   // Consulta o banco em vez de baixar o kanban inteiro para filtrar aqui.
   const { data, isFetching } = useQuery({
-    queryKey: ["busca-global", termo],
-    queryFn: () => buscar({ data: { q: termo } }),
+    queryKey: ["busca-global", termo, mostrarArquivados],
+    queryFn: () => buscar({ data: { q: termo, incluirArquivados: mostrarArquivados } }),
     enabled: open && termo.length >= 2,
     staleTime: 30_000,
   });
@@ -88,6 +89,14 @@ export function CommandPalette({
         value={query}
         onValueChange={setQuery}
       />
+      <label className="flex items-center gap-2 border-b px-3 py-1.5 text-[12px] text-muted-foreground">
+        <input
+          type="checkbox"
+          checked={mostrarArquivados}
+          onChange={(e) => setMostrarArquivados(e.target.checked)}
+        />
+        Mostrar arquivados
+      </label>
       <CommandList>
         <CommandEmpty>
           {termo.length < 2

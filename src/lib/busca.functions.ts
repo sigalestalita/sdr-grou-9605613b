@@ -21,6 +21,8 @@ export type ResultadoBusca = {
   titulo: string;
   subtitulo: string | null;
   to: string;
+  /** Contato com ativo = false ou lead com oculto_sdr. Só vem com incluirArquivados. */
+  arquivado?: boolean;
 };
 
 /** Escapa o que o PostgREST trata como curinga ou separador. */
@@ -30,17 +32,27 @@ function termoSeguro(q: string): string {
 
 export const buscaGlobal = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d) => z.object({ q: z.string().min(2).max(120) }).parse(d))
+  .inputValidator((d) =>
+    z
+      .object({
+        q: z.string().min(2).max(120),
+        /** Contatos com ativo = false e leads oculto_sdr. Padrão: escondidos. */
+        incluirArquivados: z.boolean().optional(),
+      })
+      .parse(d),
+  )
   .handler(async ({ data, context }) => {
     const { supabase } = context;
     const termo = termoSeguro(data.q);
     if (termo.length < 2) return { resultados: [] as ResultadoBusca[] };
     const alvo = `%${termo}%`;
+    const incluirArquivados = data.incluirArquivados === true;
 
     const [leads, empresas, clientes, contatos, negocios] = await Promise.all([
       supabase
         .from("leads")
         .select("id, name, company_name, email, position")
+        .eq("oculto_sdr", false)
         .or(`name.ilike.${alvo},company_name.ilike.${alvo},email.ilike.${alvo}`)
         .limit(6),
       // Também pelo nome antigo: a empresa renomeada no RD continua sendo achada.
@@ -59,7 +71,7 @@ export const buscaGlobal = createServerFn({ method: "GET" })
       // Contato da empresa (quem participa da reunião, não só quem virou lead).
       supabase
         .from("contacts")
-        .select("id, nome, email, cargo, company_id, companies:company_id(nome)")
+        .select("id, nome, email, cargo, company_id, ativo, companies:company_id(nome)")
         .or(`nome.ilike.${alvo},email.ilike.${alvo}`)
         .eq("ativo", true)
         .limit(6),
@@ -76,21 +88,31 @@ export const buscaGlobal = createServerFn({ method: "GET" })
     const resultados: ResultadoBusca[] = [];
 
     /*
-     * Leads fora do kanban (base de marketing do RD, cards antigos) não
-     * aparecem na consulta normal: a regra de acesso esconde para o kanban
-     * não pesar. A busca procura neles também, com a chave do servidor.
+     * Lead com oculto_sdr (base de marketing, card antigo) e contato com
+     * ativo = false ficam de fora. "Mostrar arquivados" é que os traz, e a
+     * leitura do lead oculto usa a chave do servidor porque a RLS esconde.
      */
     const visiveis = leads.data ?? [];
     let foraDoKanban: typeof visiveis = [];
-    if (visiveis.length < 6) {
+    let contatosArquivados: NonNullable<typeof contatos.data> = [];
+    if (incluirArquivados) {
       const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-      const { data: ocultos } = await supabaseAdmin
-        .from("leads")
-        .select("id, name, company_name, email, position")
-        .eq("oculto_sdr", true)
-        .or(`name.ilike.${alvo},company_name.ilike.${alvo},email.ilike.${alvo}`)
-        .limit(6 - visiveis.length);
-      foraDoKanban = (ocultos ?? []) as typeof visiveis;
+      const [ocultos, inativos] = await Promise.all([
+        supabaseAdmin
+          .from("leads")
+          .select("id, name, company_name, email, position")
+          .eq("oculto_sdr", true)
+          .or(`name.ilike.${alvo},company_name.ilike.${alvo},email.ilike.${alvo}`)
+          .limit(6),
+        supabase
+          .from("contacts")
+          .select("id, nome, email, cargo, company_id, ativo, companies:company_id(nome)")
+          .or(`nome.ilike.${alvo},email.ilike.${alvo}`)
+          .eq("ativo", false)
+          .limit(6),
+      ]);
+      foraDoKanban = (ocultos.data ?? []) as typeof visiveis;
+      contatosArquivados = inativos.data ?? [];
     }
 
     for (const l of visiveis) {
@@ -112,11 +134,12 @@ export const buscaGlobal = createServerFn({ method: "GET" })
         subtitulo:
           [
             [l.company_name, l.position].filter(Boolean).join(" · ") || (l.email as string),
-            "fora do kanban",
+            "arquivado",
           ]
             .filter(Boolean)
             .join(" · ") || null,
         to: `/lead/${l.id}`,
+        arquivado: true,
       });
     }
 
@@ -136,16 +159,23 @@ export const buscaGlobal = createServerFn({ method: "GET" })
     }
 
     const nomeDaEmpresa = (x: unknown) => (x as { nome?: string | null } | null)?.nome ?? null;
-    for (const c of contatos.data ?? []) {
+    for (const c of [...(contatos.data ?? []), ...contatosArquivados]) {
+      const arquivado = c.ativo === false;
       resultados.push({
         tipo: "contato",
         id: c.id as string,
         titulo: (c.nome as string) || (c.email as string) || "Contato sem nome",
         subtitulo:
-          [nomeDaEmpresa(c.companies), c.cargo as string | null, c.email as string | null]
+          [
+            nomeDaEmpresa(c.companies),
+            c.cargo as string | null,
+            c.email as string | null,
+            arquivado ? "arquivado" : null,
+          ]
             .filter(Boolean)
             .join(" · ") || null,
         to: c.company_id ? `/empresas/${c.company_id}` : "/contatos",
+        arquivado,
       });
     }
 

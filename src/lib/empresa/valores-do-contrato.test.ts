@@ -36,6 +36,15 @@ describe("valores do contrato", () => {
     expect(t.propostas).toBe(1750.25);
   });
 
+  it("negócio arquivado não entra em nenhum total", () => {
+    const t = valoresDoContrato([
+      { status: "won", valor: 1879, arquivado: "2026-12-07T00:00:00Z" },
+      { status: "won", valor: 500 },
+      { status: "open", valor: 100, arquivado: true },
+    ]);
+    expect(t).toEqual({ vendido: 500, propostas: 500 });
+  });
+
   it("negócio de exemplo não entra em nenhum total", () => {
     const t = valoresDoContrato([
       { status: "won", valor: 9000, exemplo: true },

@@ -54,7 +54,7 @@ const DEAL_COLS =
   "id, nome, company_id, executivo_user_id, owner_user_id, sdr_user_id, pipeline_id, stage_id, status, amount, temperatura, fonte, campanha, reuniao_em, agendado_em, closed_at, ordem_compra_em, proposta_aceita_em, faturado_em, cs_entregue_em, adm_checked_at, esteira, lost_reason, created_at, congelado_ate, congelado_motivo";
 
 /** O kanban ordena por atualização; a coluna não entra no DEAL_COLS das outras telas. */
-const COLS_DO_KANBAN = `${DEAL_COLS}, tipo_venda, updated_at, proximo_passo, proximo_passo_em, companies:company_id(id, nome), contato:contact_id(id, nome, cargo)`;
+const COLS_DO_KANBAN = `${DEAL_COLS}, tipo_venda, updated_at, proximo_passo, proximo_passo_em, companies:company_id(id, nome), contato:contact_id(id, nome, cargo, ativo)`;
 
 /** Data que caracteriza a venda ganha, na regra da gestora. */
 export function dataGanho(d: Pick<DealRow, "status" | "ordem_compra_em" | "closed_at">) {

@@ -20,6 +20,8 @@ export type NegocioDoContrato = {
   valor: number | string | null;
   /** Registro de demonstração (`deals.exemplo`): não é venda da empresa. */
   exemplo?: boolean | null;
+  /** Negócio arquivado na mescla (`deals.arquivado_em`): não conta como venda. */
+  arquivado?: boolean | string | null;
 };
 
 export type ValoresDoContrato = {
@@ -41,7 +43,7 @@ export function valoresDoContrato(negocios: readonly NegocioDoContrato[]): Valor
   let vendido = 0;
   let propostas = 0;
   for (const n of negocios) {
-    if (n.exemplo) continue;
+    if (n.exemplo || n.arquivado) continue;
     const valor = valorNumerico(n.valor);
     if (valor == null) continue;
     propostas += valor;

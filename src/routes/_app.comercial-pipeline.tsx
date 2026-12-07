@@ -91,8 +91,13 @@ type Deal = {
   congelado_ate?: string | null;
   congelado_motivo?: string | null;
   companies?: { id: string; nome: string | null } | null;
-  /** Contato principal da negociação. */
-  contato?: { id: string; nome: string | null; cargo: string | null } | null;
+  /** Contato principal da negociação. Inativo continua no card, marcado. */
+  contato?: {
+    id: string;
+    nome: string | null;
+    cargo: string | null;
+    ativo?: boolean | null;
+  } | null;
 };
 
 type Stage = {
@@ -826,10 +831,17 @@ function Cartao({ deal, nome, cor }: { deal: Deal; nome?: string; cor?: string }
       {deal.contato?.nome && (
         <p
           className="flex items-center gap-1 truncate text-[11px] text-muted-foreground"
-          title={[deal.contato.nome, deal.contato.cargo].filter(Boolean).join(" · ")}
+          title={[
+            deal.contato.nome,
+            deal.contato.cargo,
+            deal.contato.ativo === false ? "arquivado" : null,
+          ]
+            .filter(Boolean)
+            .join(" · ")}
         >
           <UserRound className="h-3 w-3 shrink-0" />
           {deal.contato.nome}
+          {deal.contato.ativo === false ? " · arquivado" : ""}
         </p>
       )}
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[10px] text-muted-foreground">

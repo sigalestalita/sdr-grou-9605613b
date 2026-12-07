@@ -2,6 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { desfechoDaProposta, tituloDaProposta } from "@/lib/propostas/titulo";
+import { dataCriacaoDoNegocio, dataFechamentoDoNegocio } from "@/lib/empresa/data-original";
 
 /*
  * Uma ficha por empresa, para todos os times.
@@ -74,14 +75,14 @@ async function tudoDaEmpresaHandler(
       sb
         .from("companies")
         .select(
-          "id, nome, cnpj, segmento, porte, cidade, estado, site_url, linkedin_url, telefone, lifecycle, owner_user_id, sdr_user_id, fonte_original, num_funcionarios, created_at, provenance, tipo_lead, uid",
+          "id, nome, cnpj, segmento, porte, cidade, estado, site_url, linkedin_url, telefone, lifecycle, owner_user_id, sdr_user_id, owner_original, sdr_original, fonte_original, num_funcionarios, created_at, created_at_original, provenance, tipo_lead, uid",
         )
         .eq("id", companyId)
         .maybeSingle(),
       sb
         .from("deals")
         .select(
-          "id, nome, status, amount, stage_id, executivo_user_id, owner_user_id, closed_at, created_at, congelado_ate",
+          "id, nome, status, amount, stage_id, executivo_user_id, owner_user_id, sdr_user_id, owner_original, closed_at, closed_at_original, created_at, created_at_original, rd_deal_id, arquivado_em, exemplo, congelado_ate",
         )
         .eq("company_id", companyId)
         .is("absorvido_por", null)
@@ -97,7 +98,7 @@ async function tudoDaEmpresaHandler(
         .limit(30),
       sb
         .from("leads")
-        .select("id, name, position, stage_id, assigned_to, meeting_at, created_at")
+        .select("id, name, position, stage_id, assigned_to, executivo_id, rd_owner, meeting_at, created_at")
         .eq("company_id", companyId)
         .order("created_at", { ascending: false })
         .limit(30),
@@ -147,8 +148,15 @@ async function tudoDaEmpresaHandler(
     stage_id: string | null;
     executivo_user_id: string | null;
     owner_user_id: string | null;
+    sdr_user_id: string | null;
+    owner_original: string | null;
     closed_at: string | null;
+    closed_at_original: string | null;
     created_at: string;
+    created_at_original: string | null;
+    rd_deal_id: string | null;
+    arquivado_em: string | null;
+    exemplo: boolean | null;
     congelado_ate: string | null;
   };
   type Lead = {
@@ -157,9 +165,23 @@ async function tudoDaEmpresaHandler(
     position: string | null;
     stage_id: string | null;
     assigned_to: string | null;
+    executivo_id: string | null;
+    rd_owner: string | null;
     meeting_at: string | null;
     created_at: string;
   };
+  const listaDeals = (deals.data ?? []) as Deal[];
+  const rdIds = [...new Set(listaDeals.map((d) => d.rd_deal_id).filter((x): x is string => !!x))];
+  const rdCriado = new Map<string, string>();
+  if (rdIds.length) {
+    const { data: espelho } = await sb
+      .from("rd_deals")
+      .select("rd_id, rd_created_at")
+      .in("rd_id", rdIds);
+    for (const r of (espelho ?? []) as Array<{ rd_id: string; rd_created_at: string | null }>) {
+      if (r.rd_created_at) rdCriado.set(r.rd_id, r.rd_created_at);
+    }
+  }
   const e = empresa.data as {
     id: string;
     nome: string;
@@ -174,7 +196,10 @@ async function tudoDaEmpresaHandler(
     lifecycle: string | null;
     owner_user_id: string | null;
     sdr_user_id: string | null;
+    owner_original: string | null;
+    sdr_original: string | null;
     fonte_original: string | null;
+    created_at_original: string | null;
     tipo_lead: string | null;
     uid: string | null;
     num_funcionarios: number | null;
@@ -190,7 +215,7 @@ async function tudoDaEmpresaHandler(
           sdr: e.sdr_user_id ? (nome.get(e.sdr_user_id) ?? null) : null,
         }
       : null,
-    negocios: ((deals.data ?? []) as Deal[]).map((d) => ({
+    negocios: listaDeals.map((d) => ({
       id: d.id,
       nome: d.nome,
       status: d.status,
@@ -200,9 +225,15 @@ async function tudoDaEmpresaHandler(
         const r = d.executivo_user_id ?? d.owner_user_id;
         return r ? (nome.get(r) ?? null) : null;
       })(),
-      fechadoEm: d.closed_at,
-      criadoEm: d.created_at,
+      // Data em que o negócio nasceu e fechou no RD, não o dia da importação.
+      fechadoEm: dataFechamentoDoNegocio(d),
+      criadoEm: dataCriacaoDoNegocio({
+        ...d,
+        rd_created_at: d.rd_deal_id ? (rdCriado.get(d.rd_deal_id) ?? null) : null,
+      }),
       congelado: !!d.congelado_ate,
+      arquivado: !!d.arquivado_em,
+      exemplo: !!d.exemplo,
     })),
     propostas: (
       (propostas.data ?? []) as unknown as Array<{
@@ -245,6 +276,9 @@ async function tudoDaEmpresaHandler(
       cargo: l.position,
       etapa: l.stage_id ? (etapa.get(l.stage_id) ?? null) : null,
       sdr: l.assigned_to ? (nome.get(l.assigned_to) ?? null) : null,
+      rdOwner: l.rd_owner,
+      executivoId: l.executivo_id,
+      assignedTo: l.assigned_to,
       reuniao: l.meeting_at,
       criadoEm: l.created_at,
     })),
@@ -375,6 +409,20 @@ export const salvarDadosDaEmpresa = createServerFn({ method: "POST" })
     )
       throw new Error("Pessoa inválida");
     const sb = context.supabase as unknown as import("@supabase/supabase-js").SupabaseClient;
+    if (data.campo === "owner_user_id" || data.campo === "sdr_user_id") {
+      const { trocarResponsavelNucleo } = await import("@/lib/empresa/trocar-responsavel.functions");
+      const { atualizados } = await trocarResponsavelNucleo(context.supabase, {
+        entidade: "empresa",
+        ids: [data.companyId],
+        campo: data.campo,
+        destino: data.valor,
+      });
+      if (!atualizados) {
+        const { data: row } = await sb.from("companies").select("id").eq("id", data.companyId).maybeSingle();
+        if (!row) throw new Error("Você não tem permissão para editar esta empresa");
+      }
+      return { ok: true };
+    }
     const { data: atual } = await sb
       .from("companies")
       .select("provenance")
