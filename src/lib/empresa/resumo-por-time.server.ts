@@ -54,6 +54,8 @@ export async function lerDadosDaConta(
       )
       .eq("company_id", companyId)
       .eq("exemplo", false)
+      // Negócio arquivado (ex.: ganho histórico do HubSpot) não conta no resumo.
+      .is("arquivado_em", null)
       .order("created_at", { ascending: false })
       .limit(200),
     db
