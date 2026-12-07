@@ -46,6 +46,8 @@ import {
   CS_CLIENT_TYPE_LABEL,
   CS_ORIGINS,
   CS_ORIGIN_LABEL,
+  CS_PORTES,
+  porteDaQuantidade,
   CS_SIGNALS,
   CS_SIGNAL_CLASS,
   CS_SIGNAL_LABEL,
@@ -1230,6 +1232,18 @@ function NewClientModal({
   // Cliente do CS só depois de venda fechada. Sem marcar, a empresa entra só na base.
   const [cliente, setCliente] = useState(false);
   const [executivoId, setExecutivoId] = useState("");
+  const [extra, setExtra] = useState({
+    porte: "",
+    num_funcionarios: "",
+    segmento: "",
+    site_url: "",
+    linkedin_url: "",
+    cidade: "",
+    estado: "",
+  });
+  const numFunc = extra.num_funcionarios.trim() ? Number(extra.num_funcionarios) : null;
+  // Sem faixa escolhida, o número de funcionários define a faixa.
+  const porte = extra.porte || porteDaQuantidade(numFunc);
   const [form, setForm] = useState({
     nome_empresa: "",
     cnpj: "",
@@ -1253,6 +1267,13 @@ function NewClientModal({
             tipoLead: form.tipo_lead as never,
             origem: CS_ORIGIN_LABEL[form.origem] ?? form.origem,
             executivoId: executivoId || null,
+            porte: porte || null,
+            numFuncionarios: numFunc,
+            segmento: extra.segmento || null,
+            siteUrl: extra.site_url || null,
+            linkedinUrl: extra.linkedin_url || null,
+            cidade: extra.cidade || null,
+            estado: extra.estado || null,
           },
         });
         return {
@@ -1272,6 +1293,11 @@ function NewClientModal({
           data_renovacao: form.data_renovacao || null,
           cs_responsavel_id: form.cs_responsavel_id || null,
           comercial_responsavel_id: form.comercial_responsavel_id || null,
+          porte: porte || null,
+          num_funcionarios: numFunc,
+          setor: extra.segmento || null,
+          site_url: extra.site_url || null,
+          linkedin_url: extra.linkedin_url || null,
         },
       });
       return { uid: r.client_uid, msg: `Cliente criado (${r.client_uid})` };
@@ -1344,6 +1370,63 @@ function NewClientModal({
               ))}
             </select>
           </L>
+          <L label="Porte (funcionários)">
+            <select
+              value={extra.porte}
+              onChange={(e) => setExtra({ ...extra, porte: e.target.value })}
+              className="h-9 w-full rounded-md border bg-background px-2 text-sm"
+            >
+              <option value="">
+                {extra.porte || !porte ? "Escolha a faixa" : `Pelo número: ${porte}`}
+              </option>
+              {CS_PORTES.map((p) => (
+                <option key={p} value={p}>
+                  {p}
+                </option>
+              ))}
+            </select>
+          </L>
+          <L label="Nº de funcionários">
+            <Input
+              type="number"
+              min={0}
+              value={extra.num_funcionarios}
+              onChange={(e) => setExtra({ ...extra, num_funcionarios: e.target.value })}
+            />
+          </L>
+          <L label="Segmento">
+            <Input
+              value={extra.segmento}
+              onChange={(e) => setExtra({ ...extra, segmento: e.target.value })}
+            />
+          </L>
+          <L label="Site">
+            <Input
+              value={extra.site_url}
+              onChange={(e) => setExtra({ ...extra, site_url: e.target.value })}
+            />
+          </L>
+          <L label="LinkedIn da empresa">
+            <Input
+              value={extra.linkedin_url}
+              onChange={(e) => setExtra({ ...extra, linkedin_url: e.target.value })}
+            />
+          </L>
+          <div className="grid grid-cols-[1fr_72px] gap-2">
+            <L label="Cidade">
+              <Input
+                value={extra.cidade}
+                onChange={(e) => setExtra({ ...extra, cidade: e.target.value })}
+              />
+            </L>
+            <L label="UF">
+              <Input
+                maxLength={2}
+                value={extra.estado}
+                onChange={(e) => setExtra({ ...extra, estado: e.target.value })}
+              />
+            </L>
+          </div>
           <label className="flex items-center gap-2 text-sm sm:col-span-2">
             <input
               type="checkbox"
