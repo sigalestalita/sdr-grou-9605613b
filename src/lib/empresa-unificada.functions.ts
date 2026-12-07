@@ -98,7 +98,9 @@ async function tudoDaEmpresaHandler(
         .limit(30),
       sb
         .from("leads")
-        .select("id, name, position, stage_id, assigned_to, executivo_id, rd_owner, meeting_at, created_at")
+        .select(
+          "id, name, position, stage_id, assigned_to, executivo_id, rd_owner, meeting_at, created_at",
+        )
         .eq("company_id", companyId)
         .order("created_at", { ascending: false })
         .limit(30),
@@ -410,7 +412,8 @@ export const salvarDadosDaEmpresa = createServerFn({ method: "POST" })
       throw new Error("Pessoa inválida");
     const sb = context.supabase as unknown as import("@supabase/supabase-js").SupabaseClient;
     if (data.campo === "owner_user_id" || data.campo === "sdr_user_id") {
-      const { trocarResponsavelNucleo } = await import("@/lib/empresa/trocar-responsavel.functions");
+      const { trocarResponsavelNucleo } =
+        await import("@/lib/empresa/trocar-responsavel.functions");
       const { atualizados } = await trocarResponsavelNucleo(context.supabase, {
         entidade: "empresa",
         ids: [data.companyId],
@@ -418,7 +421,11 @@ export const salvarDadosDaEmpresa = createServerFn({ method: "POST" })
         destino: data.valor,
       });
       if (!atualizados) {
-        const { data: row } = await sb.from("companies").select("id").eq("id", data.companyId).maybeSingle();
+        const { data: row } = await sb
+          .from("companies")
+          .select("id")
+          .eq("id", data.companyId)
+          .maybeSingle();
         if (!row) throw new Error("Você não tem permissão para editar esta empresa");
       }
       return { ok: true };
@@ -480,3 +487,79 @@ export const registrarAtividadeDaEmpresa = createServerFn({ method: "POST" })
     if (error) throw new Error(error.message);
     return { ok: true };
   });
+
+/*
+ * Empresa nova na base, sem virar cliente do CS. Cliente do CS só existe
+ * depois de venda fechada; a empresa nasce aqui para o executivo abrir o
+ * negócio e a proposta. Se já existe empresa com o mesmo CNPJ ou o mesmo
+ * nome, devolve a que existe em vez de duplicar.
+ */
+const semCuringaEmpresa = (t: string) => t.replace(/[\\%_]/g, (c) => `\\${c}`);
+
+export async function empresaNaBase(
+  sb: import("@supabase/supabase-js").SupabaseClient,
+  userId: string,
+  d: {
+    nome: string;
+    cnpj?: string | null;
+    tipoLead?: "empresa" | "pessoa_fisica" | "consultoria";
+    origem?: string | null;
+    executivoId?: string | null;
+    provenance?: Record<string, unknown>;
+  },
+): Promise<{ id: string; uid: string | null; existia: boolean }> {
+  const nome = d.nome.trim();
+  const cnpj = (d.cnpj ?? "").replace(/\D/g, "") || null;
+  if (cnpj) {
+    const { data: porCnpj } = await sb
+      .from("companies")
+      .select("id, uid")
+      .eq("cnpj", cnpj)
+      .limit(1)
+      .maybeSingle();
+    if (porCnpj) return { ...(porCnpj as { id: string; uid: string | null }), existia: true };
+  }
+  const { data: porNome } = await sb
+    .from("companies")
+    .select("id, uid")
+    .ilike("nome", semCuringaEmpresa(nome))
+    .limit(1)
+    .maybeSingle();
+  if (porNome) return { ...(porNome as { id: string; uid: string | null }), existia: true };
+  const { data: nova, error } = await sb
+    .from("companies")
+    .insert({
+      nome,
+      cnpj,
+      tipo_lead: d.tipoLead ?? "empresa",
+      fonte_original: d.origem ?? null,
+      owner_user_id: d.executivoId || userId,
+      created_by: userId,
+      provenance: d.provenance ?? { origem: "cadastro_manual" },
+    } as never)
+    .select("id, uid")
+    .single();
+  if (error) throw new Error(`Empresa: ${error.message}`);
+  return { ...(nova as { id: string; uid: string | null }), existia: false };
+}
+
+export const criarEmpresaNaBase = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) =>
+    z
+      .object({
+        nome: z.string().trim().min(2).max(160),
+        cnpj: z.string().trim().max(30).nullish(),
+        tipoLead: z.enum(["empresa", "pessoa_fisica", "consultoria"]).default("empresa"),
+        origem: z.string().trim().max(60).nullish(),
+        executivoId: z.string().uuid().nullish(),
+      })
+      .parse(d),
+  )
+  .handler(async ({ data, context }) =>
+    empresaNaBase(
+      context.supabase as unknown as import("@supabase/supabase-js").SupabaseClient,
+      context.userId,
+      data,
+    ),
+  );
