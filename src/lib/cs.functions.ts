@@ -599,6 +599,11 @@ export const saveCsClient = createServerFn({ method: "POST" })
         tipoLead: fields.tipo_lead,
         executivoId: comercial,
         provenance: { origem: "cliente_cs_manual" },
+        porte: fields.porte ?? null,
+        numFuncionarios: fields.num_funcionarios ?? null,
+        segmento: fields.setor ?? null,
+        siteUrl: fields.site_url ?? null,
+        linkedinUrl: fields.linkedin_url ?? null,
       });
       companyId = e.id;
     } catch {

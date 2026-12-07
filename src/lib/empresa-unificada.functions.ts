@@ -506,6 +506,13 @@ export async function empresaNaBase(
     origem?: string | null;
     executivoId?: string | null;
     provenance?: Record<string, unknown>;
+    porte?: string | null;
+    numFuncionarios?: number | null;
+    segmento?: string | null;
+    siteUrl?: string | null;
+    linkedinUrl?: string | null;
+    cidade?: string | null;
+    estado?: string | null;
   },
 ): Promise<{ id: string; uid: string | null; existia: boolean }> {
   const nome = d.nome.trim();
@@ -535,6 +542,13 @@ export async function empresaNaBase(
       fonte_original: d.origem ?? null,
       owner_user_id: d.executivoId || userId,
       created_by: userId,
+      porte: d.porte || null,
+      num_funcionarios: d.numFuncionarios ?? null,
+      segmento: d.segmento?.trim() || null,
+      site_url: d.siteUrl?.trim() || null,
+      linkedin_url: d.linkedinUrl?.trim() || null,
+      cidade: d.cidade?.trim() || null,
+      estado: d.estado?.trim().toUpperCase() || null,
       provenance: d.provenance ?? { origem: "cadastro_manual" },
     } as never)
     .select("id, uid")
@@ -553,6 +567,13 @@ export const criarEmpresaNaBase = createServerFn({ method: "POST" })
         tipoLead: z.enum(["empresa", "pessoa_fisica", "consultoria"]).default("empresa"),
         origem: z.string().trim().max(60).nullish(),
         executivoId: z.string().uuid().nullish(),
+        porte: z.string().trim().max(40).nullish(),
+        numFuncionarios: z.number().int().min(0).max(10_000_000).nullish(),
+        segmento: z.string().trim().max(120).nullish(),
+        siteUrl: z.string().trim().max(300).nullish(),
+        linkedinUrl: z.string().trim().max(300).nullish(),
+        cidade: z.string().trim().max(120).nullish(),
+        estado: z.string().trim().max(2).nullish(),
       })
       .parse(d),
   )

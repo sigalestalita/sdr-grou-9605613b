@@ -255,6 +255,26 @@ export const CS_PORTES = [
   "Acima de 20.001",
 ] as const;
 
+/** Faixa de porte para um número de funcionários (null sem número). */
+export function porteDaQuantidade(n: number | null | undefined): (typeof CS_PORTES)[number] | null {
+  if (n == null || !Number.isFinite(n) || n < 1) return null;
+  const limites: Array<[number, (typeof CS_PORTES)[number]]> = [
+    [1, "01"],
+    [10, "02 - 10"],
+    [20, "11 - 20"],
+    [50, "21 - 50"],
+    [100, "51 - 100"],
+    [200, "101 - 200"],
+    [500, "201 - 500"],
+    [2000, "501 - 2.000"],
+    [5000, "2.001 - 5.000"],
+    [10000, "5.001 - 10.000"],
+    [20000, "10.001 - 20.000"],
+  ];
+  for (const [max, faixa] of limites) if (n <= max) return faixa;
+  return "Acima de 20.001";
+}
+
 /** Limite inferior da faixa em funcionários (null = não é faixa numérica, ex.: Consultoria). */
 export function porteMinEmployees(porte: string | null | undefined): number | null {
   if (!porte) return null;
