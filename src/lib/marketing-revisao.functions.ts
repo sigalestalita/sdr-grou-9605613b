@@ -185,13 +185,14 @@ export async function revisoesDoPlanoNucleo(ctx: CtxNucleo, data: z.infer<typeof
     const s = await import("./marketing/revisao.server");
     const db = await s.admin();
     const plano = await s.carregarPlano(db, data.plano_id);
-    const est = await s.estimarBase(db, plano.plano);
-    for (const r of aprovadas)
-      for (const [peca, antes] of Object.entries(r.base_aprovada as Record<string, number>)) {
-        const agora = est.pecas.find((p) => p.chave === peca)?.base ?? 0;
-        if (baseMudou(Number(antes), agora))
-          avisosBase.push({ revisor: r.nome, peca, antes: Number(antes), agora });
-      }
+    const est = await s.estimarBaseSeguro(db, plano.plano);
+    if (!est.indisponivel)
+      for (const r of aprovadas)
+        for (const [peca, antes] of Object.entries(r.base_aprovada as Record<string, number>)) {
+          const agora = est.pecas.find((p) => p.chave === peca)?.base ?? 0;
+          if (baseMudou(Number(antes), agora))
+            avisosBase.push({ revisor: r.nome, peca, antes: Number(antes), agora });
+        }
   }
   return {
     resumo: resumoDosRevisores(

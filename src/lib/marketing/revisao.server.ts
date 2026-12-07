@@ -101,7 +101,47 @@ export type Estimativa = {
     } | null;
   }>;
   campanha: { unicos: number; mais_de_uma: number };
+  /** O cálculo não respondeu a tempo: a página abre sem os números. */
+  indisponivel?: boolean;
 };
+
+/**
+ * Estimativa que nunca derruba a página: o cálculo da base pode passar do
+ * tempo limite do banco (8 s) em plano grande ou banco ocupado. Tenta de novo
+ * uma vez e, se falhar, devolve a estimativa vazia marcada como indisponível.
+ */
+export async function estimarBaseSeguro(db: SupabaseClient, plano: Plano): Promise<Estimativa> {
+  for (let tentativa = 0; tentativa < 2; tentativa++) {
+    try {
+      return await estimarBase(db, plano);
+    } catch {
+      /* tenta de novo */
+    }
+  }
+  const vazio: EstPublico = {
+    contatos: 0,
+    base_sem_exclusoes: 0,
+    exclusoes: 0,
+    internos: 0,
+    empresas: 0,
+    whatsapp: 0,
+    por_tipo: {},
+    por_porte: {},
+  };
+  return {
+    calculado_em: new Date().toISOString(),
+    indisponivel: true,
+    publicos: plano.publicos.map((p) => ({ chave: p.chave, nome: p.nome, ...vazio })),
+    pecas: plano.regua.map((p) => ({
+      chave: p.chave,
+      canal: p.canal,
+      publico: publicoDaPeca(plano, p),
+      base: 0,
+      reenvio: null,
+    })),
+    campanha: { unicos: 0, mais_de_uma: 0 },
+  };
+}
 
 export async function estimarBase(db: SupabaseClient, plano: Plano): Promise<Estimativa> {
   const pecas = plano.regua
