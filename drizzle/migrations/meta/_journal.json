@@ -288,6 +288,13 @@
       "when": 1796244895519,
       "tag": "0040_ciclo_de_vida_manual",
       "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1796655751680,
+      "tag": "0041_responsavel_contatos_e_historico",
+      "breakpoints": true
     }
   ]
 }
