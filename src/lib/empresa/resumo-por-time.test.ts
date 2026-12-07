@@ -200,3 +200,14 @@ describe("resumo da conta por time", () => {
     expect(faixa.alerta).toBe("Sinaleira preto");
   });
 });
+
+describe("responsáveis da empresa no resumo", () => {
+  it("sem negócio ativo, o cartão Comercial mostra o executivo da empresa e o SDR o da empresa", () => {
+    const c = montarCartoes({
+      ...base(),
+      responsaveisDaEmpresa: { executivo: "Maicon Pellizzaro", sdr: "Lisiane Baudini" },
+    });
+    expect(c.find((x) => x.time === "comercial")?.responsaveis).toEqual(["Maicon Pellizzaro"]);
+    expect(c.find((x) => x.time === "sdr")?.responsaveis).toEqual(["Lisiane Baudini"]);
+  });
+});
