@@ -134,6 +134,12 @@ function Revisao() {
 
       <section className="space-y-3 rounded-xl border bg-primary/5 p-4">
         <h2 className="font-semibold">Quem vai receber</h2>
+        {d.estimativa.indisponivel && (
+          <p className="text-sm text-muted-foreground">
+            A estimativa de quem recebe não respondeu agora. As peças estão abaixo e você pode
+            revisar e aprovar normalmente; recarregue a página mais tarde para ver os números.
+          </p>
+        )}
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
           <Numero rotulo="Contatos únicos na campanha" valor={d.estimativa.campanha.unicos} />
           <Numero rotulo="Recebem mais de uma peça" valor={d.estimativa.campanha.mais_de_uma} />
@@ -331,7 +337,7 @@ function CartaoPeca({ token, peca, dados }: { token: string; peca: Peca; dados: 
           <p>
             Público: <strong>{peca.publico}</strong> ·{" "}
             {peca.canal === "whatsapp" ? "com WhatsApp válido" : "com e-mail válido"}:{" "}
-            <strong>{n(e.base)}</strong>
+            <strong>{dados.estimativa.indisponivel ? "estimativa indisponível" : n(e.base)}</strong>
           </p>
           {e.reenvio && (
             <p className="mt-1 text-xs text-muted-foreground">

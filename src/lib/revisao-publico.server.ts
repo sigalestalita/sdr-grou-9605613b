@@ -1,6 +1,10 @@
 import { getRequestIP, setResponseHeader } from "@tanstack/react-start/server";
 import type { z } from "zod";
-import type { VerRevisaoSchema, ComentarLinkSchema, DecidirPecaSchema } from "./revisao-publico.functions";
+import type {
+  VerRevisaoSchema,
+  ComentarLinkSchema,
+  DecidirPecaSchema,
+} from "./revisao-publico.functions";
 
 /* Núcleo da página pública /revisao/<token> (só servidor). Ver revisao-publico.functions.ts. */
 async function contexto(token: string) {
@@ -69,7 +73,7 @@ export async function verRevisaoNucleo(data: z.infer<typeof VerRevisaoSchema>) {
   const { conteudoDaPeca } = await import("./marketing/revisao");
   const p = c.plano.plano;
   const [estimativa, pecasDb, comentarios] = await Promise.all([
-    c.s.estimarBase(c.db, p),
+    c.s.estimarBaseSeguro(c.db, p),
     c.db
       .from("mkt_revisor_pecas")
       .select("peca_chave,status,decidido_em,anterior,mudou_em")
@@ -109,7 +113,13 @@ export async function verRevisaoNucleo(data: z.infer<typeof VerRevisaoSchema>) {
       atual: Object.fromEntries(
         Object.entries(conteudoDaPeca(x)).map(([k, v]) => [k, JSON.stringify(v ?? null)]),
       ) as Record<string, string>,
-      email: null as null | { assunto: string; preheader: string; html: string; texto: string; executivo: boolean },
+      email: null as null | {
+        assunto: string;
+        preheader: string;
+        html: string;
+        texto: string;
+        executivo: boolean;
+      },
       whatsapp: null as null | {
         cabecalho: string;
         modelo: string;
@@ -325,7 +335,7 @@ export async function aprovarCampanhaNucleo(data: z.infer<typeof VerRevisaoSchem
     )
   )
     throw new Error("Aprove todas as peças antes de aprovar a campanha.");
-  const est = await c.s.estimarBase(c.db, c.plano.plano);
+  const est = await c.s.estimarBaseSeguro(c.db, c.plano.plano);
   const agora = new Date().toISOString();
   await c.db
     .from("mkt_plano_revisores")
@@ -333,7 +343,10 @@ export async function aprovarCampanhaNucleo(data: z.infer<typeof VerRevisaoSchem
       status: "aprovou",
       decidido_em: agora,
       updated_at: agora,
-      base_aprovada: Object.fromEntries(est.pecas.map((p) => [p.chave, p.base])),
+      // Sem estimativa, não guarda base (evita aviso falso de "base mudou").
+      base_aprovada: est.indisponivel
+        ? null
+        : Object.fromEntries(est.pecas.map((p) => [p.chave, p.base])),
     })
     .eq("id", c.revisor.id);
   await c.s.evento(c.db, {
