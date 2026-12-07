@@ -139,6 +139,25 @@ export type NegocioDoForecast = {
   exemplo: boolean;
 };
 
+/** Recorte da previsão por tipo de cliente (seletor da tela). */
+export const TIPOS_DA_PREVISAO = ["empresa", "consultoria", "tudo"] as const;
+export type TipoDaPrevisao = (typeof TIPOS_DA_PREVISAO)[number];
+
+/**
+ * Negócios do tipo escolhido. "empresa" deixa a consultoria de fora (regra
+ * antiga da tela); "consultoria" fica só com ela; "tudo" soma as duas — o
+ * mesmo total do RD.
+ */
+export function negociosDoTipo(
+  negocios: NegocioDoForecast[],
+  tipo: TipoDaPrevisao,
+): NegocioDoForecast[] {
+  if (tipo === "empresa") return negocios;
+  return negocios
+    .filter((n) => tipo === "tudo" || n.consultoria)
+    .map((n) => ({ ...n, consultoria: false }));
+}
+
 /** Aberto congelado, consultoria, exemplo e perdido não entram na previsão. */
 export function entraNoForecast(n: NegocioDoForecast): boolean {
   if (n.exemplo || n.consultoria) return false;

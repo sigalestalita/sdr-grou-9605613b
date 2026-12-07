@@ -7,6 +7,8 @@ import { responsavelDoNegocio } from "@/lib/comercial/responsavel";
 import {
   mesesDaJanela,
   montarPainel,
+  negociosDoTipo,
+  TIPOS_DA_PREVISAO,
   podeAjustarPrevisao,
   probabilidadeDaEtapa,
   recorteDaPrevisao,
@@ -149,6 +151,7 @@ function ganhoEm(d: Pick<LinhaDeal, "status" | "ordem_compra_em" | "closed_at">)
 
 const filtroEntrada = z.object({
   executivoId: z.string().uuid().optional(),
+  tipo: z.enum(TIPOS_DA_PREVISAO).default("empresa"),
   time: z
     .string()
     .regex(/^[a-z0-9][a-z0-9-]{0,40}$/)
@@ -355,7 +358,16 @@ export const getPrevisao = createServerFn({ method: "GET" })
     });
 
     const painel = montarPainel({
-      negocios,
+      negocios: negociosDoTipo(negocios, data.tipo),
+      meses,
+      ajustes,
+      metas,
+      metaEmpresa,
+      recorte,
+    });
+    // Total geral (empresas + consultorias), mostrado ao lado quando o seletor não está em "Tudo".
+    const geral = montarPainel({
+      negocios: negociosDoTipo(negocios, "tudo"),
       meses,
       ajustes,
       metas,
@@ -386,6 +398,13 @@ export const getPrevisao = createServerFn({ method: "GET" })
         ...m,
         ajustadoPorNome: nome(m.ajustadoPor),
       })),
+      tipo: data.tipo,
+      geralPorMes: Object.fromEntries(
+        geral.meses.map((m) => [
+          m.chave,
+          { ganho: m.ganho, ganhos: m.ganhos, previsto: m.previsto },
+        ]),
+      ) as Record<string, { ganho: number; ganhos: number; previsto: number }>,
       semPrevisao: painel.semPrevisao,
       semPrevisaoMaiores: painel.semPrevisaoMaiores.map((i) => ({
         ...i,

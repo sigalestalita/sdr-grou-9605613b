@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   PROBABILIDADE_SEM_ETAPA,
+  entraNoForecast,
+  negociosDoTipo,
   agregarForecast,
   ajusteDoMes,
   atingimentoPct,
@@ -318,5 +320,30 @@ describe("ajuste, meta e painel", () => {
   it("sem meta da empresa, a visão geral soma as metas das pessoas", () => {
     const meta = metaDoMes(metas, 0, { tipo: "todos" }, "2026-12");
     expect(meta).toEqual({ valor: 30_000, fonte: "pessoas" });
+  });
+});
+
+describe("negociosDoTipo", () => {
+  const lista = [negocio({ id: "e", consultoria: false }), negocio({ id: "c", consultoria: true })];
+  it("empresa mantém a regra antiga (consultoria marcada fica de fora)", () => {
+    expect(
+      negociosDoTipo(lista, "empresa")
+        .filter(entraNoForecast)
+        .map((n) => n.id),
+    ).toEqual(["e"]);
+  });
+  it("consultoria fica só com as consultorias", () => {
+    expect(
+      negociosDoTipo(lista, "consultoria")
+        .filter(entraNoForecast)
+        .map((n) => n.id),
+    ).toEqual(["c"]);
+  });
+  it("tudo soma empresas e consultorias", () => {
+    expect(
+      negociosDoTipo(lista, "tudo")
+        .filter(entraNoForecast)
+        .map((n) => n.id),
+    ).toEqual(["e", "c"]);
   });
 });
