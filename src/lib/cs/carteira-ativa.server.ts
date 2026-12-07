@@ -42,13 +42,20 @@ export async function empresasForaDaCarteira(
 ): Promise<Set<string>> {
   const fora = new Set<string>();
   const cliente = new Set<string>();
+  // Marcada à mão como cliente (selo do ciclo de vida): fica, mesmo com a
+  // Sinaleira ainda sem a data da renovação nova.
+  const manual = new Set<string>();
   const leituras = new Map<string, Array<{ week_start: string; exp: string | null }>>();
   const unicos = [...new Set(uids.filter(Boolean))];
   for (let i = 0; i < unicos.length; i += 200) {
     const lote = unicos.slice(i, i + 200);
     // Leituras da Sinaleira em lotes de 40 clientes: a API devolve até 1000 linhas.
     const [emp, ...sins] = await Promise.all([
-      supabase.from("companies").select("uid, lifecycle").in("uid", lote).is("absorvido_por", null),
+      supabase
+        .from("companies")
+        .select("uid, lifecycle, lifecycle_manual")
+        .in("uid", lote)
+        .is("absorvido_por", null),
       ...[0, 40, 80, 120, 160].map((j) =>
         lote.length > j
           ? supabase
@@ -63,8 +70,13 @@ export async function empresasForaDaCarteira(
     if (emp.error) throw new Error(emp.error.message);
     const sin = { data: sins.flatMap((r) => (r.data ?? []) as unknown[]) };
     for (const r of sins) if (r.error) throw new Error(r.error.message);
-    for (const r of (emp.data ?? []) as Array<{ uid: string | null; lifecycle: string | null }>) {
+    for (const r of (emp.data ?? []) as Array<{
+      uid: string | null;
+      lifecycle: string | null;
+      lifecycle_manual: string | null;
+    }>) {
       if (!r.uid) continue;
+      if (r.lifecycle_manual === "cliente") manual.add(r.uid);
       if (cicloForaDaCarteira(r.lifecycle)) fora.add(r.uid);
       else cliente.add(r.uid);
     }
@@ -81,5 +93,6 @@ export async function empresasForaDaCarteira(
   // Mesmo código em mais de uma empresa: basta uma ser cliente.
   for (const uid of cliente) fora.delete(uid);
   for (const [uid, lista] of leituras) if (renovacaoVencida(lista, hoje)) fora.add(uid);
+  for (const uid of manual) fora.delete(uid);
   return fora;
 }
