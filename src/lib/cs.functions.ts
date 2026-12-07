@@ -439,11 +439,16 @@ export const getCsClient = createServerFn({ method: "GET" })
         (contacts.data ?? []) as Array<{ contact_id?: string | null; email?: string | null }>,
       ),
       companyId
-        ? fetchAllRows<{ status: string; amount: number | string | null; exemplo: boolean | null }>(
+        ? fetchAllRows<{
+            status: string;
+            amount: number | string | null;
+            exemplo: boolean | null;
+            arquivado_em: string | null;
+          }>(
             (from, to) =>
               supabase
                 .from("deals")
-                .select("status, amount, exemplo")
+                .select("status, amount, exemplo, arquivado_em")
                 .eq("company_id", companyId)
                 .order("id", { ascending: true })
                 .range(from, to),
@@ -453,6 +458,7 @@ export const getCsClient = createServerFn({ method: "GET" })
               status: string;
               amount: number | string | null;
               exemplo: boolean | null;
+              arquivado_em: string | null;
             }>,
           ),
     ]);
@@ -501,7 +507,12 @@ export const getCsClient = createServerFn({ method: "GET" })
       whatsapp: waMessages,
       weeks,
       valoresContrato: valoresDoContrato(
-        negocios.map((n) => ({ status: n.status, valor: n.amount, exemplo: n.exemplo })),
+        negocios.map((n) => ({
+          status: n.status,
+          valor: n.amount,
+          exemplo: n.exemplo,
+          arquivado: n.arquivado_em,
+        })),
       ),
     };
   });
@@ -642,11 +653,14 @@ export const setCsOwnerSchema = z.object({
 export async function setCsOwnerNucleo(context: CtxNucleo, data: z.infer<typeof setCsOwnerSchema>) {
   const { supabase, userId } = context;
   const { logTimeline } = await import("@/lib/cs/cs-core.server");
-  const { error } = await supabase
-    .from("cs_clients")
-    .update({ [data.field]: data.userId } as never)
-    .eq("client_uid", data.clientUid);
-  if (error) throw new Error(error.message);
+  const { trocarResponsavelNucleo } = await import("@/lib/empresa/trocar-responsavel.functions");
+  // Marca provenance.<campo> = 'manual' e grava o histórico. O nome no RD não muda.
+  await trocarResponsavelNucleo(supabase, {
+    entidade: "cliente",
+    ids: [data.clientUid],
+    campo: data.field,
+    destino: data.userId,
+  });
   await logTimeline(supabase, {
     client_uid: data.clientUid,
     author_id: userId,

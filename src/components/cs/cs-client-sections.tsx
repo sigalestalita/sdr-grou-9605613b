@@ -13,7 +13,7 @@ const DIAG_QUESTIONS: Array<[string, string]> = [
   ["q4", "Há dúvida técnica não resolvida acumulada?"],
   ["q5", "O cliente ainda acredita no valor da ferramenta?"],
 ];
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import { Button } from "@/components/ui/button";
@@ -320,6 +320,7 @@ export function ContactsPanel({
   onSave,
   onDelete,
   onTag,
+  abrirNovo = 0,
 }: {
   contacts: Array<Record<string, unknown> & { id: string; nome: string }>;
   pending: boolean;
@@ -327,6 +328,8 @@ export function ContactsPanel({
   onDelete: (id: string) => void;
   /** Tags da pessoa (além das tags da empresa). */
   onTag?: (contactId: string, tag: string, acao: "adicionar" | "remover") => void;
+  /** Incrementar para abrir o formulário de contato novo (botão do topo da aba). */
+  abrirNovo?: number;
 }) {
   const [tagEm, setTagEm] = useState<string | null>(null);
   const [novaTag, setNovaTag] = useState("");
@@ -340,6 +343,9 @@ export function ContactsPanel({
   };
   const [form, setForm] = useState(empty);
   const [adding, setAdding] = useState(false);
+  useEffect(() => {
+    if (abrirNovo > 0) setAdding(true);
+  }, [abrirNovo]);
   // Com todas as pessoas da empresa como contato, a lista pode ser longa.
   const [todos, setTodos] = useState(false);
   const visiveis = todos ? contacts : contacts.slice(0, 8);
