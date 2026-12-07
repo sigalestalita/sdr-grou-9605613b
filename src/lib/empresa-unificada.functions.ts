@@ -27,6 +27,19 @@ export const abrirFichaDaEmpresa = createServerFn({ method: "GET" })
       company_id: string | null;
     };
 
+    // Ficha do CS desativada de empresa que não é cliente (ex.: marcada
+    // "Cliente" no RD sem venda): abre a página da empresa, não a do cliente.
+    const naoEhCliente = async (companyId: string | null) => {
+      if (!companyId) return false;
+      const { data: emp } = await sb
+        .from("companies")
+        .select("lifecycle")
+        .eq("id", companyId)
+        .maybeSingle();
+      const ciclo = (emp as { lifecycle: string | null } | null)?.lifecycle ?? null;
+      return ciclo === "lead" || ciclo === "oportunidade";
+    };
+
     if (!UUID.test(data.chave)) {
       // Código de ficha: segue as mescladas até a ficha que ficou.
       let uid = data.chave;
@@ -38,7 +51,11 @@ export const abrirFichaDaEmpresa = createServerFn({ method: "GET" })
           .maybeSingle();
         const ficha = f as Ficha | null;
         if (!ficha) return { tipo: "nada" as const };
-        if (!ficha.mesclado_em) return { tipo: "cliente" as const, clientUid: ficha.client_uid };
+        if (!ficha.mesclado_em) {
+          if (!ficha.ativo && ficha.company_id && (await naoEhCliente(ficha.company_id)))
+            return { tipo: "empresa" as const, companyId: ficha.company_id };
+          return { tipo: "cliente" as const, clientUid: ficha.client_uid };
+        }
         uid = ficha.mesclado_em;
       }
       return { tipo: "cliente" as const, clientUid: uid };
@@ -55,7 +72,8 @@ export const abrirFichaDaEmpresa = createServerFn({ method: "GET" })
       .order("data_renovacao", { ascending: false, nullsFirst: false })
       .limit(1);
     const f = ((fichas ?? []) as Ficha[])[0];
-    if (f) return { tipo: "cliente" as const, clientUid: f.client_uid };
+    if (f && (f.ativo || !(await naoEhCliente(data.chave))))
+      return { tipo: "cliente" as const, clientUid: f.client_uid };
     const { data: emp } = await sb
       .from("companies")
       .select("id")
