@@ -34,6 +34,7 @@ import {
   motivoIndisponivel,
   somarDias,
 } from "@/lib/cs/agenda-tarefas";
+import { atrasoDoCard } from "@/lib/cs/atraso-do-card";
 import { CADENCE_URGENCY_LABEL, URGENCY_TONE, WEEKDAY_LABEL } from "@/lib/cs/cadence";
 import { CS_SIGNAL_LABEL, CS_STAGE_LABEL, mondayOf, type CsSignal } from "@/lib/cs-types";
 import { useAuth } from "@/lib/use-auth";
@@ -138,6 +139,8 @@ function CadenceKanbanCard({
 }) {
   const { row, done } = card;
   const p = row.plan;
+  // O relógio da cadência marca a semana inteira na segunda. O selo segue o dia da coluna.
+  const atraso = atrasoDoCard({ weekStart, weekday: card.weekday, done });
   return (
     <Card className={`min-w-0 overflow-hidden p-3 ${done ? "opacity-60" : ""}`}>
       <div className="flex min-w-0 items-start gap-2">
@@ -180,12 +183,12 @@ function CadenceKanbanCard({
             >
               {CADENCE_URGENCY_LABEL[p.urgency]}
             </Badge>
-            {p.overdueDays > 0 ? (
+            {atraso > 0 ? (
               <Badge
                 variant="outline"
                 className="max-w-full whitespace-normal break-words border-red-500/50 text-red-500"
               >
-                Atrasado {p.overdueDays}d
+                Atrasado {atraso}d
               </Badge>
             ) : null}
             {p.escalate ? (
