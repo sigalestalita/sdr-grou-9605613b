@@ -12,7 +12,7 @@ describe("atraso do card no kanban", () => {
     }
   });
 
-  it("hoje não é atraso; o número é o de dias de calendário desde o dia agendado", () => {
+  it("hoje não é atraso; o número é de dias úteis desde o dia agendado", () => {
     const quarta = new Date("2026-12-09T15:00:00Z");
     expect(atrasoDoCard({ weekStart: SEMANA, weekday: 3, done: false }, quarta)).toBe(0);
     expect(atrasoDoCard({ weekStart: SEMANA, weekday: 2, done: false }, quarta)).toBe(1);
@@ -37,9 +37,9 @@ describe("atraso do card no kanban", () => {
     // Terça 02:30 UTC ainda é segunda 23:30 em São Paulo.
     const aindaSegunda = new Date("2026-12-08T02:30:00Z");
     expect(atrasoDoCard({ weekStart: SEMANA, weekday: 1, done: false }, aindaSegunda)).toBe(0);
-    // Sexta 4/12 até essa segunda = 3 dias.
+    // Sexta 4/12 até essa segunda: sábado e domingo não contam.
     expect(atrasoDoCard({ weekStart: "2026-11-30", weekday: 5, done: false }, aindaSegunda)).toBe(
-      3,
+      1,
     );
 
     // Terça 03:30 UTC é terça 00:30 em São Paulo: segunda já passou.
@@ -55,9 +55,25 @@ describe("atraso do card no kanban", () => {
     expect(atrasoDoCard({ weekStart: SEMANA, weekday: Number.NaN, done: false }, segunda)).toBe(0);
   });
 
-  it("atravessa a virada do mês", () => {
+  it("fim de semana logo após a sexta ainda não é atraso", () => {
+    const domingo = new Date("2026-12-06T15:00:00Z");
+    expect(atrasoDoCard({ weekStart: "2026-11-30", weekday: 5, done: false }, domingo)).toBe(0);
+  });
+
+  it("atravessa a virada do mês sem contar o fim de semana", () => {
     // Sexta 30/01 vista na segunda 2/02.
     const segunda = new Date("2026-02-02T15:00:00Z");
-    expect(atrasoDoCard({ weekStart: "2026-01-26", weekday: 5, done: false }, segunda)).toBe(3);
+    expect(atrasoDoCard({ weekStart: "2026-01-26", weekday: 5, done: false }, segunda)).toBe(1);
+  });
+
+  it("20/11 e 25/12 no meio não entram na conta", () => {
+    const depoisDaConsciencia = new Date("2026-11-23T15:00:00Z");
+    expect(
+      atrasoDoCard({ weekStart: "2026-11-16", weekday: 4, done: false }, depoisDaConsciencia),
+    ).toBe(1);
+    const depoisDoNatal = new Date("2026-12-28T15:00:00Z");
+    expect(atrasoDoCard({ weekStart: "2026-12-21", weekday: 4, done: false }, depoisDoNatal)).toBe(
+      1,
+    );
   });
 });
