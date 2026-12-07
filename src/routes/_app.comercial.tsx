@@ -548,7 +548,7 @@ function SinalizacoesDoCs() {
   );
 
   return (
-    <Section icon={Sparkles} title="Sinalizações do CS" to="/cs" toLabel="Ver carteira">
+    <Section icon={Sparkles} title="Sinalizações do CS" to="/empresas" toLabel="Ver carteira">
       {minhas.length > 0 && (
         <>
           <p className="mb-2 text-[11px] text-muted-foreground">

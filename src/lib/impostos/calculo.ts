@@ -272,7 +272,7 @@ export function tipoPessoaDoDocumento(doc: string | null | undefined): "CPF" | "
   return null;
 }
 
-type ItemCalculo = {
+export type ItemCalculo = {
   nome: string;
   classificacao: Classificacao | null;
   bruto: number;
@@ -435,6 +435,21 @@ export function fatorParaLiquido(
     resultado = calcular(escala(fator), c, regras);
   }
   return { fator, resultado };
+}
+
+/**
+ * Cada item com o bruto que deixa o líquido digitado nele (o valor do item é
+ * o líquido daquele serviço). Cada um usa a própria classificação: uma licença
+ * sem retenção não sobe junto com um treinamento que retém 6,15%.
+ */
+export function itensParaLiquido(
+  itens: ItemCalculo[],
+  c: Cliente,
+  regras: RegraImposto[] = REGRAS_PADRAO,
+): ItemCalculo[] {
+  return itens.map((i) =>
+    i.bruto > 0 ? { ...i, bruto: fatorParaLiquido([i], c, i.bruto, regras).resultado.bruto } : i,
+  );
 }
 
 /** Regime a partir da consulta de CNPJ (BrasilAPI); Lucro Real e Isento só manual. */

@@ -311,7 +311,7 @@ export function FichaDoCliente({ clientUid }: { clientUid: string }) {
   if (isError || !client) {
     return (
       <div className="p-6">
-        <Voltar to="/cs" className="inline-flex items-center gap-1 text-sm text-primary hover:underline">
+        <Voltar to="/empresas" className="inline-flex items-center gap-1 text-sm text-primary hover:underline">
           <ArrowLeft className="h-3.5 w-3.5" /> Voltar
         </Voltar>
         <p className="mt-4 text-sm text-destructive">
@@ -474,7 +474,7 @@ export function FichaDoCliente({ clientUid }: { clientUid: string }) {
       <div className="mx-auto max-w-[1400px] space-y-4 p-4 lg:p-6">
         <header className="surface-panel px-4 py-3">
           <div className="mb-2 flex flex-wrap items-center gap-1 text-[12px] text-muted-foreground">
-            <Voltar to="/cs" className="inline-flex items-center gap-1 hover:text-primary">
+            <Voltar to="/empresas" className="inline-flex items-center gap-1 hover:text-primary">
               <ArrowLeft className="h-3.5 w-3.5" /> Voltar
             </Voltar>
             <span>· Empresas / {client.nome_empresa}</span>

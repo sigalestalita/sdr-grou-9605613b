@@ -230,7 +230,7 @@ export function CsHomeSections() {
           )}
 
           {/* Alertas */}
-          <Section icon={Bell} title="Alertas da minha carteira" to="/cs" toLabel="Ver carteira">
+          <Section icon={Bell} title="Alertas da minha carteira" to="/empresas" toLabel="Ver carteira">
             {home.isLoading ? (
               <Empty>Carregando…</Empty>
             ) : myAlerts.length === 0 ? (

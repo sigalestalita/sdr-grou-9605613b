@@ -325,7 +325,7 @@ export function FichaDaEmpresa({ companyId }: { companyId: string }) {
       <div className="mx-auto max-w-[1400px] space-y-4 p-4 lg:p-6">
         <header className="surface-panel px-4 py-3">
           <div className="mb-2 flex flex-wrap items-center gap-1 text-[12px] text-muted-foreground">
-            <Link to="/cs" className="inline-flex items-center gap-1 hover:text-primary">
+            <Link to="/empresas" className="inline-flex items-center gap-1 hover:text-primary">
               <ArrowLeft className="h-3.5 w-3.5" /> Voltar
             </Link>
             <span>· Empresas / {e.nome}</span>

@@ -181,7 +181,7 @@ export const TELAS: TelaDoGuia[] = [
 
   // ───────────── CS ─────────────
   {
-    rota: "/cs",
+    rota: "/empresas",
     nome: "Empresas",
     area: "CS",
     texto: `Carteira de empresas do Customer Success, em "Lista" ou "Funil". Visões prontas: Minha carteira, Vermelhos 5+ semanas, Renovação ≤ 60 d e Todas as empresas, com contagem por cor da sinaleira. Filtre por responsável CS, executivo, alertas, "Renovação" (próximos 15 a 365 dias), tags, tipo, etapa, uso do PDA e status, ou pesquise. Botões: "Adicionar empresa" ("Nova empresa", com roteamento automático do responsável), "Gerar alertas", "Exportar" e "Limpar". Clique na empresa para abrir a ficha. Usado pelo CS e por executivos.`,
