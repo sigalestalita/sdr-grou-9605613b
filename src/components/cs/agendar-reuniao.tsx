@@ -195,12 +195,15 @@ export function AgendarReuniaoDialog({
                 <option value="">
                   {opcoes?.contatos.length ? "Com quem (contato)…" : "Sem contatos cadastrados"}
                 </option>
-                {(opcoes?.contatos ?? []).map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.nome}
-                    {c.cargo ? ` · ${c.cargo}` : ""}
-                  </option>
-                ))}
+                {(opcoes?.contatos ?? [])
+                  .filter((c) => !c.arquivado || c.id === f.contato)
+                  .map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.nome}
+                      {c.cargo ? ` · ${c.cargo}` : ""}
+                      {c.arquivado ? " · arquivado" : ""}
+                    </option>
+                  ))}
               </select>
               <select
                 className={`${SELECT} ${f.tipo ? "" : "border-amber-500/60"}`}
@@ -327,12 +330,15 @@ export function VincularEventoDialog({
               <option value="">
                 {opcoes?.contatos.length ? "Contato (opcional)…" : "Sem contatos cadastrados"}
               </option>
-              {(opcoes?.contatos ?? []).map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.nome}
-                  {c.email ? ` · ${c.email}` : ""}
-                </option>
-              ))}
+              {(opcoes?.contatos ?? [])
+                .filter((c) => !c.arquivado || c.id === contato)
+                .map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.nome}
+                    {c.email ? ` · ${c.email}` : ""}
+                    {c.arquivado ? " · arquivado" : ""}
+                  </option>
+                ))}
             </select>
           )}
           <p className="text-[11px] text-muted-foreground">

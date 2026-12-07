@@ -39,7 +39,7 @@ export const opcoesDoClienteCs = createServerFn({ method: "GET" })
     const [{ data: contatos }, { data: tipos }] = await Promise.all([
       db
         .from("cs_contacts")
-        .select("id, nome, email, cargo, ativo_no_cliente")
+        .select("id, nome, email, cargo, ativo_no_cliente, contacts:contact_id(ativo)")
         .eq("client_uid", data.clientUid)
         .order("nome"),
       db.from("cs_meeting_categories").select("id, name").eq("ativo", true).order("name"),
@@ -52,10 +52,21 @@ export const opcoesDoClienteCs = createServerFn({ method: "GET" })
           email: string | null;
           cargo: string | null;
           ativo_no_cliente: boolean;
+          contacts: { ativo: boolean | null } | { ativo: boolean | null }[] | null;
         }>
       )
         .filter((c) => c.ativo_no_cliente !== false)
-        .map((c) => ({ id: c.id, nome: c.nome, email: c.email, cargo: c.cargo })),
+        .map((c) => {
+          const crm = Array.isArray(c.contacts) ? c.contacts[0] : c.contacts;
+          return {
+            id: c.id,
+            nome: c.nome,
+            email: c.email,
+            cargo: c.cargo,
+            // Contato do CRM com ativo = false: o seletor esconde, salvo o já ligado.
+            arquivado: crm?.ativo === false,
+          };
+        }),
       tipos: (tipos ?? []) as Array<{ id: string; name: string }>,
     };
   });

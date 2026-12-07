@@ -583,7 +583,7 @@ export const dadosParaProposta = createServerFn({ method: "GET" })
           .order("ordem"),
         db
           .from("deal_contacts")
-          .select("principal, contacts:contact_id(id, nome, email, cargo, telefone)")
+          .select("principal, contacts:contact_id(id, nome, email, cargo, telefone, ativo)")
           .eq("deal_id", data.dealId),
         db
           .from("proposta_modelos")
@@ -604,21 +604,38 @@ export const dadosParaProposta = createServerFn({ method: "GET" })
       email: string | null;
       cargo: string | null;
       telefone: string | null;
+      ativo?: boolean | null;
     };
-    const contatos = new Map<string, C & { principal: boolean }>();
+    const contatos = new Map<string, C & { principal: boolean; arquivado: boolean }>();
     for (const r of (dc ?? []) as unknown as Array<{ principal: boolean; contacts: C | null }>) {
-      if (r.contacts) contatos.set(r.contacts.id, { ...r.contacts, principal: r.principal });
+      if (r.contacts)
+        contatos.set(r.contacts.id, {
+          ...r.contacts,
+          principal: r.principal,
+          arquivado: r.contacts.ativo === false,
+        });
     }
     if (d.company_id && contatos.size < 15) {
       const { data: daEmpresa } = await db
         .from("contacts")
-        .select("id, nome, email, cargo, telefone")
+        .select("id, nome, email, cargo, telefone, ativo")
         .eq("company_id", d.company_id as string)
         .eq("ativo", true)
         .limit(15);
       for (const c of (daEmpresa ?? []) as C[]) {
-        if (!contatos.has(c.id)) contatos.set(c.id, { ...c, principal: c.id === d.contact_id });
+        if (!contatos.has(c.id))
+          contatos.set(c.id, { ...c, principal: c.id === d.contact_id, arquivado: false });
       }
+    }
+    // Contato principal antigo, só em deals.contact_id: fica na lista mesmo inativo.
+    if (typeof d.contact_id === "string" && !contatos.has(d.contact_id)) {
+      const { data: solto } = await db
+        .from("contacts")
+        .select("id, nome, email, cargo, telefone, ativo")
+        .eq("id", d.contact_id)
+        .maybeSingle();
+      const c = solto as C | null;
+      if (c) contatos.set(c.id, { ...c, principal: true, arquivado: c.ativo === false });
     }
     const linhas = (itens ?? []) as unknown as Array<{
       nome: string;

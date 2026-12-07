@@ -138,6 +138,11 @@ export function ContatosDoNegocio({ dealId }: { dealId: string }) {
                         <Star className="h-2.5 w-2.5" /> principal
                       </span>
                     )}
+                    {c.arquivado && (
+                      <span className="rounded-full border px-1.5 text-[10px] font-medium text-muted-foreground">
+                        arquivado
+                      </span>
+                    )}
                   </p>
                   {c.cargo && <p className="text-muted-foreground">{c.cargo}</p>}
                   <div className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5">

@@ -400,7 +400,7 @@ function NegocioDialog({ dealId, onClose }: { dealId: string; onClose: () => voi
                     rotulo="Recebe nota e boleto"
                     valor={
                       contato
-                        ? `${contato.nome ?? ""}${contato.email ? ` · ${contato.email}` : ""}`
+                        ? `${contato.nome ?? ""}${contato.email ? ` · ${contato.email}` : ""}${contato.arquivado ? " · arquivado" : ""}`
                         : data.politica.emails_nf.join(", ")
                     }
                   />

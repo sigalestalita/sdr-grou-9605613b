@@ -348,7 +348,7 @@ export const getFaturamentoNegocio = createServerFn({ method: "GET" })
       d.company_id
         ? db
             .from("contacts")
-            .select("id, nome, email, telefone, modulos")
+            .select("id, nome, email, telefone, modulos, ativo")
             .eq("company_id", d.company_id)
             .order("nome")
             .limit(100)
@@ -379,13 +379,18 @@ export const getFaturamentoNegocio = createServerFn({ method: "GET" })
       matriz: pol?.matriz ?? null,
       politica,
       pendencias,
-      contatos: (contatos ?? []) as Array<{
-        id: string;
-        nome: string | null;
-        email: string | null;
-        telefone: string | null;
-        modulos: string[] | null;
-      }>,
+      contatos: (
+        (contatos ?? []) as Array<{
+          id: string;
+          nome: string | null;
+          email: string | null;
+          telefone: string | null;
+          modulos: string[] | null;
+          ativo: boolean | null;
+        }>
+      )
+        .filter((c) => c.ativo !== false || c.id === (d.contato_faturamento_id as string | null))
+        .map(({ ativo, ...c }) => ({ ...c, arquivado: ativo === false })),
       faturas: (faturas ?? []) as Array<
         FaturaRow & {
           retencoes: number;

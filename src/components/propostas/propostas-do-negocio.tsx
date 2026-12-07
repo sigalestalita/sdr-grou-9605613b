@@ -1024,6 +1024,7 @@ function GerarPropostaDialog({
                     {c.nome ?? "Sem nome"}
                     {c.cargo ? ` · ${c.cargo}` : ""}
                     {c.principal ? " (principal)" : ""}
+                    {c.arquivado ? " · arquivado" : ""}
                   </option>
                 ))}
               </select>

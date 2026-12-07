@@ -137,8 +137,12 @@ export function CsMeetingsTab({
     staleTime: 60_000,
   });
   const contatos = opcoes?.contatos ?? [];
-  const nomeContato = (id: string | null | undefined) =>
-    id ? (contatos.find((c) => c.id === id)?.nome ?? null) : null;
+  const nomeContato = (id: string | null | undefined) => {
+    if (!id) return null;
+    const c = contatos.find((x) => x.id === id);
+    if (!c) return null;
+    return c.arquivado ? `${c.nome} · arquivado` : c.nome;
+  };
 
   const invalidate = () => {
     qc.invalidateQueries({ queryKey: ["cs-meetings", clientUid] });
@@ -350,12 +354,15 @@ export function CsMeetingsTab({
               <option value="">
                 {contatos.length ? "Com quem (contato do cliente)…" : "Sem contatos cadastrados"}
               </option>
-              {contatos.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.nome}
-                  {c.cargo ? ` · ${c.cargo}` : ""}
-                </option>
-              ))}
+              {contatos
+                .filter((c) => !c.arquivado || c.id === form.contactId)
+                .map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.nome}
+                    {c.cargo ? ` · ${c.cargo}` : ""}
+                    {c.arquivado ? " · arquivado" : ""}
+                  </option>
+                ))}
             </select>
             <Input
               placeholder="Outros participantes (nomes/e-mails)"

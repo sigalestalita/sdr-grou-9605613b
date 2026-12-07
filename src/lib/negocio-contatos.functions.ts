@@ -28,8 +28,9 @@ type ContatoRow = {
   telefone: string | null;
   phones: string[] | null;
   linkedin_url: string | null;
+  ativo?: boolean | null;
 };
-const COLS = "id, nome, cargo, email, telefone, phones, linkedin_url";
+const COLS = "id, nome, cargo, email, telefone, phones, linkedin_url, ativo";
 
 function semCuringa(s: string) {
   return s.replace(/[%_\\]/g, (c) => `\\${c}`);
@@ -113,6 +114,8 @@ export const listarContatosDoNegocio = createServerFn({ method: "GET" })
         ...(l.contato as ContatoRow),
         principal: !!l.principal || l.contato?.id === deal.contact_id,
         papel: l.papel,
+        // Já ligado: sai da lista de novos, mas fica no negócio marcado.
+        arquivado: l.contato?.ativo === false,
       }));
 
     // Negócio antigo com o contato só em deals.contact_id: entra como principal.
@@ -122,7 +125,13 @@ export const listarContatosDoNegocio = createServerFn({ method: "GET" })
         .select(COLS)
         .eq("id", deal.contact_id)
         .maybeSingle();
-      if (c) vinculados.push({ ...(c as ContatoRow), principal: true, papel: null });
+      if (c)
+        vinculados.push({
+          ...(c as ContatoRow),
+          principal: true,
+          papel: null,
+          arquivado: (c as ContatoRow).ativo === false,
+        });
     }
     vinculados.sort(
       (a, b) =>

@@ -1039,6 +1039,7 @@ function FecharDialog({
                     <option key={c.id} value={c.id}>
                       {c.nome ?? c.email}
                       {c.email ? ` · ${c.email}` : ""}
+                      {c.arquivado ? " · arquivado" : ""}
                     </option>
                   ))}
                 </select>
