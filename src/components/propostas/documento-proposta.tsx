@@ -3,6 +3,7 @@ import {
   blocos,
   creditosDoItem,
   dataBr,
+  valorPorCredito,
   moedaBr,
   trechos,
   type ConteudoProposta,
@@ -67,7 +68,10 @@ export function DocumentoProposta({
                 {i.nome}
                 <CreditoUnitario
                   creditos={i.creditos ?? creditosDoItem(i.nome, i.quantidade)}
-                  subtotal={i.subtotal}
+                  valor={valorPorCredito({
+                    ...i,
+                    creditos: i.creditos ?? creditosDoItem(i.nome, i.quantidade),
+                  })}
                 />
               </td>
               <td className="px-2 py-3 text-center tabular-nums">
@@ -194,11 +198,13 @@ function Inline({ linha }: { linha: string }) {
 }
 
 /** Licença ou pacote PDA: quantos créditos e quanto sai cada um (já com desconto). */
-function CreditoUnitario({ creditos, subtotal }: { creditos: number | null; subtotal: number }) {
-  if (!creditos || subtotal <= 0) return null;
+function CreditoUnitario({ creditos, valor }: { creditos: number | null; valor: number | null }) {
+  if (!creditos && valor == null) return null;
   return (
     <span className="block text-[11px] font-normal text-[#666]">
-      {creditos.toLocaleString("pt-BR")} créditos · {moedaBr(subtotal / creditos)} por crédito
+      {creditos ? `${creditos.toLocaleString("pt-BR")} créditos` : ""}
+      {creditos && valor != null ? " · " : ""}
+      {valor != null ? `${moedaBr(valor)} por crédito` : ""}
     </span>
   );
 }

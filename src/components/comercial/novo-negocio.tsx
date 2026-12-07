@@ -26,7 +26,8 @@ import { EditorDeItens, type LinhaEditor } from "@/components/catalogo/editor-de
 import { EscolherDoAcervo } from "@/components/propostas/acervo-slides";
 import { EditarValoresDosSlides } from "@/components/propostas/editar-valores";
 import { salvarApresentacao } from "@/lib/propostas.functions";
-import type { Apresentacao } from "@/lib/propostas/render";
+import { alinharCreditos, type Apresentacao, type CreditoEditado } from "@/lib/propostas/render";
+import { CreditosDosItens } from "@/components/propostas/creditos-dos-itens";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -131,6 +132,7 @@ export function NovoNegocioDialog({
   const [pagamento, setPagamento] = useState("");
   const [validade, setValidade] = useState(10);
   const [obs, setObs] = useState("");
+  const [creditosItens, setCreditosItens] = useState<Array<CreditoEditado | null>>([]);
   const [ajusteAberto, setAjusteAberto] = useState(propostaInicial);
   const mexeuModelo = useRef(false);
   const mexeuPagamento = useRef(false);
@@ -271,6 +273,10 @@ export function NovoNegocioDialog({
             pagamento,
             validadeDias: validade,
             observacoes: obs,
+            creditosItens: alinharCreditos(
+              itensProntos.map((l) => l.nome),
+              creditosItens.filter((c): c is CreditoEditado => !!c),
+            ),
           },
         },
       });
@@ -695,6 +701,7 @@ export function NovoNegocioDialog({
                   className="text-[13px]"
                 />
               </div>
+              <CreditosDosItens linhas={linhas} valor={creditosItens} onChange={setCreditosItens} />
             </div>
           </details>
 

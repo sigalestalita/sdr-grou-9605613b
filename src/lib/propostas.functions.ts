@@ -411,6 +411,12 @@ Responda SÓ com JSON: {"nome": string, "descricao": string, "titulo": string, "
 const COLS_PROPOSTA =
   "id, numero, versao, status, token, deal_id, contact_id, modelo_id, valor_total, valor_desconto, valor_impostos, valor_final, validade_ate, enviada_em, enviada_para, visualizada_em, visualizacoes, aceita_em, aceite, recusada_em, recusa_motivo, created_at, created_by, conteudo, avisos_emails, rd_proposal_id, rd_public_url";
 
+export const CreditoEditadoSchema = z.object({
+  nome: z.string().max(500),
+  creditos: z.number().int().positive().max(100_000_000).nullable(),
+  valorCredito: z.number().min(0).max(1_000_000_000).nullable(),
+});
+
 export const GerarPropostaSchema = z.object({
   dealId: z.string().uuid(),
   modeloIds: z.array(z.string().uuid()).min(1).max(6),
@@ -421,6 +427,8 @@ export const GerarPropostaSchema = z.object({
   /** Texto próprio da proposta (vazio = o do modelo). */
   introducao: z.string().max(4000).optional(),
   condicoes: z.string().max(4000).optional(),
+  /** Créditos e valor por crédito escritos à mão, na ordem dos itens. */
+  creditosItens: z.array(CreditoEditadoSchema.nullable()).max(200).optional(),
 });
 export type GerarPropostaInput = z.infer<typeof GerarPropostaSchema>;
 
@@ -474,6 +482,7 @@ async function construirConteudo(db: SupabaseClient, userId: string, data: Gerar
     observacoes: data.observacoes,
     introducao: data.introducao ?? null,
     condicoes: data.condicoes ?? null,
+    creditosItens: data.creditosItens ?? null,
     impostos: Number(d.valor_impostos ?? 0),
     negocio: String(d.nome ?? ""),
     cliente: {
