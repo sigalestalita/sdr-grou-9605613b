@@ -12,6 +12,7 @@ import {
   salvarMetaPrevisao,
   salvarProbabilidadeEtapa,
 } from "@/lib/comercial/forecast.functions";
+import type { TipoDaPrevisao } from "@/lib/comercial/forecast";
 import { moeda } from "@/lib/comercial/metas";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -81,14 +82,16 @@ function PrevisaoPage() {
   const qc = useQueryClient();
   const [executivo, setExecutivo] = useState("todos");
   const [time, setTime] = useState("todos");
+  const [tipo, setTipo] = useState<TipoDaPrevisao>("empresa");
   const [mesPessoas, setMesPessoas] = useState<string | null>(null);
   const [metaEmpresa, setMetaEmpresa] = useState("");
 
   const q = useQuery({
-    queryKey: ["previsao", executivo, time],
+    queryKey: ["previsao", executivo, time, tipo],
     queryFn: () =>
       ler({
         data: {
+          tipo,
           ...(executivo !== "todos" ? { executivoId: executivo } : {}),
           ...(time !== "todos" && executivo === "todos" ? { time } : {}),
         },
@@ -165,55 +168,87 @@ function PrevisaoPage() {
               ? `Negócios de ${pessoa}. `
               : data.recorte.tipo === "time"
                 ? "Negócios do time escolhido. "
-                : "Negócios abertos de empresa, por mês de fechamento previsto. "}
+                : "Negócios abertos, por mês de fechamento previsto. "}
             O previsto é o que já ganhou, mais o pipeline vezes a chance da etapa, mais o ajuste.
-            Consultoria não entra.
+            {data.tipo === "empresa"
+              ? " Mostrando empresas; consultoria fica de fora."
+              : data.tipo === "consultoria"
+                ? " Mostrando só consultorias."
+                : " Mostrando empresas e consultorias (o mesmo total do RD)."}
           </p>
         </div>
-        {data.verTudo && (
-          <div className="flex flex-wrap gap-2">
-            <Select
-              value={executivo}
-              onValueChange={(v) => {
-                setExecutivo(v);
-                if (v !== "todos") setTime("todos");
-              }}
-            >
-              <SelectTrigger className="h-8 w-52 text-xs">
-                <SelectValue placeholder="Executivo" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="todos">Todos os executivos</SelectItem>
-                {data.executivos.map((e) => (
-                  <SelectItem key={e.id} value={e.id}>
-                    {e.nome}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            {data.times.length > 1 && (
+        <div className="flex flex-wrap gap-2">
+          <div
+            role="radiogroup"
+            aria-label="Tipo de cliente"
+            className="flex h-8 items-center rounded-md border p-0.5 text-xs"
+          >
+            {(
+              [
+                ["empresa", "Empresas"],
+                ["consultoria", "Consultorias"],
+                ["tudo", "Tudo"],
+              ] as const
+            ).map(([v, rotulo]) => (
+              <button
+                key={v}
+                type="button"
+                role="radio"
+                aria-checked={tipo === v}
+                onClick={() => setTipo(v)}
+                className={`h-full rounded px-2.5 ${
+                  tipo === v ? "bg-foreground text-background" : "text-muted-foreground"
+                }`}
+              >
+                {rotulo}
+              </button>
+            ))}
+          </div>
+          {data.verTudo && (
+            <>
               <Select
-                value={time}
+                value={executivo}
                 onValueChange={(v) => {
-                  setTime(v);
-                  if (v !== "todos") setExecutivo("todos");
+                  setExecutivo(v);
+                  if (v !== "todos") setTime("todos");
                 }}
               >
-                <SelectTrigger className="h-8 w-48 text-xs">
-                  <SelectValue placeholder="Time" />
+                <SelectTrigger className="h-8 w-52 text-xs">
+                  <SelectValue placeholder="Executivo" />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="todos">Todos os times</SelectItem>
-                  {data.times.map((t) => (
-                    <SelectItem key={t.slug} value={t.slug}>
-                      {t.nome}
+                  <SelectItem value="todos">Todos os executivos</SelectItem>
+                  {data.executivos.map((e) => (
+                    <SelectItem key={e.id} value={e.id}>
+                      {e.nome}
                     </SelectItem>
                   ))}
                 </SelectContent>
               </Select>
-            )}
-          </div>
-        )}
+              {data.times.length > 1 && (
+                <Select
+                  value={time}
+                  onValueChange={(v) => {
+                    setTime(v);
+                    if (v !== "todos") setExecutivo("todos");
+                  }}
+                >
+                  <SelectTrigger className="h-8 w-48 text-xs">
+                    <SelectValue placeholder="Time" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="todos">Todos os times</SelectItem>
+                    {data.times.map((t) => (
+                      <SelectItem key={t.slug} value={t.slug}>
+                        {t.nome}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              )}
+            </>
+          )}
+        </div>
       </header>
 
       {data.podeAjustar && data.recorte.tipo === "todos" && (
@@ -284,7 +319,17 @@ function PrevisaoPage() {
                 </td>
                 <td className="px-3 py-2.5 text-right tabular-nums">{moeda(m.bruto)}</td>
                 <td className="px-3 py-2.5 text-right tabular-nums">{moeda(m.ponderado)}</td>
-                <td className="px-3 py-2.5 text-right tabular-nums">{moeda(m.ganho)}</td>
+                <td className="px-3 py-2.5 text-right tabular-nums">
+                  {moeda(m.ganho)}
+                  {data.tipo !== "tudo" && data.geralPorMes[m.chave] ? (
+                    <span
+                      className="block text-[10px] text-muted-foreground"
+                      title="Empresas + consultorias, o mesmo total do RD"
+                    >
+                      Geral {moeda(data.geralPorMes[m.chave].ganho)}
+                    </span>
+                  ) : null}
+                </td>
                 <td className="px-3 py-2.5 text-right">
                   {data.podeAjustar && ajusteDoMesGeral ? (
                     <CampoValor
