@@ -32,7 +32,11 @@ export async function lerDadosDaConta(
     inscricoes,
     etapas,
   ] = await Promise.all([
-    db.from("companies").select("nome").eq("id", companyId).maybeSingle(),
+    db
+      .from("companies")
+      .select("nome, owner_user_id, sdr_user_id")
+      .eq("id", companyId)
+      .maybeSingle(),
     db.from("profiles").select("id, full_name, email"),
     db
       .from("cs_clients")
@@ -247,8 +251,14 @@ export async function lerDadosDaConta(
       quem: [...z.quem].join(", ") || null,
     });
 
+  const emp = (empresa.data as Linha | null) ?? null;
   const dados: DadosDaConta = {
     agora: Date.now(),
+    // Responsáveis da própria empresa: aparecem no cartão mesmo sem negócio ou lead ativo.
+    responsaveisDaEmpresa: {
+      executivo: pessoa(emp?.owner_user_id),
+      sdr: pessoa(emp?.sdr_user_id),
+    },
     leads: ((leads.data ?? []) as Linha[]).map((l) => ({
       id: String(l.id),
       nome: s(l.name),

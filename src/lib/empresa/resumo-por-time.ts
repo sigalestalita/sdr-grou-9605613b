@@ -52,6 +52,8 @@ const dias = (iso: string, agora: number) => Math.floor((agora - Date.parse(iso)
 
 export type DadosDaConta = {
   agora: number;
+  /** Executivo e SDR da empresa (cadastro), além dos que vêm dos negócios e leads. */
+  responsaveisDaEmpresa?: { executivo: string | null; sdr: string | null };
   // SDR
   leads: Array<{
     id: string;
@@ -589,7 +591,7 @@ export function montarCartoes(d: DadosDaConta, eventos = linhaDoTempo(d)): Carta
 
   const cartoes: Record<Time, Omit<Cartao, "time" | "nome" | "ultima" | "alertas">> = {
     sdr: {
-      responsaveis: unicos(d.leads.map((l) => l.sdr)),
+      responsaveis: unicos([d.responsaveisDaEmpresa?.sdr, ...d.leads.map((l) => l.sdr)]),
       numeros: [
         { rotulo: "Leads", valor: String(d.leads.length) },
         { rotulo: "Toques", valor: String(d.toques.length) },
@@ -599,6 +601,7 @@ export function montarCartoes(d: DadosDaConta, eventos = linhaDoTempo(d)): Carta
     },
     comercial: {
       responsaveis: unicos([
+        d.responsaveisDaEmpresa?.executivo,
         ...d.negocios.map((n) => n.responsavel),
         ...d.reunioesAnalisadas.filter((r) => r.tipo !== "atendimento").map((r) => r.quem),
       ]),
