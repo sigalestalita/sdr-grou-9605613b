@@ -2,7 +2,8 @@ import { SaudeExplicada } from "@/components/cs/saude-explicada";
 import { Voltar } from "@/components/voltar";
 import { CicloDeVidaDaEmpresa } from "@/components/empresa/ciclo-de-vida";
 import { AnalistasPdaTab } from "@/components/cs/analistas-pda-tab";
-import { Link } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
+import { marcarNaoCliente } from "@/lib/cs-nao-cliente.functions";
 import { useMemo, useState } from "react";
 import { formatarValorContrato, valoresDoContrato } from "@/lib/empresa/valores-do-contrato";
 import { valorVazio } from "@/lib/ficha/campos-vazios";
@@ -131,13 +132,16 @@ function datas(n: NegocioDaFicha) {
   };
 }
 
-function textoRenovacao(iso: string | null | undefined): { texto: string; vencida: boolean } | null {
+function textoRenovacao(
+  iso: string | null | undefined,
+): { texto: string; vencida: boolean } | null {
   if (!iso) return null;
   const dia = new Date(iso.length <= 10 ? `${iso}T12:00:00` : iso);
   if (Number.isNaN(dia.getTime())) return null;
   const dias = Math.round((Date.now() - dia.getTime()) / 86400000);
   const quando = dataBr(iso);
-  if (dias > 0) return { texto: `Renovação vencida há ${dias} dias (prevista para ${quando})`, vencida: true };
+  if (dias > 0)
+    return { texto: `Renovação vencida há ${dias} dias (prevista para ${quando})`, vencida: true };
   if (dias > -90)
     return { texto: `Renovação em ${Math.abs(dias)} dias (${quando})`, vencida: false };
   return null;
@@ -176,6 +180,20 @@ export function FichaDoCliente({ clientUid }: { clientUid: string }) {
   const quadroFn = useServerFn(quadroDaFicha);
   const tudoFn = useServerFn(tudoDaEmpresa);
   const qc = useQueryClient();
+  const navigate = useNavigate();
+  const naoClienteFn = useServerFn(marcarNaoCliente);
+  const naoCliente = useMutation({
+    mutationFn: (motivo: string) =>
+      naoClienteFn({ data: { clientUid, motivo: motivo || undefined } }),
+    onSuccess: (r) => {
+      toast.success(
+        `Marcada como não cliente${r.ciclo ? ` (${r.ciclo === "lead" ? "lead" : "oportunidade"})` : ""}: sai da carteira do CS`,
+      );
+      qc.invalidateQueries();
+      if (r.companyId) void navigate({ to: "/empresas/$uid", params: { uid: r.companyId } });
+    },
+    onError: (e) => toast.error(e instanceof Error ? e.message : "Erro"),
+  });
 
   const { data, isLoading, isError, error } = useQuery({
     queryKey: ["cs-client", clientUid],
@@ -236,7 +254,9 @@ export function FichaDoCliente({ clientUid }: { clientUid: string }) {
     mutationFn: () => enrichFn({ data: { clientUid } }),
     onSuccess: (r) => {
       toast.success(
-        r.preenchidos.length ? `Preenchido: ${r.preenchidos.join(", ")}` : "Nada novo encontrado no site",
+        r.preenchidos.length
+          ? `Preenchido: ${r.preenchidos.join(", ")}`
+          : "Nada novo encontrado no site",
       );
       invalidate();
     },
@@ -296,7 +316,9 @@ export function FichaDoCliente({ clientUid }: { clientUid: string }) {
       .filter((n) => n.status === "won" && !n.arquivadoEm && !n.exemplo)
       .flatMap((n) => {
         const quando = dataFechamentoDoNegocio(datas(n)) ?? dataCriacaoDoNegocio(datas(n));
-        return [...n.itens, n.produtosTexto ?? ""].filter(Boolean).map((nome) => ({ nome, quando }));
+        return [...n.itens, n.produtosTexto ?? ""]
+          .filter(Boolean)
+          .map((nome) => ({ nome, quando }));
       });
     return produtoAtivo({
       itens,
@@ -311,7 +333,10 @@ export function FichaDoCliente({ clientUid }: { clientUid: string }) {
   if (isError || !client) {
     return (
       <div className="p-6">
-        <Voltar to="/empresas" className="inline-flex items-center gap-1 text-sm text-primary hover:underline">
+        <Voltar
+          to="/empresas"
+          className="inline-flex items-center gap-1 text-sm text-primary hover:underline"
+        >
           <ArrowLeft className="h-3.5 w-3.5" /> Voltar
         </Voltar>
         <p className="mt-4 text-sm text-destructive">
@@ -325,7 +350,8 @@ export function FichaDoCliente({ clientUid }: { clientUid: string }) {
 
   const health = healthLabel(client.health_score ?? 0);
   const history = (data?.weeks ?? []).map(
-    (w) => ((data?.snapshots ?? []).find((s) => s.week_start === w)?.signal ?? "sem_dado") as CsSignal,
+    (w) =>
+      ((data?.snapshots ?? []).find((s) => s.week_start === w)?.signal ?? "sem_dado") as CsSignal,
   );
   const trend = analyzeSignalTrend(history);
   const openAlerts = (data?.alerts ?? []).filter((a) => a.status === "open");
@@ -347,15 +373,19 @@ export function FichaDoCliente({ clientUid }: { clientUid: string }) {
   const renovacao = textoRenovacao(client.data_renovacao);
   const abertos = negocios.filter((n) => n.status === "open" && !n.arquivadoEm && !n.exemplo);
   const ganhos = negocios.filter((n) => n.status === "won" && !n.arquivadoEm && !n.exemplo);
-  const totalVendido = data.valoresContrato?.vendido ?? valoresDoContrato(
-    ganhos.map((n) => ({ status: "won", valor: n.valor })),
-  ).vendido;
+  const totalVendido =
+    data.valoresContrato?.vendido ??
+    valoresDoContrato(ganhos.map((n) => ({ status: "won", valor: n.valor }))).vendido;
   const somaAbertos = abertos.reduce((s, n) => s + (n.valor ?? 0), 0);
   const contatosCs = data.contacts ?? [];
   const contatosFiltrados = contatosCs.filter((c) => {
     const q = buscaContato.trim().toLowerCase();
     if (!q) return true;
-    return [c.nome, c.email, c.whatsapp, c.cargo].some((v) => String(v ?? "").toLowerCase().includes(q));
+    return [c.nome, c.email, c.whatsapp, c.cargo].some((v) =>
+      String(v ?? "")
+        .toLowerCase()
+        .includes(q),
+    );
   });
   const marcos = negocios.flatMap((n) =>
     marcosDoNegocio({
@@ -369,7 +399,9 @@ export function FichaDoCliente({ clientUid }: { clientUid: string }) {
     }),
   );
   const timeline = [
-    ...(data.timeline ?? []).filter((ev) => !(ev.metadata as { automatico?: boolean } | null)?.automatico),
+    ...(data.timeline ?? []).filter(
+      (ev) => !(ev.metadata as { automatico?: boolean } | null)?.automatico,
+    ),
     ...marcos.map((m) => ({
       id: m.id,
       title: m.titulo,
@@ -396,7 +428,10 @@ export function FichaDoCliente({ clientUid }: { clientUid: string }) {
     ...(data.whatsapp ?? []).slice(0, 3).map((m) => ({
       id: m.id,
       quando: m.created_at,
-      titulo: m.sender_type === "lead" ? `WhatsApp recebido · ${m.contact_name ?? "cliente"}` : "WhatsApp enviado",
+      titulo:
+        m.sender_type === "lead"
+          ? `WhatsApp recebido · ${m.contact_name ?? "cliente"}`
+          : "WhatsApp enviado",
       detalhe: m.body,
     })),
   ]
@@ -417,12 +452,27 @@ export function FichaDoCliente({ clientUid }: { clientUid: string }) {
 
   const alvosTransferencia = [
     companyId
-      ? { entidade: "empresa" as const, ids: [companyId], campo: "sdr_user_id", rotulo: "SDR da empresa" }
+      ? {
+          entidade: "empresa" as const,
+          ids: [companyId],
+          campo: "sdr_user_id",
+          rotulo: "SDR da empresa",
+        }
       : null,
     companyId
-      ? { entidade: "empresa" as const, ids: [companyId], campo: "owner_user_id", rotulo: "Dono da empresa" }
+      ? {
+          entidade: "empresa" as const,
+          ids: [companyId],
+          campo: "owner_user_id",
+          rotulo: "Dono da empresa",
+        }
       : null,
-    { entidade: "cliente" as const, ids: [clientUid], campo: "cs_responsavel_id", rotulo: "CS da conta" },
+    {
+      entidade: "cliente" as const,
+      ids: [clientUid],
+      campo: "cs_responsavel_id",
+      rotulo: "CS da conta",
+    },
     {
       entidade: "cliente" as const,
       ids: [clientUid],
@@ -520,7 +570,9 @@ export function FichaDoCliente({ clientUid }: { clientUid: string }) {
             <CampoCabeca rotulo="CS">
               <select
                 value={client.cs_responsavel_id ?? ""}
-                onChange={(e) => owner.mutate({ field: "cs_responsavel_id", userId: e.target.value || null })}
+                onChange={(e) =>
+                  owner.mutate({ field: "cs_responsavel_id", userId: e.target.value || null })
+                }
                 className={selectCls}
               >
                 <option value="">Sem CS</option>
@@ -535,7 +587,10 @@ export function FichaDoCliente({ clientUid }: { clientUid: string }) {
               <select
                 value={client.comercial_responsavel_id ?? ""}
                 onChange={(e) =>
-                  owner.mutate({ field: "comercial_responsavel_id", userId: e.target.value || null })
+                  owner.mutate({
+                    field: "comercial_responsavel_id",
+                    userId: e.target.value || null,
+                  })
                 }
                 className={selectCls}
               >
@@ -568,6 +623,24 @@ export function FichaDoCliente({ clientUid }: { clientUid: string }) {
                   ocultar={client.tipo_lead === "consultoria"}
                 />
               ) : null}
+              {client.ativo !== false && (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  className="h-8 text-muted-foreground"
+                  disabled={naoCliente.isPending}
+                  title="Empresa sem venda: tira da carteira do CS (o histórico fica guardado)"
+                  onClick={() => {
+                    const motivo = window.prompt(
+                      `${client.nome_empresa} não é cliente? A ficha do CS é desativada (o histórico fica), sai do Kanban e a empresa vira lead ou oportunidade. Motivo (opcional):`,
+                      "sem venda",
+                    );
+                    if (motivo !== null) naoCliente.mutate(motivo.trim());
+                  }}
+                >
+                  Não é cliente
+                </Button>
+              )}
               <NovoNegocioButton
                 variant="outline"
                 className="h-8"
@@ -628,7 +701,10 @@ export function FichaDoCliente({ clientUid }: { clientUid: string }) {
                   valor={dataBr(client.last_contact_at)}
                   detalhe={
                     client.last_contact_at
-                      ? formatDistanceToNow(new Date(client.last_contact_at), { addSuffix: true, locale: ptBR })
+                      ? formatDistanceToNow(new Date(client.last_contact_at), {
+                          addSuffix: true,
+                          locale: ptBR,
+                        })
                       : "sem contato registrado"
                   }
                   icone={<MessageCircle className="h-4 w-4" />}
@@ -669,7 +745,18 @@ export function FichaDoCliente({ clientUid }: { clientUid: string }) {
 
               {companyId ? <ResumoDaConta companyId={companyId} /> : null}
 
-              <CartaoAberto titulo="Próximos passos" action={<button type="button" className="text-[12px] text-primary" onClick={() => setAba("cs")}>Ver tarefas</button>}>
+              <CartaoAberto
+                titulo="Próximos passos"
+                action={
+                  <button
+                    type="button"
+                    className="text-[12px] text-primary"
+                    onClick={() => setAba("cs")}
+                  >
+                    Ver tarefas
+                  </button>
+                }
+              >
                 <CsTasksPanel
                   clientUid={clientUid}
                   evidenceChannels={data.evidenceChannels ?? []}
@@ -680,7 +767,11 @@ export function FichaDoCliente({ clientUid }: { clientUid: string }) {
               <CartaoAberto
                 titulo="Atividade recente"
                 action={
-                  <button type="button" className="text-[12px] text-primary" onClick={() => setAba("atividades")}>
+                  <button
+                    type="button"
+                    className="text-[12px] text-primary"
+                    onClick={() => setAba("atividades")}
+                  >
                     Ver todas →
                   </button>
                 }
@@ -690,12 +781,21 @@ export function FichaDoCliente({ clientUid }: { clientUid: string }) {
                 ) : (
                   <ul className="divide-y">
                     {recentes.map((r) => (
-                      <li key={r.id} className="flex items-start justify-between gap-3 py-2 text-[13px]">
+                      <li
+                        key={r.id}
+                        className="flex items-start justify-between gap-3 py-2 text-[13px]"
+                      >
                         <div className="min-w-0">
                           <p className="font-medium">{r.titulo}</p>
-                          {r.detalhe ? <p className="truncate text-[12px] text-muted-foreground">{r.detalhe}</p> : null}
+                          {r.detalhe ? (
+                            <p className="truncate text-[12px] text-muted-foreground">
+                              {r.detalhe}
+                            </p>
+                          ) : null}
                         </div>
-                        <span className="shrink-0 text-[11px] text-muted-foreground">{dataHoraBr(r.quando)}</span>
+                        <span className="shrink-0 text-[11px] text-muted-foreground">
+                          {dataHoraBr(r.quando)}
+                        </span>
                       </li>
                     ))}
                   </ul>
@@ -707,7 +807,11 @@ export function FichaDoCliente({ clientUid }: { clientUid: string }) {
               <CartaoAberto
                 titulo="Responsáveis"
                 action={
-                  <button type="button" className="text-[12px] text-primary" onClick={() => setTransferirAberto(true)}>
+                  <button
+                    type="button"
+                    className="text-[12px] text-primary"
+                    onClick={() => setTransferirAberto(true)}
+                  >
                     Transferir tudo
                   </button>
                 }
@@ -732,7 +836,9 @@ export function FichaDoCliente({ clientUid }: { clientUid: string }) {
                       pessoas={pessoas}
                       vazio="Sem executivo"
                       disabled={owner.isPending || troca.isPending}
-                      onChange={(userId) => owner.mutate({ field: "comercial_responsavel_id", userId })}
+                      onChange={(userId) =>
+                        owner.mutate({ field: "comercial_responsavel_id", userId })
+                      }
                     />
                   </div>
                   <div>
@@ -745,7 +851,12 @@ export function FichaDoCliente({ clientUid }: { clientUid: string }) {
                       disabled={!companyId || troca.isPending}
                       onChange={(id) => {
                         if (!companyId) return;
-                        troca.mutate({ entidade: "empresa", ids: [companyId], campo: "sdr_user_id", destino: id });
+                        troca.mutate({
+                          entidade: "empresa",
+                          ids: [companyId],
+                          campo: "sdr_user_id",
+                          destino: id,
+                        });
                       }}
                     />
                   </div>
@@ -818,10 +929,16 @@ export function FichaDoCliente({ clientUid }: { clientUid: string }) {
                       {client.num_funcionarios != null ? client.num_funcionarios : "—"}
                     </PropertyRow>
                     <PropertyRow label="Porte">{client.porte || "—"}</PropertyRow>
-                    <PropertyRow label="Origem">{CS_ORIGIN_LABEL[client.origem] ?? client.origem}</PropertyRow>
-                    <PropertyRow label="Tipo">{CS_CLIENT_TYPE_LABEL[client.tipo_lead] ?? client.tipo_lead}</PropertyRow>
+                    <PropertyRow label="Origem">
+                      {CS_ORIGIN_LABEL[client.origem] ?? client.origem}
+                    </PropertyRow>
+                    <PropertyRow label="Tipo">
+                      {CS_CLIENT_TYPE_LABEL[client.tipo_lead] ?? client.tipo_lead}
+                    </PropertyRow>
                     <PropertyRow label="Serviço">
-                      {client.tipo_servico ? (CS_SERVICE_TYPE_LABEL[client.tipo_servico] ?? client.tipo_servico) : "—"}
+                      {client.tipo_servico
+                        ? (CS_SERVICE_TYPE_LABEL[client.tipo_servico] ?? client.tipo_servico)
+                        : "—"}
                     </PropertyRow>
                     <PropertyRow label="Produto ativo">
                       {produto ? produto.nome : "—"}
@@ -841,8 +958,14 @@ export function FichaDoCliente({ clientUid }: { clientUid: string }) {
                     <PropertyRow label="Na base desde">{dataBr(empresa?.created_at)}</PropertyRow>
                     <PropertyRow label="Site">
                       {client.site_url ? (
-                        <a href={client.site_url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-primary hover:underline">
-                          {client.site_url.replace(/^https?:\/\//, "")} <ExternalLink className="h-3 w-3" />
+                        <a
+                          href={client.site_url}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex items-center gap-1 text-primary hover:underline"
+                        >
+                          {client.site_url.replace(/^https?:\/\//, "")}{" "}
+                          <ExternalLink className="h-3 w-3" />
                         </a>
                       ) : (
                         "—"
@@ -850,7 +973,12 @@ export function FichaDoCliente({ clientUid }: { clientUid: string }) {
                     </PropertyRow>
                     <PropertyRow label="LinkedIn">
                       {client.linkedin_url ? (
-                        <a href={client.linkedin_url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-primary hover:underline">
+                        <a
+                          href={client.linkedin_url}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex items-center gap-1 text-primary hover:underline"
+                        >
                           perfil <ExternalLink className="h-3 w-3" />
                         </a>
                       ) : (
@@ -860,7 +988,11 @@ export function FichaDoCliente({ clientUid }: { clientUid: string }) {
                     {client.dg_ativo ? <PropertyRow label="DG ativo">Sim</PropertyRow> : null}
                     {client.parent_client_uid && (
                       <PropertyRow label="Consultoria-mãe">
-                        <Link to="/empresas/$uid" params={{ uid: client.parent_client_uid }} className="text-primary hover:underline">
+                        <Link
+                          to="/empresas/$uid"
+                          params={{ uid: client.parent_client_uid }}
+                          className="text-primary hover:underline"
+                        >
                           {client.parent_client_uid}
                         </Link>
                       </PropertyRow>
@@ -921,14 +1053,20 @@ export function FichaDoCliente({ clientUid }: { clientUid: string }) {
                           <td>
                             <p className="font-medium">
                               {c.leadId ? (
-                                <Link to="/lead/$id" params={{ id: c.leadId }} className="text-primary hover:underline">
+                                <Link
+                                  to="/lead/$id"
+                                  params={{ id: c.leadId }}
+                                  className="text-primary hover:underline"
+                                >
                                   {c.nome}
                                 </Link>
                               ) : (
                                 c.nome
                               )}
                             </p>
-                            <p className="text-[11px] text-muted-foreground">{c.cargo || "Cargo não informado"}</p>
+                            <p className="text-[11px] text-muted-foreground">
+                              {c.cargo || "Cargo não informado"}
+                            </p>
                           </td>
                           <td>
                             <p>{c.email || "—"}</p>
@@ -1011,7 +1149,9 @@ export function FichaDoCliente({ clientUid }: { clientUid: string }) {
             </CartaoAberto>
 
             <div className="grid gap-4 lg:grid-cols-2">
-              <CartaoAberto titulo={`Outras pessoas da empresa (${(data.outrasPessoas ?? []).length})`}>
+              <CartaoAberto
+                titulo={`Outras pessoas da empresa (${(data.outrasPessoas ?? []).length})`}
+              >
                 <OutrasPessoasPanel pessoas={data.outrasPessoas ?? []} />
               </CartaoAberto>
               <CartaoAberto titulo="Como funciona a troca de responsável">
@@ -1039,7 +1179,9 @@ export function FichaDoCliente({ clientUid }: { clientUid: string }) {
                     type="button"
                     onClick={() => setFiltroNeg(id)}
                     className={`rounded-full border px-2.5 py-1 text-[12px] ${
-                      filtroNeg === id ? "border-primary bg-primary/10 text-primary" : "text-muted-foreground"
+                      filtroNeg === id
+                        ? "border-primary bg-primary/10 text-primary"
+                        : "text-muted-foreground"
                     }`}
                   >
                     {rotulo}
@@ -1054,7 +1196,9 @@ export function FichaDoCliente({ clientUid }: { clientUid: string }) {
                   className="h-8"
                   rotulo="Novo negócio"
                   empresa={
-                    companyId ? { id: companyId, nome: client.nome_empresa, cnpj: client.cnpj ?? null } : null
+                    companyId
+                      ? { id: companyId, nome: client.nome_empresa, cnpj: client.cnpj ?? null }
+                      : null
                   }
                 />
               </div>
@@ -1064,7 +1208,11 @@ export function FichaDoCliente({ clientUid }: { clientUid: string }) {
               <div className="flex flex-wrap items-center gap-2 rounded-lg border bg-muted/40 px-3 py-2 text-[13px]">
                 <span>{selecionados.length} negócio(s) selecionado(s)</span>
                 <span className="text-muted-foreground">transferir para</span>
-                <select value={destinoLote} onChange={(e) => setDestinoLote(e.target.value)} className={`${selectCls} w-48`}>
+                <select
+                  value={destinoLote}
+                  onChange={(e) => setDestinoLote(e.target.value)}
+                  className={`${selectCls} w-48`}
+                >
                   <option value="">Escolher pessoa…</option>
                   {pessoas.map((p) => (
                     <option key={p.id} value={p.id}>
@@ -1081,7 +1229,11 @@ export function FichaDoCliente({ clientUid }: { clientUid: string }) {
                   <option value="executivo_user_id">Executivo</option>
                   <option value="sdr_user_id">SDR</option>
                 </select>
-                <Button size="sm" disabled={!destinoLote || troca.isPending} onClick={transferirSelecionados}>
+                <Button
+                  size="sm"
+                  disabled={!destinoLote || troca.isPending}
+                  onClick={transferirSelecionados}
+                >
                   Transferir
                 </Button>
                 <Button size="sm" variant="outline" onClick={() => setSelecionados([])}>
@@ -1090,7 +1242,9 @@ export function FichaDoCliente({ clientUid }: { clientUid: string }) {
               </div>
             )}
 
-            {quadro.isLoading && <p className="text-[13px] text-muted-foreground">Carregando negócios…</p>}
+            {quadro.isLoading && (
+              <p className="text-[13px] text-muted-foreground">Carregando negócios…</p>
+            )}
             {listaNeg.map((n) => {
               const criado = dataCriacaoDoNegocio(datas(n));
               const fechado = dataFechamentoDoNegocio(datas(n));
@@ -1111,12 +1265,20 @@ export function FichaDoCliente({ clientUid }: { clientUid: string }) {
                         }
                       />
                       <span className="min-w-0">
-                        <Link to="/negocio/$id" params={{ id: n.id }} className="font-medium text-primary hover:underline">
+                        <Link
+                          to="/negocio/$id"
+                          params={{ id: n.id }}
+                          className="font-medium text-primary hover:underline"
+                        >
                           {n.nome ?? "Negócio"}
                         </Link>
                         <span className="ml-2">
                           <Badge variant="outline" className="text-[10px]">
-                            {n.status === "won" ? "Ganho" : n.status === "lost" ? "Perdido" : "Aberto"}
+                            {n.status === "won"
+                              ? "Ganho"
+                              : n.status === "lost"
+                                ? "Perdido"
+                                : "Aberto"}
                           </Badge>
                           {n.exemplo ? (
                             <Badge variant="outline" className="ml-1 text-[10px]">
@@ -1129,7 +1291,9 @@ export function FichaDoCliente({ clientUid }: { clientUid: string }) {
                           {fechado && n.status !== "open" ? ` · fechado em ${dataBr(fechado)}` : ""}
                           {n.etapa ? ` · ${n.etapa}` : ""}
                         </p>
-                        {aviso ? <p className="text-[11px] text-muted-foreground">{aviso}</p> : null}
+                        {aviso ? (
+                          <p className="text-[11px] text-muted-foreground">{aviso}</p>
+                        ) : null}
                       </span>
                     </label>
                     <div className="text-right">
@@ -1149,7 +1313,12 @@ export function FichaDoCliente({ clientUid }: { clientUid: string }) {
                         vazio="Sem dono"
                         disabled={troca.isPending}
                         onChange={(id) =>
-                          troca.mutate({ entidade: "negocio", ids: [n.id], campo: "owner_user_id", destino: id })
+                          troca.mutate({
+                            entidade: "negocio",
+                            ids: [n.id],
+                            campo: "owner_user_id",
+                            destino: id,
+                          })
                         }
                       />
                     </div>
@@ -1180,7 +1349,12 @@ export function FichaDoCliente({ clientUid }: { clientUid: string }) {
                         vazio="Sem SDR"
                         disabled={troca.isPending}
                         onChange={(id) =>
-                          troca.mutate({ entidade: "negocio", ids: [n.id], campo: "sdr_user_id", destino: id })
+                          troca.mutate({
+                            entidade: "negocio",
+                            ids: [n.id],
+                            campo: "sdr_user_id",
+                            destino: id,
+                          })
                         }
                       />
                     </div>
@@ -1190,10 +1364,16 @@ export function FichaDoCliente({ clientUid }: { clientUid: string }) {
             })}
             {filtroNeg === "todos" &&
               arquivados.map((n) => (
-                <article key={n.id} className="rounded-lg border border-dashed p-3 text-[13px] text-muted-foreground">
+                <article
+                  key={n.id}
+                  className="rounded-lg border border-dashed p-3 text-[13px] text-muted-foreground"
+                >
                   <div className="flex items-center justify-between gap-2">
                     <p>
-                      {n.nome ?? "Negócio"} <Badge variant="outline" className="text-[10px]">Arquivado</Badge>
+                      {n.nome ?? "Negócio"}{" "}
+                      <Badge variant="outline" className="text-[10px]">
+                        Arquivado
+                      </Badge>
                     </p>
                     <span>{brl(n.valor)}</span>
                   </div>
@@ -1206,8 +1386,8 @@ export function FichaDoCliente({ clientUid }: { clientUid: string }) {
             <div className="grid gap-3 lg:grid-cols-3">
               <CartaoAberto titulo="Mostra sempre o dono do RD">
                 <p className="text-[12px] text-muted-foreground">
-                  O “No RD” é o nome de quem era dono no RD e fica ao lado de cada responsável, mesmo
-                  depois da troca. Assim dá para ver com quem o negócio nasceu.
+                  O “No RD” é o nome de quem era dono no RD e fica ao lado de cada responsável,
+                  mesmo depois da troca. Assim dá para ver com quem o negócio nasceu.
                 </p>
               </CartaoAberto>
               <CartaoAberto titulo="Quem saiu da empresa">
@@ -1225,8 +1405,15 @@ export function FichaDoCliente({ clientUid }: { clientUid: string }) {
               <CartaoAberto titulo={`Leads do SDR (${quadro.data?.leads.length ?? 0})`}>
                 <ul className="space-y-2">
                   {(quadro.data?.leads ?? []).map((l) => (
-                    <li key={l.id} className="flex flex-wrap items-center justify-between gap-2 text-[13px]">
-                      <Link to="/lead/$id" params={{ id: l.id }} className="font-medium text-primary hover:underline">
+                    <li
+                      key={l.id}
+                      className="flex flex-wrap items-center justify-between gap-2 text-[13px]"
+                    >
+                      <Link
+                        to="/lead/$id"
+                        params={{ id: l.id }}
+                        className="font-medium text-primary hover:underline"
+                      >
                         {l.nome ?? "Lead"}
                       </Link>
                       <SelResponsavel
@@ -1236,7 +1423,12 @@ export function FichaDoCliente({ clientUid }: { clientUid: string }) {
                         vazio="Sem responsável"
                         disabled={troca.isPending}
                         onChange={(id) =>
-                          troca.mutate({ entidade: "lead", ids: [l.id], campo: "assigned_to", destino: id })
+                          troca.mutate({
+                            entidade: "lead",
+                            ids: [l.id],
+                            campo: "assigned_to",
+                            destino: id,
+                          })
                         }
                       />
                     </li>
@@ -1266,7 +1458,9 @@ export function FichaDoCliente({ clientUid }: { clientUid: string }) {
                     type="button"
                     onClick={() => setFiltroAtv(id)}
                     className={`rounded-full border px-2.5 py-1 text-[12px] ${
-                      filtroAtv === id ? "border-primary bg-primary/10 text-primary" : "text-muted-foreground"
+                      filtroAtv === id
+                        ? "border-primary bg-primary/10 text-primary"
+                        : "text-muted-foreground"
                     }`}
                   >
                     {rotulo}
@@ -1312,7 +1506,9 @@ export function FichaDoCliente({ clientUid }: { clientUid: string }) {
                 composerOpen={false}
               />
             )}
-            {filtroAtv === "reunioes" && <CsMeetingsTab clientUid={clientUid} authorName={profileName} />}
+            {filtroAtv === "reunioes" && (
+              <CsMeetingsTab clientUid={clientUid} authorName={profileName} />
+            )}
             {filtroAtv === "notas" && (
               <RecordsPanel
                 records={data.records ?? []}
@@ -1330,9 +1526,13 @@ export function FichaDoCliente({ clientUid }: { clientUid: string }) {
                     <li key={m.id} className="border-b pb-2 text-[13px]">
                       <div className="flex justify-between gap-3">
                         <p className="font-medium">{m.titulo}</p>
-                        <span className="shrink-0 text-[12px] text-muted-foreground">{dataHoraBr(m.quando)}</span>
+                        <span className="shrink-0 text-[12px] text-muted-foreground">
+                          {dataHoraBr(m.quando)}
+                        </span>
                       </div>
-                      {m.detalhe ? <p className="text-[12px] text-muted-foreground">{m.detalhe}</p> : null}
+                      {m.detalhe ? (
+                        <p className="text-[12px] text-muted-foreground">{m.detalhe}</p>
+                      ) : null}
                     </li>
                   ))}
               </ul>
@@ -1343,7 +1543,11 @@ export function FichaDoCliente({ clientUid }: { clientUid: string }) {
         {aba === "vendas" && (
           <div className="space-y-4">
             <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
-              <Kpi rotulo="Total vendido" valor={formatarValorContrato(totalVendido)} detalhe="somente negócios ganhos no RD" />
+              <Kpi
+                rotulo="Total vendido"
+                valor={formatarValorContrato(totalVendido)}
+                detalhe="somente negócios ganhos no RD"
+              />
               <Kpi rotulo="Vendas" valor={String(ganhos.length)} detalhe="ganhos não arquivados" />
               <Kpi
                 rotulo="Ticket médio"
@@ -1360,7 +1564,14 @@ export function FichaDoCliente({ clientUid }: { clientUid: string }) {
                 )}
               />
             </div>
-            <CartaoAberto titulo="Negócios ganhos" action={<span className="text-[11px] text-muted-foreground">ordenado pela data de fechamento no RD</span>}>
+            <CartaoAberto
+              titulo="Negócios ganhos"
+              action={
+                <span className="text-[11px] text-muted-foreground">
+                  ordenado pela data de fechamento no RD
+                </span>
+              }
+            >
               <table className="data-table">
                 <thead>
                   <tr>
@@ -1379,7 +1590,8 @@ export function FichaDoCliente({ clientUid }: { clientUid: string }) {
                       ),
                     )
                     .map((n) => {
-                      const fechado = dataFechamentoDoNegocio(datas(n)) ?? dataCriacaoDoNegocio(datas(n));
+                      const fechado =
+                        dataFechamentoDoNegocio(datas(n)) ?? dataCriacaoDoNegocio(datas(n));
                       return (
                         <tr key={n.id}>
                           <td>
@@ -1391,10 +1603,16 @@ export function FichaDoCliente({ clientUid }: { clientUid: string }) {
                             ) : null}
                           </td>
                           <td>
-                            <Link to="/negocio/$id" params={{ id: n.id }} className="font-medium text-primary hover:underline">
+                            <Link
+                              to="/negocio/$id"
+                              params={{ id: n.id }}
+                              className="font-medium text-primary hover:underline"
+                            >
                               {n.nome}
                             </Link>
-                            <p className="text-[11px] text-muted-foreground">{n.etapa ?? "Etapa Venda"}</p>
+                            <p className="text-[11px] text-muted-foreground">
+                              {n.etapa ?? "Etapa Venda"}
+                            </p>
                           </td>
                           <td>
                             <SelResponsavel
@@ -1403,7 +1621,12 @@ export function FichaDoCliente({ clientUid }: { clientUid: string }) {
                               pessoas={pessoas}
                               disabled={troca.isPending}
                               onChange={(id) =>
-                                troca.mutate({ entidade: "negocio", ids: [n.id], campo: "owner_user_id", destino: id })
+                                troca.mutate({
+                                  entidade: "negocio",
+                                  ids: [n.id],
+                                  campo: "owner_user_id",
+                                  destino: id,
+                                })
                               }
                             />
                           </td>
@@ -1417,7 +1640,9 @@ export function FichaDoCliente({ clientUid }: { clientUid: string }) {
                     <td colSpan={3} className="text-right text-[12px] text-muted-foreground">
                       Total vendido
                     </td>
-                    <td className="text-right font-semibold">{formatarValorContrato(totalVendido)}</td>
+                    <td className="text-right font-semibold">
+                      {formatarValorContrato(totalVendido)}
+                    </td>
                   </tr>
                 </tfoot>
               </table>
@@ -1425,13 +1650,13 @@ export function FichaDoCliente({ clientUid }: { clientUid: string }) {
             <div className="grid gap-3 lg:grid-cols-2">
               <p className="rounded-lg border border-dashed p-3 text-[12px] text-muted-foreground">
                 Faturamento chega depois. Enquanto a planilha de faturamento/receita não alimenta o
-                Compass, esta aba lista os negócios ganhos no RD. Quando ela chegar, notas e receitas
-                aparecem aqui junto dos negócios, sem trocar o total.
+                Compass, esta aba lista os negócios ganhos no RD. Quando ela chegar, notas e
+                receitas aparecem aqui junto dos negócios, sem trocar o total.
               </p>
               {arquivados.length > 0 && (
                 <p className="rounded-lg border border-dashed p-3 text-[12px] text-muted-foreground">
-                  {arquivados.length} negócio(s) arquivado(s) ficam de fora desta conta e não entram no
-                  total vendido.
+                  {arquivados.length} negócio(s) arquivado(s) ficam de fora desta conta e não entram
+                  no total vendido.
                 </p>
               )}
             </div>
@@ -1445,20 +1670,32 @@ export function FichaDoCliente({ clientUid }: { clientUid: string }) {
           <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-3">
             <CartaoAberto titulo="Saúde do cliente">
               <div className="flex items-baseline justify-between">
-                <span className={`text-3xl font-semibold ${health.cls}`}>{client.health_score ?? 0}</span>
+                <span className={`text-3xl font-semibold ${health.cls}`}>
+                  {client.health_score ?? 0}
+                </span>
                 <span className={`text-xs font-medium ${health.cls}`}>{health.label}</span>
               </div>
               <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-muted">
-                <span className={`block h-full ${scoreTone}`} style={{ width: `${Math.min(100, client.health_score ?? 0)}%` }} />
+                <span
+                  className={`block h-full ${scoreTone}`}
+                  style={{ width: `${Math.min(100, client.health_score ?? 0)}%` }}
+                />
               </div>
               <p className="mt-2 text-[13px]">
-                <span className={`mr-1 inline-block h-2 w-2 rounded-full ${CS_SIGNAL_CLASS[sinal]}`} />
+                <span
+                  className={`mr-1 inline-block h-2 w-2 rounded-full ${CS_SIGNAL_CLASS[sinal]}`}
+                />
                 Sinaleira: {SINAL_CURTO[sinal] ?? sinal}
               </p>
-              <SinaleiraComMovimento className="mt-3" snapshots={data.snapshots ?? []} weeks={data.weeks ?? []} />
+              <SinaleiraComMovimento
+                className="mt-3"
+                snapshots={data.snapshots ?? []}
+                weeks={data.weeks ?? []}
+              />
               <p className="mt-1.5 text-xs text-muted-foreground">
                 Tendência: {TREND_LABEL[trend.kind]}
-                {client.pda_consumo_pct != null && ` · consumo ${Math.round((client.pda_consumo_pct ?? 0) * 100)}%`}
+                {client.pda_consumo_pct != null &&
+                  ` · consumo ${Math.round((client.pda_consumo_pct ?? 0) * 100)}%`}
               </p>
               <SaudeExplicada clientUid={clientUid} />
               {latestSheet && Object.keys(latestSheet).length > 0 && (
@@ -1510,26 +1747,39 @@ export function FichaDoCliente({ clientUid }: { clientUid: string }) {
               <CsPlataformaPanel clientUid={clientUid} />
             </CartaoAberto>
 
-            <CartaoAberto titulo="Masterclasses" action={<span className="text-[12px] text-primary">+ Registrar</span>}>
+            <CartaoAberto
+              titulo="Masterclasses"
+              action={<span className="text-[12px] text-primary">+ Registrar</span>}
+            >
               <CsMasterclassPanel clientUid={clientUid} />
             </CartaoAberto>
             <CartaoAberto titulo="Jornadas reais (e-mails por marco)">
               <CsJourneyPanel clientUid={clientUid} />
             </CartaoAberto>
-            <CartaoAberto titulo="Oportunidade comercial" action={<span className="text-[12px] text-primary">+ Sinalizar</span>}>
+            <CartaoAberto
+              titulo="Oportunidade comercial"
+              action={<span className="text-[12px] text-primary">+ Sinalizar</span>}
+            >
               <CsOportunidadePanel clientUid={clientUid} />
             </CartaoAberto>
 
             <CartaoAberto titulo="Alertas e tarefas do CS" className="lg:col-span-2">
               {(data.alerts ?? []).length === 0 ? (
-                <p className="mb-3 text-[12px] text-muted-foreground">Nenhum alerta aberto e nenhuma tarefa fora do painel abaixo.</p>
+                <p className="mb-3 text-[12px] text-muted-foreground">
+                  Nenhum alerta aberto e nenhuma tarefa fora do painel abaixo.
+                </p>
               ) : (
                 <div className="mb-3 space-y-1.5">
                   {(data.alerts ?? []).map((a) => (
                     <div key={a.id} className="rounded border px-2 py-1.5 text-[12px]">
                       <p className="flex items-center justify-between gap-2">
-                        <span className="font-medium">{CS_ALERT_TYPE_LABEL[a.alert_type] ?? a.alert_type}</span>
-                        <Badge variant={a.status === "open" ? "default" : "outline"} className="text-[10px]">
+                        <span className="font-medium">
+                          {CS_ALERT_TYPE_LABEL[a.alert_type] ?? a.alert_type}
+                        </span>
+                        <Badge
+                          variant={a.status === "open" ? "default" : "outline"}
+                          className="text-[10px]"
+                        >
                           {a.status === "open" ? "aberto" : "resolvido"}
                         </Badge>
                       </p>
@@ -1562,7 +1812,9 @@ export function FichaDoCliente({ clientUid }: { clientUid: string }) {
                         className="flex items-center justify-between gap-2 rounded px-1.5 py-1 text-[13px] hover:bg-muted"
                       >
                         <span className="truncate">{c.nome_empresa}</span>
-                        <span className={`h-2 w-2 shrink-0 rounded-full ${CS_SIGNAL_CLASS[c.current_signal ?? "sem_dado"]}`} />
+                        <span
+                          className={`h-2 w-2 shrink-0 rounded-full ${CS_SIGNAL_CLASS[c.current_signal ?? "sem_dado"]}`}
+                        />
                       </Link>
                     ))}
                   </div>
