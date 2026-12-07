@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatarMinutos, podeVerLogsDeUso } from "./uso";
+import { formatarMinutos, podeVerFiltroHumanoWhatsapp, podeVerLogsDeUso } from "./uso";
 import { rotaSemIds, rotuloDaRota } from "./uso-telas";
 
 describe("podeVerLogsDeUso", () => {
@@ -48,5 +48,14 @@ describe("formatarMinutos", () => {
     expect(formatarMinutos(45)).toBe("45 min");
     expect(formatarMinutos(120)).toBe("2 h");
     expect(formatarMinutos(135)).toBe("2 h 15 min");
+  });
+});
+
+describe("podeVerFiltroHumanoWhatsapp", () => {
+  it("só Talita e mariana@ veem o filtro de atendimento humano", () => {
+    expect(podeVerFiltroHumanoWhatsapp("talita.sigales@grougp.com.br")).toBe(true);
+    expect(podeVerFiltroHumanoWhatsapp("Mariana@grougp.com.br")).toBe(true);
+    expect(podeVerFiltroHumanoWhatsapp("mariana.borges@grougp.com.br")).toBe(false);
+    expect(podeVerFiltroHumanoWhatsapp(null)).toBe(false);
   });
 });

@@ -37,6 +37,7 @@ import {
   quemAtende,
 } from "@/lib/whatsapp/quem-atende";
 
+import { podeVerFiltroHumanoWhatsapp } from "@/lib/uso";
 const LISIANE_USER_ID = "96c713e5-af8f-48fd-b536-59c2e1879f73";
 
 export const Route = createFileRoute("/_app/whatsapp/")({
@@ -69,6 +70,7 @@ function WhatsappInbox() {
   // Atendimento humano de uma pessoa (aguardando por ela / passou por ela).
   const [humano, setHumano] = useState<"todas" | "aguardando" | "passou" | "ambos">("todas");
   const [pessoa, setPessoa] = useState<string>(LISIANE_USER_ID);
+  const verFiltroHumano = podeVerFiltroHumanoWhatsapp(user?.email);
   const [search, setSearch] = useState("");
   const [selected, setSelected] = useState<string | null>(routeSearch.c ?? null);
 
@@ -87,7 +89,7 @@ function WhatsappInbox() {
           unread,
           search: search || undefined,
           accountId: conta === "meu" ? undefined : conta,
-          ...(humano !== "todas" ? { humano, pessoaId: pessoa } : {}),
+          ...(humano !== "todas" && verFiltroHumano ? { humano, pessoaId: pessoa } : {}),
         },
       }),
     refetchInterval: 15000,
@@ -231,38 +233,40 @@ function WhatsappInbox() {
               </SelectContent>
             </Select>
           )}
-          <div className="flex gap-2">
-            <Select value={humano} onValueChange={(v) => setHumano(v as typeof humano)}>
-              <SelectTrigger className="h-8 text-xs" aria-label="Atendimento humano">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="todas">Atendimento: todas</SelectItem>
-                <SelectItem value="aguardando">Aguardando a pessoa</SelectItem>
-                <SelectItem value="passou">Passou por ela (humana)</SelectItem>
-                <SelectItem value="ambos">Aguardando ou passou</SelectItem>
-              </SelectContent>
-            </Select>
-            {humano !== "todas" && (
-              <Select value={pessoa} onValueChange={setPessoa}>
-                <SelectTrigger className="h-8 text-xs" aria-label="Pessoa">
+          {verFiltroHumano && (
+            <div className="flex gap-2">
+              <Select value={humano} onValueChange={(v) => setHumano(v as typeof humano)}>
+                <SelectTrigger className="h-8 text-xs" aria-label="Atendimento humano">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  {[...profiles]
-                    .sort((a, b) =>
-                      (a.full_name ?? a.email ?? "").localeCompare(b.full_name ?? b.email ?? ""),
-                    )
-                    .map((p) => (
-                      <SelectItem key={p.id} value={p.id}>
-                        {p.full_name ?? p.email}
-                      </SelectItem>
-                    ))}
+                  <SelectItem value="todas">Atendimento: todas</SelectItem>
+                  <SelectItem value="aguardando">Aguardando a pessoa</SelectItem>
+                  <SelectItem value="passou">Passou por ela (humana)</SelectItem>
+                  <SelectItem value="ambos">Aguardando ou passou</SelectItem>
                 </SelectContent>
               </Select>
-            )}
-          </div>
-          {humano !== "todas" && !isLoading && (
+              {humano !== "todas" && (
+                <Select value={pessoa} onValueChange={setPessoa}>
+                  <SelectTrigger className="h-8 text-xs" aria-label="Pessoa">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {[...profiles]
+                      .sort((a, b) =>
+                        (a.full_name ?? a.email ?? "").localeCompare(b.full_name ?? b.email ?? ""),
+                      )
+                      .map((p) => (
+                        <SelectItem key={p.id} value={p.id}>
+                          {p.full_name ?? p.email}
+                        </SelectItem>
+                      ))}
+                  </SelectContent>
+                </Select>
+              )}
+            </div>
+          )}
+          {verFiltroHumano && humano !== "todas" && !isLoading && (
             <p className="text-xs font-medium">
               {conversations.length} conversa{conversations.length === 1 ? "" : "s"}
               {humano === "aguardando"
