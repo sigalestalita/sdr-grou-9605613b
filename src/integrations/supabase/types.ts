@@ -553,6 +553,293 @@ export type Database = {
         }
         Relationships: []
       }
+      bkp_limpeza_f2_20261207_ids: {
+        Row: {
+          acao: string
+          categorias: string | null
+          company_name: string | null
+          id: string
+          lead_type: string | null
+          motivos_exclusao: string | null
+          no_mapeamento: boolean
+          nome: string | null
+          oculto_sdr_antes: boolean
+        }
+        ComputedFields: never
+        Insert: {
+          acao: string
+          categorias?: string | null
+          company_name?: string | null
+          id: string
+          lead_type?: string | null
+          motivos_exclusao?: string | null
+          no_mapeamento: boolean
+          nome?: string | null
+          oculto_sdr_antes: boolean
+        }
+        Update: {
+          acao?: string
+          categorias?: string | null
+          company_name?: string | null
+          id?: string
+          lead_type?: string | null
+          motivos_exclusao?: string | null
+          no_mapeamento?: boolean
+          nome?: string | null
+          oculto_sdr_antes?: boolean
+        }
+        Relationships: []
+      }
+      bkp_limpeza_f2_20261207_leads: {
+        Row: {
+          ad_name: string | null
+          approach_result: string | null
+          assigned_to: string | null
+          bant: Json | null
+          cadence_started_at: string | null
+          cadence_status: string | null
+          cadence_track: string | null
+          campaign: string | null
+          channel: string | null
+          company_description: string | null
+          company_id: string | null
+          company_linkedin: string | null
+          company_location: string | null
+          company_name: string | null
+          company_segment: string | null
+          company_size: string | null
+          company_summary: string | null
+          company_website: string | null
+          contact_id: string | null
+          converted_at: string | null
+          created_at: string | null
+          deal_id: string | null
+          demo_free: boolean | null
+          email: string | null
+          enriched_at: string | null
+          enrichment_status:
+            | Database["public"]["Enums"]["enrichment_status"]
+            | null
+          executivo_id: string | null
+          exemplo: boolean | null
+          first_approach_at: string | null
+          form_name: string | null
+          form_payload: Json | null
+          icp_signals: Json | null
+          id: string | null
+          last_action_at: string | null
+          last_touch_at: string | null
+          last_touch_channel: string | null
+          last_touch_outcome: string | null
+          lead_type: string | null
+          linkedin_company_size: string | null
+          linkedin_url: string | null
+          lost_reason: string | null
+          meeting_at: string | null
+          meeting_booked_at: string | null
+          meeting_duration_min: number | null
+          meeting_handoff: string | null
+          meeting_invite_sent_at: string | null
+          meeting_invite_sequence: number | null
+          meeting_invite_uid: string | null
+          meeting_qualificada_por: string | null
+          meeting_realizada_em: string | null
+          meeting_resultado: string | null
+          meeting_temperatura: string | null
+          mkt_ativo_id: string | null
+          name: string | null
+          next_action: string | null
+          next_follow_up_at: string | null
+          oculto_sdr: boolean | null
+          original_company_name: string | null
+          phone: string | null
+          phone_key: string | null
+          position: string | null
+          priority: Database["public"]["Enums"]["lead_priority"] | null
+          probable_pain: string | null
+          rd_contact_id: string | null
+          rd_deal_id: string | null
+          rd_marketing_id: string | null
+          rd_mkt_historico_em: string | null
+          rd_org_id: string | null
+          rd_owner: string | null
+          rd_pipeline: string | null
+          rd_status: string | null
+          score: number | null
+          sem_ia_automatica: boolean | null
+          source: string | null
+          stage_entered_at: string | null
+          stage_id: string | null
+          touch_count: number | null
+          updated_at: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          ad_name?: string | null
+          approach_result?: string | null
+          assigned_to?: string | null
+          bant?: Json | null
+          cadence_started_at?: string | null
+          cadence_status?: string | null
+          cadence_track?: string | null
+          campaign?: string | null
+          channel?: string | null
+          company_description?: string | null
+          company_id?: string | null
+          company_linkedin?: string | null
+          company_location?: string | null
+          company_name?: string | null
+          company_segment?: string | null
+          company_size?: string | null
+          company_summary?: string | null
+          company_website?: string | null
+          contact_id?: string | null
+          converted_at?: string | null
+          created_at?: string | null
+          deal_id?: string | null
+          demo_free?: boolean | null
+          email?: string | null
+          enriched_at?: string | null
+          enrichment_status?:
+            | Database["public"]["Enums"]["enrichment_status"]
+            | null
+          executivo_id?: string | null
+          exemplo?: boolean | null
+          first_approach_at?: string | null
+          form_name?: string | null
+          form_payload?: Json | null
+          icp_signals?: Json | null
+          id?: string | null
+          last_action_at?: string | null
+          last_touch_at?: string | null
+          last_touch_channel?: string | null
+          last_touch_outcome?: string | null
+          lead_type?: string | null
+          linkedin_company_size?: string | null
+          linkedin_url?: string | null
+          lost_reason?: string | null
+          meeting_at?: string | null
+          meeting_booked_at?: string | null
+          meeting_duration_min?: number | null
+          meeting_handoff?: string | null
+          meeting_invite_sent_at?: string | null
+          meeting_invite_sequence?: number | null
+          meeting_invite_uid?: string | null
+          meeting_qualificada_por?: string | null
+          meeting_realizada_em?: string | null
+          meeting_resultado?: string | null
+          meeting_temperatura?: string | null
+          mkt_ativo_id?: string | null
+          name?: string | null
+          next_action?: string | null
+          next_follow_up_at?: string | null
+          oculto_sdr?: boolean | null
+          original_company_name?: string | null
+          phone?: string | null
+          phone_key?: string | null
+          position?: string | null
+          priority?: Database["public"]["Enums"]["lead_priority"] | null
+          probable_pain?: string | null
+          rd_contact_id?: string | null
+          rd_deal_id?: string | null
+          rd_marketing_id?: string | null
+          rd_mkt_historico_em?: string | null
+          rd_org_id?: string | null
+          rd_owner?: string | null
+          rd_pipeline?: string | null
+          rd_status?: string | null
+          score?: number | null
+          sem_ia_automatica?: boolean | null
+          source?: string | null
+          stage_entered_at?: string | null
+          stage_id?: string | null
+          touch_count?: number | null
+          updated_at?: string | null
+        }
+        Update: {
+          ad_name?: string | null
+          approach_result?: string | null
+          assigned_to?: string | null
+          bant?: Json | null
+          cadence_started_at?: string | null
+          cadence_status?: string | null
+          cadence_track?: string | null
+          campaign?: string | null
+          channel?: string | null
+          company_description?: string | null
+          company_id?: string | null
+          company_linkedin?: string | null
+          company_location?: string | null
+          company_name?: string | null
+          company_segment?: string | null
+          company_size?: string | null
+          company_summary?: string | null
+          company_website?: string | null
+          contact_id?: string | null
+          converted_at?: string | null
+          created_at?: string | null
+          deal_id?: string | null
+          demo_free?: boolean | null
+          email?: string | null
+          enriched_at?: string | null
+          enrichment_status?:
+            | Database["public"]["Enums"]["enrichment_status"]
+            | null
+          executivo_id?: string | null
+          exemplo?: boolean | null
+          first_approach_at?: string | null
+          form_name?: string | null
+          form_payload?: Json | null
+          icp_signals?: Json | null
+          id?: string | null
+          last_action_at?: string | null
+          last_touch_at?: string | null
+          last_touch_channel?: string | null
+          last_touch_outcome?: string | null
+          lead_type?: string | null
+          linkedin_company_size?: string | null
+          linkedin_url?: string | null
+          lost_reason?: string | null
+          meeting_at?: string | null
+          meeting_booked_at?: string | null
+          meeting_duration_min?: number | null
+          meeting_handoff?: string | null
+          meeting_invite_sent_at?: string | null
+          meeting_invite_sequence?: number | null
+          meeting_invite_uid?: string | null
+          meeting_qualificada_por?: string | null
+          meeting_realizada_em?: string | null
+          meeting_resultado?: string | null
+          meeting_temperatura?: string | null
+          mkt_ativo_id?: string | null
+          name?: string | null
+          next_action?: string | null
+          next_follow_up_at?: string | null
+          oculto_sdr?: boolean | null
+          original_company_name?: string | null
+          phone?: string | null
+          phone_key?: string | null
+          position?: string | null
+          priority?: Database["public"]["Enums"]["lead_priority"] | null
+          probable_pain?: string | null
+          rd_contact_id?: string | null
+          rd_deal_id?: string | null
+          rd_marketing_id?: string | null
+          rd_mkt_historico_em?: string | null
+          rd_org_id?: string | null
+          rd_owner?: string | null
+          rd_pipeline?: string | null
+          rd_status?: string | null
+          score?: number | null
+          sem_ia_automatica?: boolean | null
+          source?: string | null
+          stage_entered_at?: string | null
+          stage_id?: string | null
+          touch_count?: number | null
+          updated_at?: string | null
+        }
+        Relationships: []
+      }
       ca_clientes: {
         Row: {
           ativo: boolean | null
@@ -1068,10 +1355,10 @@ export type Database = {
       }
       companies: {
         Row: {
-          analista_pda_declarado: boolean
-          ativo: boolean
           absorvido_por: string | null
+          analista_pda_declarado: boolean
           arquivado_em: string | null
+          ativo: boolean
           cep: string | null
           cidade: string | null
           cnpj: string | null
@@ -1117,10 +1404,10 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
-          analista_pda_declarado?: boolean
-          ativo?: boolean
           absorvido_por?: string | null
+          analista_pda_declarado?: boolean
           arquivado_em?: string | null
+          ativo?: boolean
           cep?: string | null
           cidade?: string | null
           cnpj?: string | null
@@ -1165,10 +1452,10 @@ export type Database = {
           updated_at?: string
         }
         Update: {
-          analista_pda_declarado?: boolean
-          ativo?: boolean
           absorvido_por?: string | null
+          analista_pda_declarado?: boolean
           arquivado_em?: string | null
+          ativo?: boolean
           cep?: string | null
           cidade?: string | null
           cnpj?: string | null
@@ -1213,6 +1500,13 @@ export type Database = {
           updated_at?: string
         }
         Relationships: [
+          {
+            foreignKeyName: "companies_absorvido_por_fkey"
+            columns: ["absorvido_por"]
+            isOneToOne: false
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "companies_parent_company_id_fkey"
             columns: ["parent_company_id"]
@@ -1504,11 +1798,11 @@ export type Database = {
       }
       contacts: {
         Row: {
+          absorvido_por: string | null
           analista_certificado_em: string | null
           analista_pda: boolean
-          ativo: boolean
-          absorvido_por: string | null
           arquivado_em: string | null
+          ativo: boolean
           cargo: string | null
           cidade: string | null
           company_id: string | null
@@ -1542,11 +1836,11 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          absorvido_por?: string | null
           analista_certificado_em?: string | null
           analista_pda?: boolean
-          ativo?: boolean
-          absorvido_por?: string | null
           arquivado_em?: string | null
+          ativo?: boolean
           cargo?: string | null
           cidade?: string | null
           company_id?: string | null
@@ -1579,11 +1873,11 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          absorvido_por?: string | null
           analista_certificado_em?: string | null
           analista_pda?: boolean
-          ativo?: boolean
-          absorvido_por?: string | null
           arquivado_em?: string | null
+          ativo?: boolean
           cargo?: string | null
           cidade?: string | null
           company_id?: string | null
@@ -1616,6 +1910,13 @@ export type Database = {
           updated_at?: string
         }
         Relationships: [
+          {
+            foreignKeyName: "contacts_absorvido_por_fkey"
+            columns: ["absorvido_por"]
+            isOneToOne: false
+            referencedRelation: "contacts"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "contacts_company_id_fkey"
             columns: ["company_id"]
@@ -3729,12 +4030,14 @@ export type Database = {
       }
       deals: {
         Row: {
+          absorvido_por: string | null
           adm_checked_at: string | null
           adm_checked_by: string | null
           adm_pendencia: string | null
           adm_pendencia_em: string | null
           agendado_em: string | null
           amount: number
+          arquivado_em: string | null
           ca_nf_numeros: string | null
           ca_nf_status: string | null
           ca_sincronizado_em: string | null
@@ -3787,6 +4090,7 @@ export type Database = {
           parcelas: number | null
           pipeline_id: string | null
           prazo_pagamento: string | null
+          previsao_fechamento: string | null
           produtos_texto: string | null
           proposta_aceita_em: string | null
           provenance: NonNullable<Json>
@@ -3808,18 +4112,18 @@ export type Database = {
           valor_impostos: number | null
           valor_liquido: number | null
           vezes_congelado: number
-          absorvido_por: string | null
-          arquivado_em: string | null
           deal_data_ganho: string | null
         }
         ComputedFields: "deal_data_ganho"
         Insert: {
+          absorvido_por?: string | null
           adm_checked_at?: string | null
           adm_checked_by?: string | null
           adm_pendencia?: string | null
           adm_pendencia_em?: string | null
           agendado_em?: string | null
           amount?: number
+          arquivado_em?: string | null
           ca_nf_numeros?: string | null
           ca_nf_status?: string | null
           ca_sincronizado_em?: string | null
@@ -3872,6 +4176,7 @@ export type Database = {
           parcelas?: number | null
           pipeline_id?: string | null
           prazo_pagamento?: string | null
+          previsao_fechamento?: string | null
           produtos_texto?: string | null
           proposta_aceita_em?: string | null
           provenance?: NonNullable<Json>
@@ -3893,16 +4198,16 @@ export type Database = {
           valor_impostos?: number | null
           valor_liquido?: number | null
           vezes_congelado?: number
-          absorvido_por?: string | null
-          arquivado_em?: string | null
         }
         Update: {
+          absorvido_por?: string | null
           adm_checked_at?: string | null
           adm_checked_by?: string | null
           adm_pendencia?: string | null
           adm_pendencia_em?: string | null
           agendado_em?: string | null
           amount?: number
+          arquivado_em?: string | null
           ca_nf_numeros?: string | null
           ca_nf_status?: string | null
           ca_sincronizado_em?: string | null
@@ -3955,6 +4260,7 @@ export type Database = {
           parcelas?: number | null
           pipeline_id?: string | null
           prazo_pagamento?: string | null
+          previsao_fechamento?: string | null
           produtos_texto?: string | null
           proposta_aceita_em?: string | null
           provenance?: NonNullable<Json>
@@ -3976,10 +4282,15 @@ export type Database = {
           valor_impostos?: number | null
           valor_liquido?: number | null
           vezes_congelado?: number
-          absorvido_por?: string | null
-          arquivado_em?: string | null
         }
         Relationships: [
+          {
+            foreignKeyName: "deals_absorvido_por_fkey"
+            columns: ["absorvido_por"]
+            isOneToOne: false
+            referencedRelation: "deals"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "deals_company_id_fkey"
             columns: ["company_id"]
@@ -5427,6 +5738,10 @@ export type Database = {
           meeting_invite_sent_at: string | null
           meeting_invite_sequence: number
           meeting_invite_uid: string | null
+          meeting_qualificada_por: string | null
+          meeting_realizada_em: string | null
+          meeting_resultado: string | null
+          meeting_temperatura: string | null
           mkt_ativo_id: string | null
           name: string
           next_action: string | null
@@ -5505,6 +5820,10 @@ export type Database = {
           meeting_invite_sent_at?: string | null
           meeting_invite_sequence?: number
           meeting_invite_uid?: string | null
+          meeting_qualificada_por?: string | null
+          meeting_realizada_em?: string | null
+          meeting_resultado?: string | null
+          meeting_temperatura?: string | null
           mkt_ativo_id?: string | null
           name: string
           next_action?: string | null
@@ -5581,6 +5900,10 @@ export type Database = {
           meeting_invite_sent_at?: string | null
           meeting_invite_sequence?: number
           meeting_invite_uid?: string | null
+          meeting_qualificada_por?: string | null
+          meeting_realizada_em?: string | null
+          meeting_resultado?: string | null
+          meeting_temperatura?: string | null
           mkt_ativo_id?: string | null
           name?: string
           next_action?: string | null
@@ -5629,6 +5952,13 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "deals"
             referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "leads_meeting_temperatura_fk"
+            columns: ["meeting_temperatura"]
+            isOneToOne: false
+            referencedRelation: "sdr_temperaturas"
+            referencedColumns: ["slug"]
           },
           {
             foreignKeyName: "leads_mkt_ativo_id_fkey"
@@ -6474,6 +6804,34 @@ export type Database = {
         }
         Relationships: []
       }
+      previsao_ajustes: {
+        Row: {
+          ajustado_em: string
+          ajustado_por: string | null
+          executivo_user_id: string | null
+          id: string
+          periodo: string
+          valor: number
+        }
+        ComputedFields: never
+        Insert: {
+          ajustado_em?: string
+          ajustado_por?: string | null
+          executivo_user_id?: string | null
+          id?: string
+          periodo: string
+          valor?: number
+        }
+        Update: {
+          ajustado_em?: string
+          ajustado_por?: string | null
+          executivo_user_id?: string | null
+          id?: string
+          periodo?: string
+          valor?: number
+        }
+        Relationships: []
+      }
       products: {
         Row: {
           ativo: boolean
@@ -7133,6 +7491,46 @@ export type Database = {
         }
         Relationships: []
       }
+      registros_mesclados: {
+        Row: {
+          entidade: string
+          fica_id: string
+          id: string
+          mesclado_em: string
+          mesclado_por: string | null
+          movidos: NonNullable<Json>
+          sai_dados: NonNullable<Json>
+          sai_id: string
+          sai_nome: string | null
+          sai_rd_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          entidade: string
+          fica_id: string
+          id?: string
+          mesclado_em?: string
+          mesclado_por?: string | null
+          movidos?: NonNullable<Json>
+          sai_dados: NonNullable<Json>
+          sai_id: string
+          sai_nome?: string | null
+          sai_rd_id?: string | null
+        }
+        Update: {
+          entidade?: string
+          fica_id?: string
+          id?: string
+          mesclado_em?: string
+          mesclado_por?: string | null
+          movidos?: NonNullable<Json>
+          sai_dados?: NonNullable<Json>
+          sai_id?: string
+          sai_nome?: string | null
+          sai_rd_id?: string | null
+        }
+        Relationships: []
+      }
       relatorios_compartilhados: {
         Row: {
           acessos: number
@@ -7742,6 +8140,74 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      sdr_metas: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          id: string
+          meta_agendas: number | null
+          meta_qualificadas: number | null
+          observacao: string | null
+          periodo: string | null
+          updated_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          meta_agendas?: number | null
+          meta_qualificadas?: number | null
+          observacao?: string | null
+          periodo?: string | null
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          meta_agendas?: number | null
+          meta_qualificadas?: number | null
+          observacao?: string | null
+          periodo?: string | null
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      sdr_temperaturas: {
+        Row: {
+          ativa: boolean
+          created_at: string
+          ordem: number
+          qualifica: boolean
+          rotulo: string
+          slug: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          ativa?: boolean
+          created_at?: string
+          ordem?: number
+          qualifica?: boolean
+          rotulo: string
+          slug: string
+          updated_at?: string
+        }
+        Update: {
+          ativa?: boolean
+          created_at?: string
+          ordem?: number
+          qualifica?: boolean
+          rotulo?: string
+          slug?: string
+          updated_at?: string
+        }
+        Relationships: []
       }
       sinaleira_runs: {
         Row: {
@@ -9119,46 +9585,6 @@ export type Database = {
           },
         ]
       }
-      registros_mesclados: {
-        Row: {
-          entidade: string
-          fica_id: string
-          id: string
-          mesclado_em: string
-          mesclado_por: string | null
-          movidos: Json
-          sai_dados: Json
-          sai_id: string
-          sai_nome: string | null
-          sai_rd_id: string | null
-        }
-        ComputedFields: never
-        Insert: {
-          entidade: string
-          fica_id: string
-          id?: string
-          mesclado_em?: string
-          mesclado_por?: string | null
-          movidos?: Json
-          sai_dados: Json
-          sai_id: string
-          sai_nome?: string | null
-          sai_rd_id?: string | null
-        }
-        Update: {
-          entidade?: string
-          fica_id?: string
-          id?: string
-          mesclado_em?: string
-          mesclado_por?: string | null
-          movidos?: Json
-          sai_dados?: Json
-          sai_id?: string
-          sai_nome?: string | null
-          sai_rd_id?: string | null
-        }
-        Relationships: []
-      }
     }
     Views: {
       [_ in never]: never
@@ -9328,6 +9754,10 @@ export type Database = {
         Args: { _ciclo: string; _company: string; _motivo?: string }
         Returns: string
       }
+      definir_probabilidade_da_etapa: {
+        Args: { _pct: number; _stage: string }
+        Returns: undefined
+      }
       desativar_empresas: {
         Args: { _ativo?: boolean; _ids: string[] }
         Returns: number
@@ -9487,6 +9917,22 @@ export type Database = {
         Args: { _filhas: string[]; _grupo: string; _mae: string }
         Returns: Json
       }
+      mescla_dinheiro: { Args: { _a: number; _b: number }; Returns: number }
+      mescla_reapontar: {
+        Args: {
+          _coluna: unknown
+          _fica: string
+          _sai: string
+          _tabela: unknown
+        }
+        Returns: number
+      }
+      mescla_reapontar_fks: {
+        Args: { _alvo: unknown; _fica: string; _sai: string }
+        Returns: Json
+      }
+      mescla_texto: { Args: { _a: string; _b: string }; Returns: string }
+      mescla_textos: { Args: { _a: string[]; _b: string[] }; Returns: string[] }
       mesclar_clientes_cs: {
         Args: { _fica: string; _sai: string }
         Returns: Json
@@ -9656,13 +10102,14 @@ export type Database = {
         Returns: string
       }
       phone_key: { Args: { raw: string }; Returns: string }
+      pode_ajustar_previsao: { Args: { _user_id: string }; Returns: boolean }
       pode_faturar: { Args: { _user_id: string }; Returns: boolean }
+      pode_mesclar_registros: { Args: { _user_id?: string }; Returns: boolean }
       pode_propor: { Args: { _user_id: string }; Returns: boolean }
       pode_ver_conversa_wa: {
         Args: { _account_id: string; _assigned: string; _lead_id: string }
         Returns: boolean
       }
-      pode_mesclar_registros: { Args: { _user_id?: string }; Returns: boolean }
       pode_ver_empresas: { Args: { _user_id: string }; Returns: boolean }
       pode_ver_fatura: { Args: { _deal_id: string }; Returns: boolean }
       pode_ver_requerimento: { Args: { _req: string }; Returns: boolean }
