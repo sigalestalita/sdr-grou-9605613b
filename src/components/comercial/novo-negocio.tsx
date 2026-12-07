@@ -23,6 +23,10 @@ import {
 import { totalItens } from "@/lib/catalogo/itens";
 import { PUBLIC_SITE_URL } from "@/lib/propostas/site";
 import { EditorDeItens, type LinhaEditor } from "@/components/catalogo/editor-de-itens";
+import { EscolherDoAcervo } from "@/components/propostas/acervo-slides";
+import { EditarValoresDosSlides } from "@/components/propostas/editar-valores";
+import { salvarApresentacao } from "@/lib/propostas.functions";
+import type { Apresentacao } from "@/lib/propostas/render";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -215,6 +219,11 @@ export function NovoNegocioDialog({
     contactId: principalId,
   });
 
+  // Slides da apresentação comercial (com os valores editáveis), como no gerador de proposta.
+  const [apAcervo, setApAcervo] = useState<Apresentacao | null>(null);
+  const [vendoValores, setVendoValores] = useState(false);
+  const salvarApFn = useServerFn(salvarApresentacao);
+
   const criar = useMutation({
     mutationFn: (gerar: boolean) => {
       const empresaNova = empresa ? "" : termo.trim();
@@ -266,8 +275,17 @@ export function NovoNegocioDialog({
         },
       });
     },
-    onSuccess: (r) => {
+    onSuccess: async (r) => {
       qc.invalidateQueries({ queryKey: ["comercial-pipeline"] });
+      if (r.ok && r.proposta && apAcervo) {
+        try {
+          await salvarApFn({ data: { id: r.proposta.id, apresentacao: apAcervo } });
+        } catch (e) {
+          toast.error(
+            `Proposta gerada, mas os slides não entraram: ${e instanceof Error ? e.message : "erro"}. Anexe pela ficha do negócio.`,
+          );
+        }
+      }
       const abrir = (id: string, proposta: boolean) => {
         onClose();
         navigate({
@@ -679,6 +697,72 @@ export function NovoNegocioDialog({
               </div>
             </div>
           </details>
+
+          <Bloco titulo="Apresentação (slides)">
+            {apAcervo ? (
+              <div className="space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-md bg-muted/60 px-3 py-2 text-[12.5px]">
+                  <span>
+                    <strong>{apAcervo.titulo}</strong> · {apAcervo.slides.length} slides
+                    {Object.keys(apAcervo.valores ?? {}).length
+                      ? ` · ${Object.keys(apAcervo.valores ?? {}).length} com valores`
+                      : ""}
+                  </span>
+                  <span className="flex gap-1">
+                    {Object.keys(apAcervo.valores ?? {}).length > 0 && (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        className="h-7"
+                        onClick={() => setVendoValores((v) => !v)}
+                      >
+                        {vendoValores ? "Fechar valores" : "Editar valores"}
+                      </Button>
+                    )}
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      className="h-7"
+                      onClick={() => {
+                        setApAcervo(null);
+                        setVendoValores(false);
+                      }}
+                    >
+                      Trocar slides
+                    </Button>
+                  </span>
+                </div>
+                {vendoValores && (
+                  <EditarValoresDosSlides
+                    apresentacao={apAcervo}
+                    ocupado={false}
+                    rotulo="Usar estes valores"
+                    onSalvar={(ap) => {
+                      setApAcervo(ap);
+                      setVendoValores(false);
+                      toast.success("Valores prontos: entram quando você gerar a proposta");
+                    }}
+                  />
+                )}
+              </div>
+            ) : (
+              <div className="space-y-1">
+                <p className="text-[11px] text-muted-foreground">
+                  Opcional: os slides entram na proposta. As seções dos itens já vêm marcadas.
+                </p>
+                <EscolherDoAcervo
+                  itens={linhas.map((l) => l.nome).filter(Boolean)}
+                  ocupado={criar.isPending}
+                  onUsar={(ap) => {
+                    setApAcervo(ap);
+                    setVendoValores(Object.keys(ap.valores ?? {}).length > 0);
+                  }}
+                />
+              </div>
+            )}
+          </Bloco>
 
           <Bloco titulo="Próximo passo (opcional)">
             <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_150px]">

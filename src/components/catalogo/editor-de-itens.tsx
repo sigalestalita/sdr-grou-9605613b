@@ -135,6 +135,51 @@ export function EditorDeItens({
           className="h-8 text-[13px]"
         />
       )}
+      {/* A busca mostra os produtos achados; um clique adiciona o item com o preço de tabela. */}
+      {editavel && busca.trim() && (
+        <ul className="max-h-56 space-y-0.5 overflow-y-auto rounded-md border p-1">
+          {grupos.flatMap(([, ps]) => ps).length === 0 ? (
+            <li className="px-2 py-1.5 text-[12px] text-muted-foreground">
+              Nada no catálogo com “{busca.trim()}”.
+            </li>
+          ) : (
+            grupos
+              .flatMap(([g, ps]) => ps.map((p) => ({ g, p })))
+              .slice(0, 12)
+              .map(({ g, p }) => (
+                <li key={p.id}>
+                  <button
+                    type="button"
+                    className="flex w-full items-center justify-between gap-3 rounded px-2 py-1.5 text-left text-[13px] hover:bg-muted"
+                    onClick={() => {
+                      const nova = linhaVazia();
+                      onChange([
+                        ...linhas,
+                        {
+                          ...nova,
+                          product_id: p.id,
+                          nome: p.nome,
+                          tipo: p.tipo,
+                          ativo: true,
+                          valor_unitario: p.preco_tabela ?? 0,
+                        },
+                      ]);
+                      setBusca("");
+                    }}
+                  >
+                    <span className="min-w-0">
+                      <span className="block truncate font-medium">{p.nome}</span>
+                      <span className="block truncate text-[11px] text-muted-foreground">{g}</span>
+                    </span>
+                    <span className="shrink-0 tabular-nums text-[12px] text-muted-foreground">
+                      {p.preco_tabela != null ? moedaComCentavos(p.preco_tabela) : "sem preço"}
+                    </span>
+                  </button>
+                </li>
+              ))
+          )}
+        </ul>
+      )}
       {linhas.length === 0 && avulso && editavel && (
         <div className="space-y-1">
           {podeAlterarPreco ? (
