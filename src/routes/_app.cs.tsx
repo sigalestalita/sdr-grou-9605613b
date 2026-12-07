@@ -209,7 +209,7 @@ const sameFilters = (a: Filters, b: Filters) => JSON.stringify(a) === JSON.strin
 /* Página                                                              */
 /* ------------------------------------------------------------------ */
 
-function CsPage() {
+export function CsPage() {
   const minimal = useVisualLigado();
   const boardFn = useServerFn(listCsBoard);
   const stageFn = useServerFn(moveCsStage);

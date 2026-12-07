@@ -115,7 +115,7 @@ const NAV_OBJECTS: NavItem[] = [
   { to: "/inicio", label: "Início", icon: Home },
   // Empresas, contatos e negócios existem para todos os times; o que muda por
   // time é o que cada um faz dentro da ficha.
-  { to: "/cs", label: "Empresas", icon: Building2, also: ["/empresas"] },
+  { to: "/empresas", label: "Empresas", icon: Building2, also: ["/cs"] },
   { to: "/contatos", label: "Contatos", icon: Contact },
   { to: "/comercial-pipeline", label: "Negócios", icon: BriefcaseBusiness, also: ["/negocio"] },
   // Tarefas de cada pessoa, de todos os times (CS, SDR e negócios numa lista só).

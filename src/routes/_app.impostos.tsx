@@ -18,6 +18,7 @@ import {
   CATEGORIAS_ESPECIAIS_ISS,
   CLASSIFICACOES,
   ehPortoAlegre,
+  itensParaLiquido,
   REGIMES,
   simular,
   tipoPessoaDoDocumento,
@@ -198,20 +199,27 @@ function Simulador({
     categoriaEspecialIss: poa ? !!c.especial : false,
   };
   const ativas = useMemo(() => regras.filter((r) => r.ativo), [regras]);
-  const itens = entrada.itens
+  // No modo líquido, o valor de cada serviço é o líquido dele. Com o "líquido
+  // total" preenchido, os valores viram só o peso de cada serviço no total.
+  const liquidoTotal = paraNumero(entrada.liquido);
+  const porItem = entrada.modo === "liquido" && !(liquidoTotal > 0);
+  const base = entrada.itens
     .filter((i) => i.classificacao || i.produtoId)
     .map((i) => ({
       nome: i.nome || (i.classificacao ? ROTULO_CL[i.classificacao] : "Serviço"),
       classificacao: i.classificacao,
       produtoId: i.produtoId,
-      bruto: entrada.modo === "liquido" ? paraNumero(i.valor) || 1 : paraNumero(i.valor),
+      bruto:
+        entrada.modo === "liquido" && !porItem ? paraNumero(i.valor) || 1 : paraNumero(i.valor),
     }));
+  const somaLiquidos = porItem ? base.reduce((s, i) => s + i.bruto, 0) : 0;
+  const itens = porItem ? itensParaLiquido(base, cliente, ativas) : base;
   const r = simular(
     itens,
     cliente,
     {
       modo: entrada.modo,
-      liquidoAlvo: paraNumero(entrada.liquido),
+      liquidoAlvo: porItem ? somaLiquidos : liquidoTotal,
       desconto: paraNumero(entrada.desconto),
       comissaoPct: paraNumero(entrada.comissao),
     },
@@ -406,8 +414,9 @@ function Simulador({
           </div>
           {entrada.modo === "liquido" && (
             <p className="text-[12px] text-muted-foreground">
-              Informe quanto se quer receber líquido no total. Os valores abaixo viram o peso de
-              cada serviço (deixe em branco para dividir igual).
+              Digite em cada serviço quanto o cliente vai pagar líquido. O resultado mostra o bruto
+              da proposta. Se preferir, informe só o líquido total embaixo: aí os valores dos
+              serviços viram o peso de cada um.
             </p>
           )}
           <div className="space-y-2">
@@ -465,7 +474,13 @@ function Simulador({
                   inputMode="decimal"
                   value={i.valor}
                   onChange={(e) => setItem(i.key, { valor: e.target.value })}
-                  placeholder={entrada.modo === "liquido" ? "Peso (opcional)" : "Valor bruto (R$)"}
+                  placeholder={
+                    entrada.modo === "liquido"
+                      ? liquidoTotal > 0
+                        ? "Peso (opcional)"
+                        : "Valor líquido (R$)"
+                      : "Valor bruto (R$)"
+                  }
                 />
                 <button
                   type="button"
@@ -507,7 +522,7 @@ function Simulador({
           <div className="grid gap-3 sm:grid-cols-3">
             {entrada.modo === "liquido" && (
               <div className="space-y-1">
-                <Label className="text-[11px]">Líquido desejado (R$)</Label>
+                <Label className="text-[11px]">Líquido total (opcional)</Label>
                 <Input
                   inputMode="decimal"
                   value={entrada.liquido}

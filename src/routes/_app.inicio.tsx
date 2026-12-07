@@ -492,7 +492,7 @@ function WelcomePage() {
         <Section
           icon={Briefcase}
           title={`Customer Success · ${PERIOD_LABEL[period].toLowerCase()}`}
-          to="/cs"
+          to="/empresas"
           toLabel="Ver carteira"
         >
           <div className="grid grid-cols-2 gap-3 md:grid-cols-4">

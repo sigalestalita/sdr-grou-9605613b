@@ -84,6 +84,7 @@ import { Route as AppEmailMarketingIndexRouteImport } from './routes/_app.email-
 import { Route as AppEmailMarketingCronogramaRouteImport } from './routes/_app.email-marketing.cronograma'
 import { Route as AppEmailMarketingDescadastrosRouteImport } from './routes/_app.email-marketing.descadastros'
 import { Route as AppEmailMarketingSegmentosRouteImport } from './routes/_app.email-marketing.segmentos'
+import { Route as AppEmpresasIndexRouteImport } from './routes/_app.empresas.index'
 import { Route as AppEmpresasUidRouteImport } from './routes/_app.empresas.$uid'
 import { Route as AppLeadIdRouteImport } from './routes/_app.lead.$id'
 import { Route as AppMarketingGeradorRouteImport } from './routes/_app.marketing.gerador'
@@ -527,6 +528,11 @@ const AppEmailMarketingSegmentosRoute =
     path: '/segmentos',
     getParentRoute: () => AppEmailMarketingRoute,
   } as any)
+const AppEmpresasIndexRoute = AppEmpresasIndexRouteImport.update({
+  id: '/empresas/',
+  path: '/empresas/',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppEmpresasUidRoute = AppEmpresasUidRouteImport.update({
   id: '/empresas/$uid',
   path: '/empresas/$uid',
@@ -971,6 +977,7 @@ export interface FileRoutesByFullPath {
   '/whatsapp/templates': typeof AppWhatsappTemplatesRoute
   '/api/public/integracao': typeof ApiPublicIntegracaoRoute
   '/email-marketing/': typeof AppEmailMarketingIndexRoute
+  '/empresas/': typeof AppEmpresasIndexRoute
   '/whatsapp/': typeof AppWhatsappIndexRoute
   '/email-marketing/campanha/$id': typeof AppEmailMarketingCampanhaIdRoute
   '/marketing/gerador/$id': typeof AppMarketingGeradorIdRoute
@@ -1109,6 +1116,7 @@ export interface FileRoutesByTo {
   '/whatsapp/templates': typeof AppWhatsappTemplatesRoute
   '/api/public/integracao': typeof ApiPublicIntegracaoRoute
   '/email-marketing': typeof AppEmailMarketingIndexRoute
+  '/empresas': typeof AppEmpresasIndexRoute
   '/whatsapp': typeof AppWhatsappIndexRoute
   '/email-marketing/campanha/$id': typeof AppEmailMarketingCampanhaIdRoute
   '/marketing/gerador/$id': typeof AppMarketingGeradorIdRoute
@@ -1251,6 +1259,7 @@ export interface FileRoutesById {
   '/_app/whatsapp/templates': typeof AppWhatsappTemplatesRoute
   '/api/public/integracao': typeof ApiPublicIntegracaoRoute
   '/_app/email-marketing/': typeof AppEmailMarketingIndexRoute
+  '/_app/empresas/': typeof AppEmpresasIndexRoute
   '/_app/whatsapp/': typeof AppWhatsappIndexRoute
   '/_app/email-marketing/campanha/$id': typeof AppEmailMarketingCampanhaIdRoute
   '/_app/marketing/gerador_/$id': typeof AppMarketingGeradorIdRoute
@@ -1393,6 +1402,7 @@ export interface FileRouteTypes {
     | '/whatsapp/templates'
     | '/api/public/integracao'
     | '/email-marketing/'
+    | '/empresas/'
     | '/whatsapp/'
     | '/email-marketing/campanha/$id'
     | '/marketing/gerador/$id'
@@ -1531,6 +1541,7 @@ export interface FileRouteTypes {
     | '/whatsapp/templates'
     | '/api/public/integracao'
     | '/email-marketing'
+    | '/empresas'
     | '/whatsapp'
     | '/email-marketing/campanha/$id'
     | '/marketing/gerador/$id'
@@ -1672,6 +1683,7 @@ export interface FileRouteTypes {
     | '/_app/whatsapp/templates'
     | '/api/public/integracao'
     | '/_app/email-marketing/'
+    | '/_app/empresas/'
     | '/_app/whatsapp/'
     | '/_app/email-marketing/campanha/$id'
     | '/_app/marketing/gerador_/$id'
@@ -2307,6 +2319,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppEmailMarketingSegmentosRouteImport
       parentRoute: typeof AppEmailMarketingRoute
     }
+    '/_app/empresas/': {
+      id: '/_app/empresas/'
+      path: '/empresas'
+      fullPath: '/empresas/'
+      preLoaderRoute: typeof AppEmpresasIndexRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/empresas/$uid': {
       id: '/_app/empresas/$uid'
       path: '/empresas/$uid'
@@ -2896,6 +2915,7 @@ interface AppRouteChildren {
   AppNegocioIdRoute: typeof AppNegocioIdRoute
   AppRequerimentoIdRoute: typeof AppRequerimentoIdRoute
   AppTurmaIdRoute: typeof AppTurmaIdRoute
+  AppEmpresasIndexRoute: typeof AppEmpresasIndexRoute
   AppMarketingGeradorIdRoute: typeof AppMarketingGeradorIdRoute
 }
 
@@ -2964,6 +2984,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppNegocioIdRoute: AppNegocioIdRoute,
   AppRequerimentoIdRoute: AppRequerimentoIdRoute,
   AppTurmaIdRoute: AppTurmaIdRoute,
+  AppEmpresasIndexRoute: AppEmpresasIndexRoute,
   AppMarketingGeradorIdRoute: AppMarketingGeradorIdRoute,
 }
 
