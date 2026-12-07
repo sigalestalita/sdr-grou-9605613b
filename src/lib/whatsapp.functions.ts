@@ -32,19 +32,30 @@ export const listConversations = createServerFn({ method: "GET" })
         accountId: z.string().optional(),
         /** Caixa: sdr (padrão) ou cs. É o que separa as duas áreas na mesma tabela. */
         area: z.enum(["sdr", "cs"]).optional(),
+        /**
+         * Atendimento humano de uma pessoa: conversas aguardando por ela
+         * (pendentes e dela), as que passaram por ela como humana (escreveu ou
+         * assumiu), ou as duas. Exige `pessoaId`.
+         */
+        humano: z.enum(["aguardando", "passou", "ambos"]).optional(),
+        pessoaId: z.string().uuid().optional(),
       })
       .optional()
       .parse(d ?? {}),
   )
   .handler(async ({ data, context }) => {
     const { supabase, userId } = context;
-    let q = supabase
-      .from("whatsapp_conversations")
-      .select(
-        "*, leads:lead_id(id,name,company_name,email,phone,priority,stage_id,assigned_to,lead_type,company_size), contato:contact_id(name,phone)",
-      )
-      .order("last_message_at", { ascending: false, nullsFirst: false })
-      .limit(300);
+    const novaConsulta = () =>
+      supabase
+        .from("whatsapp_conversations")
+        .select(
+          "*, leads:lead_id(id,name,company_name,email,phone,priority,stage_id,assigned_to,lead_type,company_size), contato:contact_id(name,phone)",
+        )
+        .order("last_message_at", { ascending: false, nullsFirst: false });
+    // Os filtros viram funções para a mesma consulta poder rodar em lotes de ids
+    // (filtro de atendimento humano) sem acumular condições.
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const filtros: Array<(x: any) => any> = [];
     /*
      * A caixa do SDR não mostra conversa de cliente, e a do CS não mostra lead.
      * Sem isso a transferência não significaria nada: a conversa mudaria de
@@ -54,7 +65,7 @@ export const listConversations = createServerFn({ method: "GET" })
     const separaAreas = await temColunaArea(supabase);
     if (separaAreas) {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      q = (q as any).eq("area", data?.area ?? "sdr");
+      filtros.push((x) => x.eq("area", data?.area ?? "sdr"));
     } else if ((data?.area ?? "sdr") === "cs") {
       /*
        * Sem a coluna não existe caixa do CS. Devolver tudo aqui mostraria as
@@ -68,10 +79,13 @@ export const listConversations = createServerFn({ method: "GET" })
         padraoTodos: false,
       };
     }
-    if (data?.status && data.status !== "all") q = q.eq("status", data.status);
-    if (data?.assigned === "me") q = q.eq("assigned_user_id", userId);
-    if (data?.assigned === "unassigned") q = q.is("assigned_user_id", null);
-    if (data?.unread) q = q.gt("unread_count", 0);
+    if (data?.status && data.status !== "all") {
+      const st = data.status;
+      filtros.push((x) => x.eq("status", st));
+    }
+    if (data?.assigned === "me") filtros.push((x) => x.eq("assigned_user_id", userId));
+    if (data?.assigned === "unassigned") filtros.push((x) => x.is("assigned_user_id", null));
+    if (data?.unread) filtros.push((x) => x.gt("unread_count", 0));
     /*
      * Filtro por número.
      *
@@ -97,14 +111,35 @@ export const listConversations = createServerFn({ method: "GET" })
     const iaCsLigada = cfgCs.enabled && cfgCs.autoReplyEnabled;
     const minhas = contas.filter((c) => c.owner_user_id === userId).map((c) => c.id);
     if (data?.accountId && data.accountId !== "todos") {
-      q = q.eq("account_id", data.accountId);
+      const conta = data.accountId;
+      filtros.push((x) => x.eq("account_id", conta));
     } else if (!data?.accountId && minhas.length > 0) {
-      q = q.in("account_id", minhas);
+      filtros.push((x) => x.in("account_id", minhas));
     }
 
-    const { data: rows, error } = await q;
-    if (error) throw new Error(error.message);
-    let result = rows ?? [];
+    const aplicar = <T>(x: T): T => filtros.reduce((acc, f) => f(acc), x);
+    let rows: Array<
+      Awaited<ReturnType<typeof novaConsulta>>["data"] extends Array<infer R> | null ? R : never
+    > = [];
+    if (data?.humano && data.pessoaId) {
+      const { conversasDaPessoa } = await import("./whatsapp/conversas-da-pessoa.server");
+      const ids = [...(await conversasDaPessoa(supabase, data.pessoaId, data.humano))];
+      for (let i = 0; i < ids.length; i += 100) {
+        const { data: lote, error } = await aplicar(novaConsulta()).in("id", ids.slice(i, i + 100));
+        if (error) throw new Error(error.message);
+        rows.push(...((lote ?? []) as typeof rows));
+      }
+      rows.sort((a, b) =>
+        String((b as { last_message_at?: string | null }).last_message_at ?? "").localeCompare(
+          String((a as { last_message_at?: string | null }).last_message_at ?? ""),
+        ),
+      );
+    } else {
+      const { data: lote, error } = await aplicar(novaConsulta()).limit(300);
+      if (error) throw new Error(error.message);
+      rows = (lote ?? []) as typeof rows;
+    }
+    let result = rows;
     /*
      * Lead oculto (base do RD, lista de evento com "não criar lead") some pela
      * regra de acesso, mas a conversa dele aparece: sem isso a caixa mostra
