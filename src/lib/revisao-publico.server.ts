@@ -19,13 +19,23 @@ async function contexto(token: string) {
     _janela_min: 10,
   });
   if (livre === false) throw new Error("Muitas tentativas. Aguarde alguns minutos.");
-  const { data: rev } = await db
+  const campos =
+    "id,plano_id,nome,email,criado_por,status,expira_em,revogado_em,ultimo_aviso_em,base_aprovada";
+  let { data: rev } = await db
     .from("mkt_plano_revisores")
-    .select(
-      "id,plano_id,nome,email,criado_por,status,expira_em,revogado_em,ultimo_aviso_em,base_aprovada",
-    )
+    .select(campos)
     .eq("token_hash", s.hashToken(token))
     .maybeSingle();
+  // Link antigo (trocado depois por um novo) continua abrindo.
+  if (!rev) {
+    const id = await s.revisorDeLinkAntigo(db, token);
+    if (id)
+      ({ data: rev } = await db
+        .from("mkt_plano_revisores")
+        .select(campos)
+        .eq("id", id)
+        .maybeSingle());
+  }
   const { validadeDoLink } = await import("./marketing/revisao");
   const v = validadeDoLink(rev as { revogado_em: string | null; expira_em: string } | null);
   if (v !== "ok")
