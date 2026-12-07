@@ -444,14 +444,13 @@ export const getCsClient = createServerFn({ method: "GET" })
             amount: number | string | null;
             exemplo: boolean | null;
             arquivado_em: string | null;
-          }>(
-            (from, to) =>
-              supabase
-                .from("deals")
-                .select("status, amount, exemplo, arquivado_em")
-                .eq("company_id", companyId)
-                .order("id", { ascending: true })
-                .range(from, to),
+          }>((from, to) =>
+            supabase
+              .from("deals")
+              .select("status, amount, exemplo, arquivado_em")
+              .eq("company_id", companyId)
+              .order("id", { ascending: true })
+              .range(from, to),
           )
         : Promise.resolve(
             [] as Array<{
@@ -589,10 +588,28 @@ export const saveCsClient = createServerFn({ method: "POST" })
       comercial = comercial ?? routed.comercial_responsavel_id;
     }
 
+    // Cliente do CS também é empresa da base: sem isso o negócio e a proposta
+    // não acham a empresa. Usa a que já existe (CNPJ ou nome) ou cria.
+    let companyId: string | null = null;
+    try {
+      const { empresaNaBase } = await import("@/lib/empresa-unificada.functions");
+      const e = await empresaNaBase(supabase as never, userId, {
+        nome: fields.nome_empresa,
+        cnpj: fields.cnpj ?? null,
+        tipoLead: fields.tipo_lead,
+        executivoId: comercial,
+        provenance: { origem: "cliente_cs_manual" },
+      });
+      companyId = e.id;
+    } catch {
+      companyId = null;
+    }
+
     const { data: created, error } = await supabase
       .from("cs_clients")
       .insert({
         ...fields,
+        company_id: companyId,
         cs_responsavel_id: cs,
         comercial_responsavel_id: comercial,
         created_by: userId,

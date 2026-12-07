@@ -2,7 +2,11 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { abrirOuNovaAba } from "@/lib/abrir-aba";
 import { useEffect, useMemo, useState } from "react";
 import { useCurrentRole } from "@/lib/use-role";
-import { listEmpresasDaBase, type EmpresaDaBase } from "@/lib/empresa-unificada.functions";
+import {
+  criarEmpresaNaBase,
+  listEmpresasDaBase,
+  type EmpresaDaBase,
+} from "@/lib/empresa-unificada.functions";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useAuth } from "@/lib/use-auth";
@@ -1222,6 +1226,10 @@ function NewClientModal({
   onCreated: (uid: string) => void;
 }) {
   const saveFn = useServerFn(saveCsClient);
+  const baseFn = useServerFn(criarEmpresaNaBase);
+  // Cliente do CS só depois de venda fechada. Sem marcar, a empresa entra só na base.
+  const [cliente, setCliente] = useState(false);
+  const [executivoId, setExecutivoId] = useState("");
   const [form, setForm] = useState({
     nome_empresa: "",
     cnpj: "",
@@ -1236,8 +1244,23 @@ function NewClientModal({
   });
 
   const create = useMutation({
-    mutationFn: () =>
-      saveFn({
+    mutationFn: async (): Promise<{ uid: string; msg: string }> => {
+      if (!cliente) {
+        const r = await baseFn({
+          data: {
+            nome: form.nome_empresa.trim(),
+            cnpj: form.cnpj || null,
+            tipoLead: form.tipo_lead as never,
+            origem: CS_ORIGIN_LABEL[form.origem] ?? form.origem,
+            executivoId: executivoId || null,
+          },
+        });
+        return {
+          uid: r.id,
+          msg: r.existia ? "Essa empresa já existia. Abri a ficha dela." : "Empresa criada",
+        };
+      }
+      const r = await saveFn({
         data: {
           nome_empresa: form.nome_empresa.trim(),
           cnpj: form.cnpj || null,
@@ -1250,10 +1273,12 @@ function NewClientModal({
           cs_responsavel_id: form.cs_responsavel_id || null,
           comercial_responsavel_id: form.comercial_responsavel_id || null,
         },
-      }),
+      });
+      return { uid: r.client_uid, msg: `Cliente criado (${r.client_uid})` };
+    },
     onSuccess: (r) => {
-      toast.success(`Cliente criado (${r.client_uid})`);
-      onCreated(r.client_uid);
+      toast.success(r.msg);
+      onCreated(r.uid);
     },
     onError: (e) => toast.error(e instanceof Error ? e.message : "Erro"),
   });
@@ -1278,8 +1303,9 @@ function NewClientModal({
         <div>
           <h2 className="text-lg font-bold">Nova empresa</h2>
           <p className="text-xs text-muted-foreground">
-            O código da empresa (4 caracteres) é gerado automaticamente. Sem responsável informado,
-            o roteamento automático decide.
+            {cliente
+              ? "Cliente do CS: só para quem já fechou venda. Sem responsável informado, o roteamento automático decide o CS."
+              : "Entra na base de empresas para abrir negócio e proposta. Não vira cliente do CS nem recebe CS."}
           </p>
         </div>
         <div className="grid gap-2 sm:grid-cols-2">
@@ -1318,61 +1344,90 @@ function NewClientModal({
               ))}
             </select>
           </L>
-          <L label="Aporte (R$)">
-            <Input
-              type="number"
-              value={form.aporte_valor}
-              onChange={(e) => setForm({ ...form, aporte_valor: Number(e.target.value) })}
+          <label className="flex items-center gap-2 text-sm sm:col-span-2">
+            <input
+              type="checkbox"
+              checked={cliente}
+              onChange={(e) => setCliente(e.target.checked)}
+              className="h-4 w-4"
             />
-          </L>
-          <L label="Login PDA">
-            <Input
-              value={form.login_pda}
-              onChange={(e) => setForm({ ...form, login_pda: e.target.value })}
-            />
-          </L>
-          <L label="Início contrato">
-            <Input
-              type="date"
-              value={form.data_inicio_contrato}
-              onChange={(e) => setForm({ ...form, data_inicio_contrato: e.target.value })}
-            />
-          </L>
-          <L label="Renovação">
-            <Input
-              type="date"
-              value={form.data_renovacao}
-              onChange={(e) => setForm({ ...form, data_renovacao: e.target.value })}
-            />
-          </L>
-          <L label="Responsável CS (opcional)">
-            <select
-              value={form.cs_responsavel_id}
-              onChange={(e) => setForm({ ...form, cs_responsavel_id: e.target.value })}
-              className="h-9 w-full rounded-md border bg-background px-2 text-sm"
-            >
-              <option value="">Roteamento automático</option>
-              {profiles.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.full_name || p.email}
-                </option>
-              ))}
-            </select>
-          </L>
-          <L label="Comercial que fechou (opcional)">
-            <select
-              value={form.comercial_responsavel_id}
-              onChange={(e) => setForm({ ...form, comercial_responsavel_id: e.target.value })}
-              className="h-9 w-full rounded-md border bg-background px-2 text-sm"
-            >
-              <option value="">Roteamento automático</option>
-              {profiles.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.full_name || p.email}
-                </option>
-              ))}
-            </select>
-          </L>
+            Já é cliente (venda fechada)
+          </label>
+          {!cliente && (
+            <L label="Executivo">
+              <select
+                value={executivoId}
+                onChange={(e) => setExecutivoId(e.target.value)}
+                className="h-9 w-full rounded-md border bg-background px-2 text-sm"
+              >
+                <option value="">Eu</option>
+                {profiles.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.full_name || p.email}
+                  </option>
+                ))}
+              </select>
+            </L>
+          )}
+          {cliente && (
+            <>
+              <L label="Aporte (R$)">
+                <Input
+                  type="number"
+                  value={form.aporte_valor}
+                  onChange={(e) => setForm({ ...form, aporte_valor: Number(e.target.value) })}
+                />
+              </L>
+              <L label="Login PDA">
+                <Input
+                  value={form.login_pda}
+                  onChange={(e) => setForm({ ...form, login_pda: e.target.value })}
+                />
+              </L>
+              <L label="Início contrato">
+                <Input
+                  type="date"
+                  value={form.data_inicio_contrato}
+                  onChange={(e) => setForm({ ...form, data_inicio_contrato: e.target.value })}
+                />
+              </L>
+              <L label="Renovação">
+                <Input
+                  type="date"
+                  value={form.data_renovacao}
+                  onChange={(e) => setForm({ ...form, data_renovacao: e.target.value })}
+                />
+              </L>
+              <L label="Responsável CS (opcional)">
+                <select
+                  value={form.cs_responsavel_id}
+                  onChange={(e) => setForm({ ...form, cs_responsavel_id: e.target.value })}
+                  className="h-9 w-full rounded-md border bg-background px-2 text-sm"
+                >
+                  <option value="">Roteamento automático</option>
+                  {profiles.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.full_name || p.email}
+                    </option>
+                  ))}
+                </select>
+              </L>
+              <L label="Comercial que fechou (opcional)">
+                <select
+                  value={form.comercial_responsavel_id}
+                  onChange={(e) => setForm({ ...form, comercial_responsavel_id: e.target.value })}
+                  className="h-9 w-full rounded-md border bg-background px-2 text-sm"
+                >
+                  <option value="">Roteamento automático</option>
+                  {profiles.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.full_name || p.email}
+                    </option>
+                  ))}
+                </select>
+              </L>
+            </>
+          )}
         </div>
         <div className="flex justify-end gap-2">
           <Button variant="ghost" size="sm" onClick={onClose}>
@@ -1383,7 +1438,7 @@ function NewClientModal({
             disabled={create.isPending || !form.nome_empresa.trim()}
             onClick={() => create.mutate()}
           >
-            {create.isPending ? "Criando…" : "Criar empresa"}
+            {create.isPending ? "Criando…" : cliente ? "Criar cliente" : "Criar empresa"}
           </Button>
         </div>
       </Card>
