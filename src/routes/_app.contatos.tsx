@@ -51,13 +51,15 @@ function ContatosPage() {
 
   const ativa = visoes.views.find((v) => v.id === viewId) ?? null;
   const dirty = ativa
-    ? JSON.stringify({ ...f, q: "" }) !== JSON.stringify({ ...VAZIO, ...ativa.filters, q: "" })
+    ? JSON.stringify({ ...f, q: busca.trim() }) !==
+      JSON.stringify({ ...VAZIO, ...ativa.filters, q: (ativa.filters.q ?? "").trim() })
     : false;
 
   useEffect(() => {
     if (!viewId && visoes.views[0]) {
       setViewId(visoes.views[0].id);
       setF({ ...VAZIO, ...visoes.views[0].filters });
+      setBusca(visoes.views[0].filters.q ?? "");
     }
   }, [viewId, visoes.views]);
   // Busca com uma pausa curta, para não consultar a cada tecla.
@@ -77,7 +79,7 @@ function ContatosPage() {
   const selecionar = (v: SavedView<Filtros>) => {
     setViewId(v.id);
     setF({ ...VAZIO, ...v.filters });
-    setBusca("");
+    setBusca(v.filters.q ?? "");
   };
   const comAviso = async (fn: () => Promise<unknown>, ok: string) => {
     try {
@@ -87,7 +89,8 @@ function ContatosPage() {
       toast.error(e instanceof Error ? e.message : "Não foi possível salvar a visão");
     }
   };
-  const semBusca = { ...f, q: "" };
+  // A busca entra na visão (ex.: só os contatos de uma empresa).
+  const comBusca = { ...f, q: busca.trim() };
   const total = data?.total ?? 0;
   const porPagina = data?.porPagina ?? 50;
   const paginas = Math.max(1, Math.ceil(total / porPagina));
@@ -120,7 +123,7 @@ function ContatosPage() {
               const nome = window.prompt("Nome da nova visão (com os filtros atuais)");
               if (!nome?.trim()) return;
               void comAviso(async () => {
-                const id = await visoes.addView(nome.trim().slice(0, 60), semBusca);
+                const id = await visoes.addView(nome.trim().slice(0, 60), comBusca);
                 if (id) setViewId(id);
               }, "Visão criada");
             }}
@@ -134,7 +137,7 @@ function ContatosPage() {
               );
             }}
             onSaveFilters={(id) =>
-              void comAviso(() => visoes.updateView(id, semBusca), "Filtros salvos na visão")
+              void comAviso(() => visoes.updateView(id, comBusca), "Filtros salvos na visão")
             }
             onDuplicate={(id) => {
               const v = visoes.views.find((x) => x.id === id);
@@ -194,7 +197,7 @@ function ContatosPage() {
                 detalhe: [c.cargo, c.email].filter(Boolean).join(" · ") || undefined,
               }))}
           />
-          {(dirty || busca) && (
+          {dirty && (
             <button
               type="button"
               onClick={() => ativa && selecionar(ativa)}
