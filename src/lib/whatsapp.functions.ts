@@ -39,6 +39,11 @@ export const listConversations = createServerFn({ method: "GET" })
          */
         humano: z.enum(["aguardando", "passou", "ambos"]).optional(),
         pessoaId: z.string().uuid().optional(),
+        /**
+         * Conversa aberta por link (?c=): entra na lista mesmo fora das 300 mais
+         * recentes do número, para o link sempre abrir a conversa.
+         */
+        incluir: z.string().uuid().optional(),
       })
       .optional()
       .parse(d ?? {}),
@@ -146,6 +151,11 @@ export const listConversations = createServerFn({ method: "GET" })
       const { data: lote, error } = await aplicar(novaConsulta()).limit(300);
       if (error) throw new Error(error.message);
       rows = (lote ?? []) as typeof rows;
+    }
+    // A regra de acesso continua valendo: a consulta é a mesma, com o cliente da pessoa.
+    if (data?.incluir && !rows.some((r) => (r as { id: string }).id === data.incluir)) {
+      const { data: extra } = await novaConsulta().eq("id", data.incluir).limit(1);
+      if (extra?.length) rows.push(...(extra as typeof rows));
     }
     let result = rows;
     /*
