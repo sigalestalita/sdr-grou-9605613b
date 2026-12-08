@@ -9,6 +9,7 @@ import {
 } from "./contato-do-card";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import fieldMap from "../../../docs/rd-field-map.json";
+import { faturamentoDoRd } from "./faturamento-rd";
 import { rdId, type Json, type RdCustomField } from "./rd-api.server";
 import { destinoDoFunilRd, slugDaEtapa, type DestinoRd } from "./funis";
 import { notaDaReleitura } from "@/lib/comercial/notas-de-valor";
@@ -1096,7 +1097,7 @@ export async function transformRdToObjects(opts?: {
 
     const existingDeals = await fetchComAbsorvido(
       "deals",
-      "id, rd_deal_id, provenance, nome, status, amount, closed_at, rd_pipeline, rd_stage, fonte, campanha, pipeline_id, stage_id, owner_user_id, owner_original, sdr_user_id, executivo_user_id, devolutiva_user_id, company_id, contact_id, agendado_em, closed_at_original, created_at_original, devolutiva_em, fonte_original, lost_note, lost_reason, motivo_venda, observacao_adm, reuniao_em, status_reuniao, temperatura, tipo_venda, trilha",
+      "id, rd_deal_id, provenance, nome, status, amount, closed_at, rd_pipeline, rd_stage, fonte, campanha, pipeline_id, stage_id, owner_user_id, owner_original, sdr_user_id, executivo_user_id, devolutiva_user_id, company_id, contact_id, agendado_em, closed_at_original, created_at_original, devolutiva_em, fonte_original, lost_note, lost_reason, motivo_venda, observacao_adm, reuniao_em, status_reuniao, temperatura, tipo_venda, trilha, cnpj_faturamento, ordem_compra_numero, emissao_prevista_em, forma_pagamento, parcelas, valor_liquido",
       errors,
     );
     const byRdD = new Map(
@@ -1349,6 +1350,8 @@ export async function transformRdToObjects(opts?: {
         pipeline_id: pipelineId,
         stage_id: pipelineId ? pickStage(pipelineId, status, clean(d.stage) || null) : null,
         ...dealProj,
+        // [ADM] do RD (CNPJ da nota, OC, emissão, pagamento): vão para o negócio.
+        ...(status === "won" ? faturamentoDoRd(cf) : {}),
       };
       if (d.owner_name) {
         fields.owner_original = clean(d.owner_name);
@@ -1427,6 +1430,12 @@ export async function transformRdToObjects(opts?: {
       semUuidInvalido(fields);
       const existing = byRdD.get(String(d.rd_id)) ?? null;
       if (existing) {
+        // Dados de faturamento do RD só completam: o que já está no negócio
+        // (registrado no Compass ou corrigido pelo ADM) não é trocado.
+        for (const k of Object.keys(faturamentoDoRd(cf))) {
+          const atual = existing[k];
+          if (atual != null && atual !== "") delete fields[k];
+        }
         // Negócio fechado no Compass não volta a ficar aberto pelo RD.
         if (releitura && existing.status !== "open" && fields.status === "open") {
           delete fields.status;
