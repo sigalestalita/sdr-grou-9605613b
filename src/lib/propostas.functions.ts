@@ -4,6 +4,7 @@ import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import {
   modelosDosItens,
+  aplicarBrutosDoCalculo,
   montarConteudo,
   moedaBr,
   type ConteudoProposta,
@@ -442,7 +443,7 @@ async function construirConteudo(db: SupabaseClient, userId: string, data: Gerar
   const { data: deal } = await db
     .from("deals")
     .select(
-      "id, nome, company_id, valor_impostos, executivo_user_id, owner_user_id, companies:company_id(nome, cnpj)",
+      "id, nome, company_id, valor_impostos, impostos_calculo, executivo_user_id, owner_user_id, companies:company_id(nome, cnpj)",
     )
     .eq("id", data.dealId)
     .maybeSingle();
@@ -478,7 +479,7 @@ async function construirConteudo(db: SupabaseClient, userId: string, data: Gerar
   const c = (contato as { data: { nome: string | null; cargo: string | null } | null }).data;
   const perfil = eu as { full_name: string | null; email: string | null } | null;
   const hoje = hojeSP(new Date());
-  const conteudo = montarConteudo(escolhidos.map(paraTexto), {
+  const montado = montarConteudo(escolhidos.map(paraTexto), {
     hoje,
     validadeDias: data.validadeDias,
     pagamento: data.pagamento,
@@ -505,6 +506,8 @@ async function construirConteudo(db: SupabaseClient, userId: string, data: Gerar
       recorrencia: (i.recorrencia as "unico" | "mensal" | "anual") ?? "unico",
     })),
   });
+  // Bruto de cada item pela regra fiscal dele (licença e treinamento retêm diferente).
+  const conteudo = aplicarBrutosDoCalculo(montado, d.impostos_calculo);
 
   return { conteudo, d, escolhidos };
 }

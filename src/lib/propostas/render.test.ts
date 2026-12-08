@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   alinharCreditos,
+  aplicarBrutosDoCalculo,
+  type ConteudoProposta,
   valorPorCredito,
   creditosDoItem,
   blocos,
@@ -242,5 +244,63 @@ describe("valoresDosItens", () => {
       },
     });
     expect(r).toEqual([{ liquidoUnit: 250, liquido: 500, brutoUnit: 250, bruto: 500 }]);
+  });
+});
+
+describe("aplicarBrutosDoCalculo", () => {
+  const base = {
+    itens: [
+      {
+        nome: "Licença",
+        quantidade: 1,
+        valor_unitario: 5000,
+        desconto: 0,
+        desconto_rotulo: "",
+        subtotal: 5000,
+        recorrencia: "Único",
+      },
+      {
+        nome: "Treinamento",
+        quantidade: 1,
+        valor_unitario: 5890,
+        desconto: 0,
+        desconto_rotulo: "",
+        subtotal: 5890,
+        recorrencia: "Único",
+      },
+    ],
+    totais: {
+      bruto: 10890,
+      desconto: 0,
+      total: 10890,
+      impostos: 385.96,
+      final: 10890,
+      comImpostos: 11275.96,
+      impostosSomados: true,
+    },
+  } as unknown as ConteudoProposta;
+  it("licença sem retenção e treinamento com 6,15%: cada linha com o bruto dela", () => {
+    const c = aplicarBrutosDoCalculo(base, {
+      base: "liquido",
+      resultado: {
+        itens: [
+          { bruto: 5000, liquido: 5000 },
+          { bruto: 6275.96, liquido: 5890 },
+        ],
+      },
+    });
+    expect(valoresDosItens(c).map((v) => v.bruto)).toEqual([5000, 6275.96]);
+  });
+  it("cálculo que não bate com os itens: fica a divisão proporcional", () => {
+    const c = aplicarBrutosDoCalculo(base, {
+      base: "liquido",
+      resultado: {
+        itens: [
+          { bruto: 4000, liquido: 4000 },
+          { bruto: 6275.96, liquido: 5890 },
+        ],
+      },
+    });
+    expect(c.itens[0].bruto).toBeUndefined();
   });
 });
