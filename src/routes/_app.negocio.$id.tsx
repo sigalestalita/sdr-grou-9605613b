@@ -26,6 +26,7 @@ import {
   fecharNegocio,
   getNegocio,
   atualizarHistoricoRdDoNegocio,
+  concluirProximoPasso,
   moverEtapa,
   registrarAtividade,
   salvarNegocio,
@@ -129,6 +130,7 @@ function NegocioPage() {
   const qc = useQueryClient();
   const fn = useServerFn(getNegocio);
   const atividadeFn = useServerFn(registrarAtividade);
+  const concluirPassoFn = useServerFn(concluirProximoPasso);
   const moverFn = useServerFn(moverEtapa);
   const salvarFn = useServerFn(salvarNegocio);
   const fecharFn = useServerFn(fecharNegocio);
@@ -168,6 +170,16 @@ function NegocioPage() {
     qc.invalidateQueries({ queryKey: ["comercial-fila"] });
     qc.invalidateQueries({ queryKey: ["previsao"] });
   };
+
+  const concluirPasso = useMutation({
+    mutationFn: () => concluirPassoFn({ data: { dealId: id } }),
+    onSuccess: () => {
+      toast.success("Próximo passo concluído.");
+      recarrega();
+      qc.invalidateQueries({ queryKey: ["tarefas"] });
+    },
+    onError: (e) => toast.error(e instanceof Error ? e.message : "Falha ao concluir"),
+  });
 
   const registrar = useMutation({
     mutationFn: () =>
@@ -717,17 +729,29 @@ function NegocioPage() {
 
             {n.proximo_passo_em ? (
               <Recolhivel id="negocio:Próximo passo" titulo="Próximo passo" essencial>
-                <section className="surface-panel p-4">
-                  <p className="section-label mb-1">Próximo passo</p>
-                  {!valorVazio(n.proximo_passo) && (
-                    <p className="text-[13px]">{String(n.proximo_passo)}</p>
-                  )}
-                  <p className="mt-0.5 flex items-center gap-1 text-[11px] text-muted-foreground">
-                    <CalendarClock className="h-3 w-3" />
-                    {format(new Date(String(n.proximo_passo_em)), "dd/MM 'às' HH:mm", {
-                      locale: ptBR,
-                    })}
-                  </p>
+                <section className="surface-panel flex items-start gap-3 p-4">
+                  <button
+                    type="button"
+                    title="Marcar como feito"
+                    aria-label="Marcar o próximo passo como feito"
+                    disabled={concluirPasso.isPending}
+                    onClick={() => concluirPasso.mutate()}
+                    className="mt-0.5 grid size-5 shrink-0 place-items-center rounded-full border-2 border-muted-foreground/40 text-transparent transition-colors hover:border-emerald-600 hover:text-emerald-600 disabled:opacity-50"
+                  >
+                    <CheckCircle2 className="h-3.5 w-3.5" />
+                  </button>
+                  <div className="min-w-0 flex-1">
+                    <p className="section-label mb-1">Próximo passo</p>
+                    {!valorVazio(n.proximo_passo) && (
+                      <p className="text-[13px]">{String(n.proximo_passo)}</p>
+                    )}
+                    <p className="mt-0.5 flex items-center gap-1 text-[11px] text-muted-foreground">
+                      <CalendarClock className="h-3 w-3" />
+                      {format(new Date(String(n.proximo_passo_em)), "dd/MM 'às' HH:mm", {
+                        locale: ptBR,
+                      })}
+                    </p>
+                  </div>
                 </section>
               </Recolhivel>
             ) : null}

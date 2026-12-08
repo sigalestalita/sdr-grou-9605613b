@@ -1,7 +1,8 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
+import { toast } from "sonner";
 import {
   AlertTriangle,
   Bell,
@@ -21,6 +22,7 @@ import {
 import { getCsFollowUpAgenda, type CsFollowUpItem } from "@/lib/cs-follow-ups.functions";
 import { getFupAgenda } from "@/lib/fup-agenda.functions";
 import { tarefasDosNegocios } from "@/lib/tarefas.functions";
+import { concluirProximoPasso } from "@/lib/comercial-negocio.functions";
 import { followUpNeedsEvidence } from "@/lib/cs-follow-up-types";
 import { CsFollowUpActionModal } from "@/components/cs/cs-followup-action-modal";
 import { AwaitingEvidencePill, CsTaskDialog } from "@/components/cs/cs-task-dialog";
@@ -60,6 +62,8 @@ type Item = {
     | { to: "/lead/$id"; params: { id: string } }
     | { to: "/negocio/$id"; params: { id: string } };
   cs?: CsFollowUpItem;
+  /** Próximo passo de negócio: o visto conclui e limpa. */
+  negocioId?: string;
 };
 
 const ORIGEM: Record<Origem, { rotulo: string; Icone: typeof Bell; tom: string }> = {
@@ -126,6 +130,15 @@ function MinhasTarefas() {
   const negociosFn = useServerFn(tarefasDosNegocios);
   const csFn = useServerFn(getCsFollowUpAgenda);
   const fupFn = useServerFn(getFupAgenda);
+  const concluirFn = useServerFn(concluirProximoPasso);
+  const concluirPasso = useMutation({
+    mutationFn: (dealId: string) => concluirFn({ data: { dealId } }),
+    onSuccess: () => {
+      toast.success("Próximo passo concluído.");
+      qc.invalidateQueries({ queryKey: ["tarefas"] });
+    },
+    onError: (e) => toast.error(e instanceof Error ? e.message : "Falha ao concluir"),
+  });
   const [pessoa, setPessoa] = useState<string | null>(null);
   const [acao, setAcao] = useState<{
     item: CsFollowUpItem;
@@ -195,6 +208,7 @@ function MinhasTarefas() {
         quem: n.empresa ? `${n.nome} · ${n.empresa}` : n.nome,
         detalhe: null,
         link: { to: "/negocio/$id", params: { id: n.id } },
+        negocioId: n.id,
       });
     return lista.sort((a, b) => a.dueAt.localeCompare(b.dueAt));
   }, [cs.data, fup.data, base.data, alvo]);
@@ -274,6 +288,17 @@ function MinhasTarefas() {
             {i.detalhe ? ` · ${i.detalhe}` : ""}
           </span>
         </span>
+        {i.origem === "negocio" && i.negocioId && (
+          <Button
+            size="sm"
+            variant="outline"
+            className="h-7 px-2 text-xs"
+            disabled={concluirPasso.isPending}
+            onClick={() => concluirPasso.mutate(i.negocioId!)}
+          >
+            <Check className="mr-1 h-3 w-3" /> Feito
+          </Button>
+        )}
         {i.cs && (
           <span className="flex shrink-0 gap-1">
             {precisaEvidencia ? (
