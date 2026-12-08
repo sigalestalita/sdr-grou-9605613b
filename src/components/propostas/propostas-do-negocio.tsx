@@ -811,6 +811,7 @@ function GerarPropostaDialog({
   const [pagamento, setPagamento] = useState("");
   const [validade, setValidade] = useState(10);
   const [obs, setObs] = useState("");
+  const [semTotal, setSemTotal] = useState(false);
   // Texto próprio desta proposta (vazio = o do modelo principal).
   const [introTexto, setIntroTexto] = useState("");
   const [condTexto, setCondTexto] = useState("");
@@ -860,6 +861,7 @@ function GerarPropostaDialog({
       const dias = ate ? Math.round((ate.getTime() - emitida.getTime()) / 86400000) : NaN;
       setValidade(Number.isFinite(dias) && dias > 0 ? dias : data.validadeDias);
       setObs(editar.conteudo.observacoes ?? "");
+      setSemTotal(!!editar.conteudo.semTotal);
       setIntroTexto(editar.conteudo.textoEditado?.introducao ?? "");
       setCondTexto(editar.conteudo.textoEditado?.condicoes ?? "");
       setCreditosItens(
@@ -896,6 +898,7 @@ function GerarPropostaDialog({
         observacoes: obs,
         introducao: introTexto,
         condicoes: condTexto,
+        semTotal,
         creditosItens: alinharCreditos(
           itens.linhas.map((l) => l.nome),
           creditosItens.filter((c): c is CreditoEditado => !!c),
@@ -1004,6 +1007,23 @@ function GerarPropostaDialog({
                     .catch((e) => toast.error(e instanceof Error ? e.message : "Erro"));
                 }}
               />
+            )}
+            {itens.linhas.length > 1 && (
+              <label className="flex items-start gap-2 rounded-md border border-dashed px-3 py-2 text-[13px]">
+                <input
+                  type="checkbox"
+                  className="mt-0.5"
+                  checked={semTotal}
+                  onChange={(e) => setSemTotal(e.target.checked)}
+                />
+                <span>
+                  Proposta de opções: não mostrar o total
+                  <span className="block text-[11px] text-muted-foreground">
+                    Para quando o cliente vai escolher um dos itens. A proposta mostra o valor de
+                    cada opção (bruto e líquido), sem somar.
+                  </span>
+                </span>
+              </label>
             )}
             {calculando && (
               <CalculadoraImpostos

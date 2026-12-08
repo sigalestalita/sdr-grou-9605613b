@@ -3,7 +3,7 @@ import { getRequest } from "@tanstack/react-start/server";
 import { z } from "zod";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { hojeSP } from "@/lib/datas-sp";
-import { moedaBr, type ConteudoProposta } from "@/lib/propostas/render";
+import { moedaBr, valorDaProposta, type ConteudoProposta } from "@/lib/propostas/render";
 import {
   chegouAoFimAgora,
   dispositivo,
@@ -70,7 +70,7 @@ async function avisar(p: Linha, titulo: string, corpo: string, email?: AvisoEmai
             empresa: p.conteudo.cliente.empresa,
             numero: p.numero,
             versao: p.versao,
-            valor: moedaBr(p.conteudo.totais.final),
+            valor: valorDaProposta(p.conteudo),
             dealId: p.deal_id,
             quando: email.quando ?? new Date().toISOString(),
             aparelho: dispositivo(email.userAgent),
@@ -275,7 +275,7 @@ export const registrarVisita = createServerFn({ method: "POST" })
       await avisar(
         p,
         `${p.conteudo.cliente.empresa} abriu a proposta nº ${p.numero}`,
-        `${moedaBr(p.conteudo.totais.final)} · versão ${p.versao}`,
+        `${valorDaProposta(p.conteudo)} · versão ${p.versao}`,
         {
           evento: { tipo: "abertura", aberturas, totalSlides },
           userAgent: acesso.user_agent,
@@ -435,7 +435,9 @@ export const aceitarProposta = createServerFn({ method: "POST" })
     await avisar(
       p,
       `Proposta nº ${p.numero} aceita por ${p.conteudo.cliente.empresa}`,
-      `${data.nome} (${data.cargo}) aceitou ${moedaBr(p.conteudo.totais.final)}.`,
+      p.conteudo.semTotal
+        ? `${data.nome} (${data.cargo}) aceitou a proposta de opções. Confirme com o cliente qual opção seguiu.`
+        : `${data.nome} (${data.cargo}) aceitou ${moedaBr(p.conteudo.totais.final)}.`,
       previa
         ? null
         : {

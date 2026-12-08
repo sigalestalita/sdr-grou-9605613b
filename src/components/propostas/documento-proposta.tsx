@@ -98,22 +98,35 @@ export function DocumentoProposta({
         </table>
       </div>
 
-      <div className="mt-4 space-y-1 rounded-lg bg-[#f2f3f5] px-5 py-4">
-        {c.totais.desconto > 0 && (
-          <Linha rotulo="Descontos" valor={`− ${moedaBr(c.totais.desconto)}`} />
-        )}
-        <Linha rotulo="Valor bruto total" valor={moedaBr(c.totais.total)} />
-        <Linha
-          rotulo="Impostos retidos na fonte"
-          valor={c.totais.impostos > 0 ? `− ${moedaBr(c.totais.impostos)}` : moedaBr(0)}
-        />
-        <div className="flex items-center justify-between border-t border-[#dcdee3] pt-2">
-          <span className="text-[15px] font-bold text-[#1a1a1a]">Valor total líquido</span>
-          <span className="text-[15px] font-bold tabular-nums text-[#1a1a1a]">
-            {moedaBr(c.totais.final)}
-          </span>
+      {c.semTotal ? (
+        <div className="mt-4 rounded-lg bg-[#f2f3f5] px-5 py-4 text-[12px] text-[#555]">
+          <p className="text-[14px] font-bold text-[#1a1a1a]">Opções para escolha</p>
+          <p className="mt-1">
+            Cada item acima é uma opção, com o valor bruto e o líquido. O valor final é o da opção
+            escolhida.
+          </p>
+          {c.totais.impostos > 0 && (
+            <p className="mt-1">Valores líquidos já descontam os impostos retidos na fonte.</p>
+          )}
         </div>
-      </div>
+      ) : (
+        <div className="mt-4 space-y-1 rounded-lg bg-[#f2f3f5] px-5 py-4">
+          {c.totais.desconto > 0 && (
+            <Linha rotulo="Descontos" valor={`− ${moedaBr(c.totais.desconto)}`} />
+          )}
+          <Linha rotulo="Valor bruto total" valor={moedaBr(c.totais.total)} />
+          <Linha
+            rotulo="Impostos retidos na fonte"
+            valor={c.totais.impostos > 0 ? `− ${moedaBr(c.totais.impostos)}` : moedaBr(0)}
+          />
+          <div className="flex items-center justify-between border-t border-[#dcdee3] pt-2">
+            <span className="text-[15px] font-bold text-[#1a1a1a]">Valor total líquido</span>
+            <span className="text-[15px] font-bold tabular-nums text-[#1a1a1a]">
+              {moedaBr(c.totais.final)}
+            </span>
+          </div>
+        </div>
+      )}
 
       {c.secoes.map((s, i) => (
         <section key={i} className="mt-8 break-inside-avoid-page">

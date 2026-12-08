@@ -9,6 +9,7 @@ import {
   type ConteudoProposta,
   type ModeloTexto,
   type Secao,
+  valorDaProposta,
 } from "@/lib/propostas/render";
 import { PUBLIC_SITE_URL } from "@/lib/propostas/site";
 import { hojeSP } from "@/lib/datas-sp";
@@ -429,6 +430,8 @@ export const GerarPropostaSchema = z.object({
   condicoes: z.string().max(4000).optional(),
   /** Créditos e valor por crédito escritos à mão, na ordem dos itens. */
   creditosItens: z.array(CreditoEditadoSchema.nullable()).max(200).optional(),
+  /** Proposta de opções: o cliente escolhe um item depois; não mostra o total. */
+  semTotal: z.boolean().optional(),
 });
 export type GerarPropostaInput = z.infer<typeof GerarPropostaSchema>;
 
@@ -483,6 +486,7 @@ async function construirConteudo(db: SupabaseClient, userId: string, data: Gerar
     introducao: data.introducao ?? null,
     condicoes: data.condicoes ?? null,
     creditosItens: data.creditosItens ?? null,
+    semTotal: data.semTotal ?? false,
     impostos: Number(d.valor_impostos ?? 0),
     negocio: String(d.nome ?? ""),
     cliente: {
@@ -1205,7 +1209,7 @@ export const enviarPropostaPorEmail = createServerFn({ method: "POST" })
     const html = `<div style="font-family:Arial,sans-serif;color:#111;max-width:600px;line-height:1.5">
 ${esc(data.mensagem).replace(/\n/g, "<br>")}
 <p style="margin:24px 0"><a href="${link}" style="background:#05104c;color:#fff;padding:12px 22px;border-radius:999px;text-decoration:none;font-weight:600">Ver a proposta</a></p>
-<p style="font-size:13px;color:#555">Proposta nº ${prop.numero} · ${moedaBr(prop.conteudo.totais.final)} · válida até ${prop.conteudo.validadeAte?.split("-").reverse().join("/") ?? ""}</p>
+<p style="font-size:13px;color:#555">Proposta nº ${prop.numero} · ${valorDaProposta(prop.conteudo)} · válida até ${prop.conteudo.validadeAte?.split("-").reverse().join("/") ?? ""}</p>
 <p style="font-size:12px;color:#888">Se o botão não abrir: ${link}</p></div>`;
     const res = await fetch("https://connector-gateway.lovable.dev/resend/emails", {
       method: "POST",

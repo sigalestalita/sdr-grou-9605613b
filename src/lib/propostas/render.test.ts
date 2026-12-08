@@ -12,6 +12,8 @@ import {
   variaveisDesconhecidas,
   type ModeloTexto,
   valoresLiquidos,
+  valorDaProposta,
+  moedaBr,
 } from "./render";
 import { descontoItem, totalItem } from "@/lib/catalogo/itens";
 
@@ -95,6 +97,13 @@ describe("montarConteudo", () => {
       { nome: "Certificação PDA", quantidade: 1, valor_unitario: 1758 },
     ],
   };
+
+  it("proposta de opções: marca sem total e troca as variáveis de valor", () => {
+    const c = montarConteudo([licenca], { ...dados, semTotal: true });
+    expect(c.semTotal).toBe(true);
+    expect(valorDaProposta(c)).toBe("opções para escolha");
+    expect(valorDaProposta(montarConteudo([licenca], dados))).toBe(moedaBr(4448));
+  });
 
   it("congela valores, variáveis e totais", () => {
     const c = montarConteudo([licenca], dados);
