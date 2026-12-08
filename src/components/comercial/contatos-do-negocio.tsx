@@ -8,6 +8,7 @@ import {
   listarContatosDoNegocio,
   novoContatoNoNegocio,
   removerContatoDoNegocio,
+  salvarLinkedinDoContato,
   vincularContatoAoNegocio,
 } from "@/lib/negocio-contatos.functions";
 import { linkDoWhatsapp, PAPEIS_NO_NEGOCIO, type PapelNoNegocio } from "@/lib/negocio/papeis";
@@ -33,6 +34,19 @@ export function ContatosDoNegocio({ dealId }: { dealId: string }) {
   const novoFn = useServerFn(novoContatoNoNegocio);
   const atualizarFn = useServerFn(atualizarContatoDoNegocio);
   const removerFn = useServerFn(removerContatoDoNegocio);
+  const linkedinFn = useServerFn(salvarLinkedinDoContato);
+  const [editandoLinkedin, setEditandoLinkedin] = useState<string | null>(null);
+  const [linkedinTexto, setLinkedinTexto] = useState("");
+  const salvarLinkedin = useMutation({
+    mutationFn: (contactId: string) => linkedinFn({ data: { contactId, linkedin: linkedinTexto } }),
+    onSuccess: () => {
+      toast.success("LinkedIn salvo");
+      setEditandoLinkedin(null);
+      setLinkedinTexto("");
+      qc.invalidateQueries({ queryKey: chave });
+    },
+    onError: (e: unknown) => toast.error(e instanceof Error ? e.message : "Erro"),
+  });
 
   const chave = ["negocio-contatos", dealId];
   const { data, isLoading } = useQuery({
@@ -43,7 +57,7 @@ export function ContatosDoNegocio({ dealId }: { dealId: string }) {
   const [escolhido, setEscolhido] = useState("");
   const [papelNovo, setPapelNovo] = useState<PapelNoNegocio | "">("");
   const [criando, setCriando] = useState(false);
-  const [form, setForm] = useState({ nome: "", cargo: "", email: "", telefone: "" });
+  const [form, setForm] = useState({ nome: "", cargo: "", email: "", telefone: "", linkedin: "" });
 
   const recarrega = () => {
     qc.invalidateQueries({ queryKey: chave });
@@ -73,12 +87,13 @@ export function ContatosDoNegocio({ dealId }: { dealId: string }) {
           cargo: form.cargo || undefined,
           email: form.email || undefined,
           telefone: form.telefone || undefined,
+          linkedin: form.linkedin || undefined,
           papel: papelNovo || null,
         },
       }),
     onSuccess: () => {
       toast.success("Contato cadastrado e ligado ao negócio");
-      setForm({ nome: "", cargo: "", email: "", telefone: "" });
+      setForm({ nome: "", cargo: "", email: "", telefone: "", linkedin: "" });
       setPapelNovo("");
       setCriando(false);
       recarrega();
@@ -172,15 +187,70 @@ export function ContatosDoNegocio({ dealId }: { dealId: string }) {
                         <MessageCircle className="h-3 w-3" /> WhatsApp
                       </a>
                     )}
-                    {c.linkedin_url && (
+                    {c.linkedin_url ? (
                       <a
                         href={c.linkedin_url}
                         target="_blank"
                         rel="noreferrer"
-                        className="inline-flex items-center gap-1 text-muted-foreground hover:text-foreground"
+                        className="inline-flex items-center gap-1 text-[#0a66c2] hover:underline"
                       >
                         <Linkedin className="h-3 w-3" /> LinkedIn
                       </a>
+                    ) : (
+                      <span className="inline-flex items-center gap-1 text-muted-foreground">
+                        <Linkedin className="h-3 w-3" />
+                        <a
+                          href={`https://www.linkedin.com/search/results/people/?keywords=${encodeURIComponent(c.nome ?? c.email ?? "")}`}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="hover:text-foreground hover:underline"
+                        >
+                          buscar no LinkedIn
+                        </a>
+                        {pode && editandoLinkedin !== c.id && (
+                          <button
+                            type="button"
+                            className="hover:text-foreground hover:underline"
+                            onClick={() => {
+                              setEditandoLinkedin(c.id);
+                              setLinkedinTexto("");
+                            }}
+                          >
+                            · colar link
+                          </button>
+                        )}
+                      </span>
+                    )}
+                    {editandoLinkedin === c.id && (
+                      <span className="flex w-full items-center gap-1">
+                        <Input
+                          autoFocus
+                          value={linkedinTexto}
+                          onChange={(e) => setLinkedinTexto(e.target.value)}
+                          placeholder="linkedin.com/in/…"
+                          className="h-7 max-w-xs text-[12px]"
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter") salvarLinkedin.mutate(c.id);
+                            if (e.key === "Escape") setEditandoLinkedin(null);
+                          }}
+                        />
+                        <Button
+                          size="sm"
+                          className="h-7"
+                          disabled={!linkedinTexto.trim() || salvarLinkedin.isPending}
+                          onClick={() => salvarLinkedin.mutate(c.id)}
+                        >
+                          Salvar
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          className="h-7"
+                          onClick={() => setEditandoLinkedin(null)}
+                        >
+                          Cancelar
+                        </Button>
+                      </span>
                     )}
                   </div>
                 </div>
@@ -307,6 +377,12 @@ export function ContatosDoNegocio({ dealId }: { dealId: string }) {
             placeholder="Telefone / WhatsApp"
             value={form.telefone}
             onChange={(e) => setForm({ ...form, telefone: e.target.value })}
+            className="h-8 text-[12px]"
+          />
+          <Input
+            placeholder="LinkedIn (linkedin.com/in/…)"
+            value={form.linkedin}
+            onChange={(e) => setForm({ ...form, linkedin: e.target.value })}
             className="h-8 text-[12px]"
           />
           <select

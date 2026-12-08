@@ -136,7 +136,7 @@ export function FichaDaEmpresa({ companyId }: { companyId: string }) {
   const [busca, setBusca] = useState("");
   const novoContatoFn = useServerFn(novoContatoNaEmpresa);
   const [criandoContato, setCriandoContato] = useState(false);
-  const vazioContato = { nome: "", cargo: "", email: "", telefone: "" };
+  const vazioContato = { nome: "", cargo: "", email: "", telefone: "", linkedin: "" };
   const [formContato, setFormContato] = useState(vazioContato);
   const [selecionados, setSelecionados] = useState<string[]>([]);
   const [destinoLote, setDestinoLote] = useState("");
@@ -169,6 +169,7 @@ export function FichaDaEmpresa({ companyId }: { companyId: string }) {
           cargo: formContato.cargo || undefined,
           email: formContato.email || undefined,
           telefone: formContato.telefone || undefined,
+          linkedin: formContato.linkedin || undefined,
         },
       }),
     onSuccess: (r) => {
@@ -748,6 +749,12 @@ export function FichaDaEmpresa({ companyId }: { companyId: string }) {
                     onChange={(ev) => setFormContato({ ...formContato, telefone: ev.target.value })}
                     placeholder="Telefone ou WhatsApp"
                     className="h-9 text-[13px]"
+                  />
+                  <Input
+                    value={formContato.linkedin}
+                    onChange={(ev) => setFormContato({ ...formContato, linkedin: ev.target.value })}
+                    placeholder="LinkedIn (linkedin.com/in/…)"
+                    className="h-9 text-[13px] sm:col-span-2"
                   />
                   <div className="flex justify-end gap-2 sm:col-span-2">
                     <Button
