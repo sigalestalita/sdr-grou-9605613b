@@ -108,9 +108,13 @@ export async function puxarHistoricoRdDoNegocio(dealId: string): Promise<{
   );
 
   const linhas: Array<Record<string, unknown>> = [];
+  // Tarefas ainda abertas no card do próprio negócio: a mais próxima vira o próximo passo.
+  const pendentes: Item[] = [];
   for (const k of cards) {
     for (const colecao of ["activities", "tasks"] as const) {
       const itens = await doCard(token, colecao, k.id);
+      if (colecao === "tasks" && !k.funil)
+        for (const t of itens) if (!t.done && t.date && (t.subject ?? "").trim()) pendentes.push(t);
       for (const item of itens) {
         const linha =
           colecao === "activities"
@@ -139,5 +143,65 @@ export async function puxarHistoricoRdDoNegocio(dealId: string): Promise<{
     if (error) throw new Error(error.message);
   }
   await db.from("deals").update({ rd_historico_em: new Date().toISOString() }).eq("id", dealId);
+  await proximoPassoDaTarefaRd(db, dealId, pendentes);
   return { gravadas: linhas.length, cards: cards.length };
+}
+
+/**
+ * A tarefa aberta no RD vira o próximo passo do negócio, que no Compass tem o
+ * visto de concluir (a Tais procurava onde dar o visto numa tarefa que só
+ * aparecia como anotação). Escolhe a primeira a partir de hoje; se todas já
+ * passaram, a mais recente. Não passa por cima de um próximo passo futuro
+ * definido aqui, e não traz de volta uma tarefa já concluída no Compass.
+ */
+export function escolherTarefaPendente(
+  pendentes: Array<{ _id?: string; id?: string; subject?: string; date?: string | null }>,
+  agora = Date.now(),
+) {
+  const comData = pendentes
+    .map((t) => ({
+      id: String(t._id ?? t.id ?? ""),
+      assunto: (t.subject ?? "").trim(),
+      em: t.date ?? "",
+    }))
+    .filter((t) => t.id && t.assunto && !Number.isNaN(new Date(t.em).getTime()))
+    .sort((a, b) => a.em.localeCompare(b.em));
+  const hoje = agora - 12 * 3600 * 1000;
+  return (
+    comData.find((t) => new Date(t.em).getTime() >= hoje) ?? comData[comData.length - 1] ?? null
+  );
+}
+
+async function proximoPassoDaTarefaRd(
+  db: SupabaseClient,
+  dealId: string,
+  pendentes: Array<{ _id?: string; id?: string; subject?: string; date?: string | null }>,
+) {
+  const { data } = await db
+    .from("deals")
+    .select("status, proximo_passo, proximo_passo_em, provenance")
+    .eq("id", dealId)
+    .maybeSingle();
+  const d = data as {
+    status: string;
+    proximo_passo: string | null;
+    proximo_passo_em: string | null;
+    provenance: Record<string, string> | null;
+  } | null;
+  if (!d || d.status !== "open") return;
+  const prov = d.provenance ?? {};
+  const feitas = new Set((prov.tarefas_rd_feitas ?? "").split(",").filter(Boolean));
+  const t = escolherTarefaPendente(pendentes.filter((p) => !feitas.has(String(p._id ?? p.id))));
+  if (!t || prov.proximo_passo_rd === t.id) return;
+  const atualFuturo = d.proximo_passo_em && new Date(d.proximo_passo_em).getTime() > Date.now();
+  // Próximo passo futuro posto aqui (não veio do RD) fica.
+  if (atualFuturo && !prov.proximo_passo_rd) return;
+  await db
+    .from("deals")
+    .update({
+      proximo_passo: t.assunto.slice(0, 500),
+      proximo_passo_em: new Date(t.em).toISOString(),
+      provenance: { ...prov, proximo_passo: "rd", proximo_passo_rd: t.id },
+    } as never)
+    .eq("id", dealId);
 }

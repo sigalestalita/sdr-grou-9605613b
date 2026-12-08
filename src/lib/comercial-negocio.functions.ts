@@ -183,6 +183,60 @@ export const registrarAtividade = createServerFn({ method: "POST" })
   .inputValidator((d) => registrarAtividadeSchema.parse(d))
   .handler(async ({ data, context }) => registrarAtividadeNucleo(context, data));
 
+/**
+ * Visto no próximo passo do negócio: registra no histórico que foi feito e
+ * limpa o próximo passo (o negócio sai de "Minhas tarefas").
+ */
+export const concluirProximoPasso = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => z.object({ dealId: z.string().uuid() }).parse(d))
+  .handler(async ({ data, context }) => {
+    const { supabase, userId } = context;
+    const { data: deal, error } = await supabase
+      .from("deals")
+      .select("id, proximo_passo, proximo_passo_em, provenance")
+      .eq("id", data.dealId)
+      .maybeSingle();
+    if (error) throw new Error(error.message);
+    if (!deal) throw new Error("Negócio não encontrado");
+    const d = deal as {
+      proximo_passo: string | null;
+      proximo_passo_em: string | null;
+      provenance: Record<string, string> | null;
+    };
+    if (!d.proximo_passo && !d.proximo_passo_em) return { ok: true };
+    // Tarefa que veio do RD: guarda que foi feita, para o RD não trazê-la de volta.
+    const prov = { ...(d.provenance ?? {}) };
+    if (prov.proximo_passo_rd) {
+      const feitas = new Set((prov.tarefas_rd_feitas ?? "").split(",").filter(Boolean));
+      feitas.add(prov.proximo_passo_rd);
+      prov.tarefas_rd_feitas = [...feitas].slice(-50).join(",");
+      delete prov.proximo_passo_rd;
+    }
+    const { data: feito, error: errUp } = await supabase
+      .from("deals")
+      .update({
+        proximo_passo: null,
+        proximo_passo_em: null,
+        provenance: prov,
+        updated_at: new Date().toISOString(),
+      } as never)
+      .eq("id", data.dealId)
+      .select("id");
+    if (errUp) throw new Error(errUp.message);
+    if (!feito?.length) throw new Error("Sem permissão para mexer neste negócio.");
+    const quando = d.proximo_passo_em
+      ? ` (previsto para ${new Date(d.proximo_passo_em).toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" })})`
+      : "";
+    await supabase.from("deal_activities").insert({
+      deal_id: data.dealId,
+      tipo: "nota",
+      descricao: `Próximo passo concluído${quando}: ${d.proximo_passo || "sem descrição"}`,
+      author_id: userId,
+    } as never);
+    return { ok: true };
+  });
+
 export const moverEtapaSchema = z.object({ dealId: z.string().uuid(), stageId: z.string().uuid() });
 
 /** Núcleo de moverEtapa: a mesma regra para a tela e para a assistente. */
