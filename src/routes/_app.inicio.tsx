@@ -58,16 +58,27 @@ export const Route = createFileRoute("/_app/inicio")({
   }),
 });
 
-type Period = "hoje" | "semana" | "mes" | "30d";
+type Period = "hoje" | "semana" | "mes" | "30d" | "personalizado";
 const PERIOD_LABEL: Record<Period, string> = {
   hoje: "Hoje",
   semana: "Esta semana",
   mes: "Este mês",
   "30d": "Últimos 30 dias",
+  personalizado: "Personalizado",
 };
 
-function periodRange(p: Period): { from: Date; to: Date } {
+const isoLocal = (d: Date) =>
+  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+const diaBr = (iso: string) => iso.split("-").reverse().slice(0, 2).join("/");
+
+function periodRange(p: Period, de?: string, ate?: string): { from: Date; to: Date } {
   const now = new Date();
+  if (p === "personalizado" && de && ate) {
+    const [a, b] = de <= ate ? [de, ate] : [ate, de];
+    const from = new Date(`${a}T00:00:00`);
+    const fim = new Date(`${b}T00:00:00`);
+    return { from, to: new Date(fim.getTime() + 86400000) };
+  }
   const start = new Date(now);
   start.setHours(0, 0, 0, 0);
   if (p === "hoje") return { from: start, to: new Date(start.getTime() + 86400000) };
@@ -106,10 +117,17 @@ function WelcomePage() {
   const fn = useServerFn(getWelcome);
   const [period, setPeriod] = useState<Period>("semana");
   const [who, setWho] = useState<string>("me");
-  const range = useMemo(() => periodRange(period), [period]);
+  // Período personalizado: do 1º dia do mês até hoje, para começar.
+  const [de, setDe] = useState(() => isoLocal(startOfMonth(new Date())));
+  const [ate, setAte] = useState(() => isoLocal(new Date()));
+  const range = useMemo(() => periodRange(period, de, ate), [period, de, ate]);
+  const rotuloPeriodo =
+    period === "personalizado"
+      ? `de ${diaBr(de <= ate ? de : ate)} a ${diaBr(de <= ate ? ate : de)}`
+      : PERIOD_LABEL[period].toLowerCase();
 
   const q = useQuery({
-    queryKey: ["welcome", user?.id, period, who],
+    queryKey: ["welcome", user?.id, period, who, ...(period === "personalizado" ? [de, ate] : [])],
     queryFn: () =>
       fn({
         data: {
@@ -201,6 +219,27 @@ function WelcomePage() {
               ))}
             </SelectContent>
           </Select>
+          {period === "personalizado" && (
+            <div className="flex items-center gap-1 text-xs">
+              <input
+                type="date"
+                aria-label="Data inicial"
+                className="h-8 rounded-md border bg-background px-2"
+                value={de}
+                max={ate}
+                onChange={(e) => e.target.value && setDe(e.target.value)}
+              />
+              <span className="text-muted-foreground">a</span>
+              <input
+                type="date"
+                aria-label="Data final"
+                className="h-8 rounded-md border bg-background px-2"
+                value={ate}
+                min={de}
+                onChange={(e) => e.target.value && setAte(e.target.value)}
+              />
+            </div>
+          )}
         </div>
       </header>
 
@@ -242,19 +281,17 @@ function WelcomePage() {
         <InicioAcoes
           userId={viewingSelf ? undefined : d.viewing.id}
           agendasNoPeriodo={d.sdr.marcadas}
-          periodo={PERIOD_LABEL[period].toLowerCase()}
+          periodo={rotuloPeriodo}
           slaDentroPct={d.sdr.slaDentroPct}
         />
       )}
 
       {/* ---------------- SDR ---------------- */}
-      {d?.sdr && (
-        <FaixaMetasSdr userId={viewingSelf ? undefined : d.viewing.id} />
-      )}
+      {d?.sdr && <FaixaMetasSdr userId={viewingSelf ? undefined : d.viewing.id} />}
       {d?.sdr && (
         <Section
           icon={KanbanSquare}
-          title={`SDR · ${PERIOD_LABEL[period].toLowerCase()}`}
+          title={`SDR · ${rotuloPeriodo}`}
           to="/kanban"
           toLabel="Ver pipeline"
         >
@@ -359,7 +396,7 @@ function WelcomePage() {
       {d?.team && (
         <Section
           icon={Users}
-          title={`Time de SDR · ${PERIOD_LABEL[period].toLowerCase()}`}
+          title={`Time de SDR · ${rotuloPeriodo}`}
           to="/leads-analytics"
           toLabel="Performance SDR"
         >
@@ -411,7 +448,7 @@ function WelcomePage() {
       {d?.executivo && (
         <Section
           icon={Handshake}
-          title={`Executivo comercial · ${PERIOD_LABEL[period].toLowerCase()}`}
+          title={`Executivo comercial · ${rotuloPeriodo}`}
           to="/empresas"
           toLabel="Ver empresas"
         >
@@ -491,7 +528,7 @@ function WelcomePage() {
       {d?.cs && (
         <Section
           icon={Briefcase}
-          title={`Customer Success · ${PERIOD_LABEL[period].toLowerCase()}`}
+          title={`Customer Success · ${rotuloPeriodo}`}
           to="/empresas"
           toLabel="Ver carteira"
         >
