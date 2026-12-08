@@ -99,7 +99,8 @@ const ENTRADA_VAZIA: Entrada = {
     especial: null,
   },
   itens: [{ key: novaChave(), produtoId: null, nome: "", classificacao: "treinamento", valor: "" }],
-  modo: "bruto",
+  // O comercial parte do que o cliente vai pagar líquido: é o padrão.
+  modo: "liquido",
   liquido: "",
   desconto: "",
   comissao: "",
