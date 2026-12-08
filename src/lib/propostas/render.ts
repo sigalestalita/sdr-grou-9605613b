@@ -94,6 +94,11 @@ export type ConteudoProposta = {
   textoEditado?: { introducao?: string; condicoes?: string };
   /** Créditos editados à mão, por item (para reabrir a edição preenchida). */
   creditosEditados?: CreditoEditado[];
+  /**
+   * Proposta de opções: o cliente escolhe um dos itens depois. A proposta não
+   * mostra a soma (valor bruto/líquido total), só o valor de cada opção.
+   */
+  semTotal?: boolean;
   /** Preenchido na importação do RD Station CRM. */
   origem?: "rd" | "compass";
   rd_proposal_id?: string | null;
@@ -118,6 +123,13 @@ export const VARIAVEIS: Array<{ chave: string; descricao: string }> = [
 ];
 
 const centavos = (v: number) => Math.round(v * 100) / 100;
+
+const CONFORME_OPCAO = "conforme a opção escolhida";
+
+/** Valor da proposta para cabeçalhos e avisos: o líquido, ou "opções" quando não há total. */
+export function valorDaProposta(c: Pick<ConteudoProposta, "semTotal" | "totais">): string {
+  return c.semTotal ? "opções para escolha" : moedaBr(c.totais.final);
+}
 
 export function moedaBr(v: number): string {
   return (Number(v) || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
@@ -193,6 +205,8 @@ export type DadosProposta = {
   condicoes?: string | null;
   /** Créditos/valor por crédito escritos à mão, na ordem dos itens. */
   creditosItens?: Array<CreditoEditado | null> | null;
+  /** Proposta de opções: não mostra o total. */
+  semTotal?: boolean | null;
   impostos: number;
   negocio: string;
   cliente: ConteudoProposta["cliente"];
@@ -256,10 +270,10 @@ export function montarConteudo(modelos: ModeloTexto[], d: DadosProposta): Conteu
     pagamento: d.pagamento || "a combinar",
     validade: `${dataBr(validadeAte)} (${d.validadeDias} dias)`,
     data: dataBr(d.hoje),
-    valor_total: moedaBr(total),
-    valor_final: moedaBr(centavos(total - impostos)),
-    valor_bruto: moedaBr(total),
-    valor_liquido: moedaBr(centavos(total - impostos)),
+    valor_total: d.semTotal ? CONFORME_OPCAO : moedaBr(total),
+    valor_final: d.semTotal ? CONFORME_OPCAO : moedaBr(centavos(total - impostos)),
+    valor_bruto: d.semTotal ? CONFORME_OPCAO : moedaBr(total),
+    valor_liquido: d.semTotal ? CONFORME_OPCAO : moedaBr(centavos(total - impostos)),
   };
   const t = (s: string) => trocarVariaveis(s, valores);
 
@@ -300,6 +314,7 @@ export function montarConteudo(modelos: ModeloTexto[], d: DadosProposta): Conteu
     modelos: modelos.map((m) => ({ id: m.id, nome: m.nome, versao: m.versao })),
     codigosNfse: [...new Set(modelos.map((m) => m.codigo_nfse).filter((c): c is string => !!c))],
     ...(Object.keys(textoEditado).length ? { textoEditado } : {}),
+    ...(d.semTotal ? { semTotal: true } : {}),
     ...(editados.some(Boolean)
       ? { creditosEditados: editados.filter((e): e is CreditoEditado => !!e) }
       : {}),
