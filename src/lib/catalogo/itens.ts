@@ -97,14 +97,22 @@ export function somarDivisoes(ds: Divisao[]): Divisao {
 }
 
 /**
- * Proposta: valor total → impostos (retenções que o cliente faz na fonte) →
- * valor final. Os impostos vêm em valor; o % sugerido é o da política.
+ * Proposta (regra de 08/12/2026): o total dos itens é o valor dos serviços,
+ * o líquido que fica com a Grou. Os impostos que o cliente retém são somados
+ * por cima e formam o bruto, que é o valor da nota fiscal.
+ * `final` continua sendo o líquido (o valor do negócio).
  */
 export function proposta(
   total: number,
   impostos: number | null,
-): { total: number; impostos: number; final: number } {
+): { total: number; impostos: number; bruto: number; final: number } {
   const t = centavos(total);
-  const imp = centavos(Math.min(Math.max(Number(impostos) || 0, 0), t));
-  return { total: t, impostos: imp, final: centavos(t - imp) };
+  const imp = centavos(Math.max(Number(impostos) || 0, 0));
+  return { total: t, impostos: imp, bruto: centavos(t + imp), final: t };
+}
+
+/** Imposto a somar para que, retido o % sobre o bruto, sobre o líquido inteiro. */
+export function impostoPorDentro(liquido: number, pct: number): number {
+  if (!(pct > 0) || pct >= 100) return 0;
+  return centavos(Math.ceil(((liquido * 100) / (100 - pct)) * 100 - 1e-6) / 100 - liquido);
 }

@@ -82,7 +82,22 @@ export type ConteudoProposta = {
   introducao: string;
   condicoes: string;
   itens: ItemProposta[];
-  totais: { bruto: number; desconto: number; total: number; impostos: number; final: number };
+  /**
+   * bruto/desconto: soma antes e depois dos descontos dos itens. total: valor
+   * dos serviços. final: o líquido da proposta.
+   * Propostas a partir de 08/12/2026 (impostosSomados): o líquido é o valor
+   * dos serviços e comImpostos = serviços + impostos é o bruto (nota fiscal).
+   * As anteriores descontavam os impostos: final = total − impostos.
+   */
+  totais: {
+    bruto: number;
+    desconto: number;
+    total: number;
+    impostos: number;
+    final: number;
+    comImpostos?: number;
+    impostosSomados?: boolean;
+  };
   secoes: Secao[];
   rodape: string;
   observacoes: string;
@@ -117,9 +132,9 @@ export const VARIAVEIS: Array<{ chave: string; descricao: string }> = [
   { chave: "validade", descricao: "Validade da proposta (data)" },
   { chave: "data", descricao: "Data de emissão" },
   { chave: "valor_total", descricao: "Valor total do pedido" },
-  { chave: "valor_final", descricao: "Valor final (após impostos)" },
-  { chave: "valor_bruto", descricao: "Valor bruto total (antes dos impostos retidos)" },
-  { chave: "valor_liquido", descricao: "Valor total líquido (após impostos retidos)" },
+  { chave: "valor_final", descricao: "Valor final líquido (valor dos serviços)" },
+  { chave: "valor_bruto", descricao: "Valor bruto total (serviços + impostos, valor da nota)" },
+  { chave: "valor_liquido", descricao: "Valor total líquido (valor dos serviços)" },
 ];
 
 const centavos = (v: number) => Math.round(v * 100) / 100;
@@ -256,7 +271,9 @@ export function montarConteudo(modelos: ModeloTexto[], d: DadosProposta): Conteu
   });
   const bruto = centavos(d.itens.reduce((s, i) => s + brutoItem(i), 0));
   const total = centavos(itens.reduce((s, i) => s + i.subtotal, 0));
-  const impostos = centavos(Math.min(Math.max(d.impostos || 0, 0), total));
+  // Os impostos são somados aos serviços: líquido = serviços, bruto = serviços + impostos.
+  const impostos = centavos(Math.max(d.impostos || 0, 0));
+  const comImpostos = centavos(total + impostos);
   const validadeAte = addDias(d.hoje, d.validadeDias);
 
   const valores: Record<string, string> = {
@@ -271,9 +288,9 @@ export function montarConteudo(modelos: ModeloTexto[], d: DadosProposta): Conteu
     validade: `${dataBr(validadeAte)} (${d.validadeDias} dias)`,
     data: dataBr(d.hoje),
     valor_total: d.semTotal ? CONFORME_OPCAO : moedaBr(total),
-    valor_final: d.semTotal ? CONFORME_OPCAO : moedaBr(centavos(total - impostos)),
-    valor_bruto: d.semTotal ? CONFORME_OPCAO : moedaBr(total),
-    valor_liquido: d.semTotal ? CONFORME_OPCAO : moedaBr(centavos(total - impostos)),
+    valor_final: d.semTotal ? CONFORME_OPCAO : moedaBr(total),
+    valor_bruto: d.semTotal ? CONFORME_OPCAO : moedaBr(comImpostos),
+    valor_liquido: d.semTotal ? CONFORME_OPCAO : moedaBr(total),
   };
   const t = (s: string) => trocarVariaveis(s, valores);
 
@@ -303,7 +320,9 @@ export function montarConteudo(modelos: ModeloTexto[], d: DadosProposta): Conteu
       desconto: centavos(bruto - total),
       total,
       impostos,
-      final: centavos(total - impostos),
+      final: total,
+      comImpostos,
+      impostosSomados: true,
     },
     secoes: juntarSecoes(modelos.map((m) => m.secoes)).map((s) => ({
       titulo: t(s.titulo),
@@ -349,29 +368,48 @@ export function alinharCreditos(
   });
 }
 
+/** Bruto total da proposta (o valor da nota fiscal). */
+export function brutoDaProposta(c: { totais: ConteudoProposta["totais"] }): number {
+  return c.totais.impostosSomados
+    ? (c.totais.comImpostos ?? centavos(c.totais.total + c.totais.impostos))
+    : c.totais.total;
+}
+
 /**
- * Valor líquido de cada item: os impostos retidos na fonte são repartidos
- * entre os itens na proporção do total bruto de cada um. Os centavos que a
- * divisão deixa vão para o maior item, para a soma bater com o total líquido.
- * Calculado na hora a partir do conteúdo congelado, então vale também para
- * propostas emitidas antes desta coluna existir.
+ * Valores bruto e líquido de cada item. Os impostos são repartidos entre os
+ * itens na proporção do total de cada um; os centavos que a divisão deixa vão
+ * para o maior item, para a soma bater com o total.
+ *
+ * Proposta nova (impostosSomados): o líquido do item é o próprio total dele
+ * (o serviço) e o bruto soma a parte dos impostos. Proposta antiga: o bruto
+ * é o total do item e o líquido desconta a parte dos impostos. Calculado na
+ * hora a partir do conteúdo congelado, então vale para as duas.
  */
-export function valoresLiquidos(c: {
+export function valoresDosItens(c: {
   itens: Array<Pick<ItemProposta, "quantidade" | "subtotal">>;
-  totais: Pick<ConteudoProposta["totais"], "total" | "final">;
-}): Array<{ unitario: number; total: number }> {
-  const { total, final } = c.totais;
-  const fator = total > 0 ? final / total : 1;
-  const tot = c.itens.map((i) => centavos(i.subtotal * fator));
-  const sobra = centavos(final - tot.reduce((a, b) => a + b, 0));
-  if (sobra !== 0 && tot.length) {
+  totais: ConteudoProposta["totais"];
+}): Array<{ liquidoUnit: number; liquido: number; brutoUnit: number; bruto: number }> {
+  const { total, impostos } = c.totais;
+  const somados = !!c.totais.impostosSomados;
+  const alvo = somados ? brutoDaProposta(c) : c.totais.final;
+  const fator = total > 0 ? alvo / total : 1;
+  const ajustados = c.itens.map((i) => centavos(i.subtotal * fator));
+  const sobra = centavos(alvo - ajustados.reduce((a, b) => a + b, 0));
+  if (sobra !== 0 && ajustados.length && (somados ? impostos > 0 : true)) {
     const maior = c.itens.reduce((m, i, k) => (i.subtotal > c.itens[m].subtotal ? k : m), 0);
-    tot[maior] = centavos(tot[maior] + sobra);
+    ajustados[maior] = centavos(ajustados[maior] + sobra);
   }
-  return c.itens.map((i, k) => ({
-    unitario: i.quantidade > 0 ? centavos(tot[k] / i.quantidade) : tot[k],
-    total: tot[k],
-  }));
+  const unit = (v: number, q: number) => (q > 0 ? centavos(v / q) : v);
+  return c.itens.map((i, k) => {
+    const liquido = somados ? i.subtotal : ajustados[k];
+    const bruto = somados ? ajustados[k] : i.subtotal;
+    return {
+      liquidoUnit: unit(liquido, i.quantidade),
+      liquido,
+      brutoUnit: unit(bruto, i.quantidade),
+      bruto,
+    };
+  });
 }
 
 /** Valor por crédito mostrado: o escrito à mão, ou subtotal ÷ créditos. */

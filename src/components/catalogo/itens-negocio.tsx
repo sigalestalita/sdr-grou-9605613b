@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { Calculator } from "lucide-react";
-import { dividirNegocio, proposta, totalItem } from "@/lib/catalogo/itens";
+import { dividirNegocio, impostoPorDentro, proposta, totalItem } from "@/lib/catalogo/itens";
 import { centavosDeNumero, moedaComCentavos, numeroDeCentavos } from "@/lib/moeda-br";
 import { CalculadoraImpostos } from "@/components/impostos/calculadora-impostos";
 import { EditorDeItens, useItensDoNegocio } from "@/components/catalogo/editor-de-itens";
@@ -97,8 +97,8 @@ export function ItensNegocio({ dealId, editavel }: { dealId: string; editavel: b
 type ItensDoNegocio = ReturnType<typeof useItensDoNegocio>;
 
 /**
- * A conta da proposta: valor bruto total → impostos retidos na fonte → valor
- * total líquido, com o atalho do % da política e a calculadora de impostos.
+ * A conta da proposta: valor dos serviços (líquido) + impostos = valor bruto
+ * (nota fiscal), com o atalho do % da política e a calculadora de impostos.
  * Usada no card de itens do negócio e no gerador de proposta.
  */
 export function ContaDaProposta({
@@ -127,11 +127,13 @@ export function ContaDaProposta({
   return (
     <dl className="space-y-1 border-t pt-2 text-[13px]">
       <div className="flex justify-between">
-        <dt className="text-muted-foreground">Valor bruto total</dt>
+        <dt className="text-muted-foreground">Valor dos serviços</dt>
         <dd className="tabular-nums">{moedaComCentavos(conta.total)}</dd>
       </div>
       <div className="flex items-center justify-between gap-2">
-        <dt className="text-muted-foreground">Impostos retidos na fonte</dt>
+        <dt className="text-muted-foreground" title="Somados aos serviços: a nota sai com o bruto">
+          + Impostos
+        </dt>
         <dd className="flex items-center gap-1">
           {editavel && itens.retencaoPct > 0 && (
             <button
@@ -139,7 +141,9 @@ export function ContaDaProposta({
               className="text-[11px] text-muted-foreground hover:text-foreground"
               onClick={() =>
                 onImpostos(
-                  numeroDeCentavos(centavosDeNumero((conta.total * itens.retencaoPct) / 100)),
+                  numeroDeCentavos(
+                    centavosDeNumero(impostoPorDentro(conta.total, itens.retencaoPct)),
+                  ),
                 )
               }
             >
@@ -153,7 +157,7 @@ export function ContaDaProposta({
             vazio="nulo"
             disabled={!editavel}
             onValueChange={onImpostos}
-            title="Impostos retidos"
+            title="Impostos somados aos serviços"
             placeholder="0,00"
           />
         </dd>
@@ -183,12 +187,16 @@ export function ContaDaProposta({
                   ]
                     .filter(Boolean)
                     .join(" · ")}.`
-                : "Retenções pelo CNPJ, regime e município do cliente; ou parta do valor líquido que ele quer pagar."}
+                : "Impostos pelo CNPJ, regime e município do cliente, somados aos serviços (a Grou recebe os serviços inteiros)."}
           </p>
         </div>
       )}
+      <div className="flex justify-between border-t pt-1">
+        <dt className="text-muted-foreground">Valor bruto total (nota fiscal)</dt>
+        <dd className="tabular-nums">{moedaComCentavos(conta.bruto)}</dd>
+      </div>
       <div className="flex justify-between font-medium">
-        <dt>Valor total líquido</dt>
+        <dt>Valor total líquido (serviços)</dt>
         <dd className="tabular-nums">{moedaComCentavos(conta.final)}</dd>
       </div>
       {rodape}

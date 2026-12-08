@@ -11,7 +11,7 @@ import {
   trocarVariaveis,
   variaveisDesconhecidas,
   type ModeloTexto,
-  valoresLiquidos,
+  valoresDosItens,
   valorDaProposta,
   moedaBr,
 } from "./render";
@@ -102,7 +102,7 @@ describe("montarConteudo", () => {
     const c = montarConteudo([licenca], { ...dados, semTotal: true });
     expect(c.semTotal).toBe(true);
     expect(valorDaProposta(c)).toBe("opções para escolha");
-    expect(valorDaProposta(montarConteudo([licenca], dados))).toBe(moedaBr(4448));
+    expect(valorDaProposta(montarConteudo([licenca], dados))).toBe(moedaBr(4548));
   });
 
   it("congela valores, variáveis e totais", () => {
@@ -117,7 +117,10 @@ describe("montarConteudo", () => {
       desconto: 310,
       total: 4548,
       impostos: 100,
-      final: 4448,
+      // Desde 08/12/2026: líquido = serviços; bruto = serviços + impostos.
+      final: 4548,
+      comImpostos: 4648,
+      impostosSomados: true,
     });
   });
 
@@ -195,24 +198,49 @@ describe("créditos da tabela 2026 e editados", () => {
   });
 });
 
-describe("valoresLiquidos", () => {
-  it("reparte os impostos retidos na proporção de cada item e fecha no total líquido", () => {
-    const r = valoresLiquidos({
+describe("valoresDosItens", () => {
+  it("proposta antiga: reparte os impostos retidos e fecha no total líquido", () => {
+    const r = valoresDosItens({
       itens: [
         { quantidade: 1, subtotal: 9702 },
         { quantidade: 3, subtotal: 3000 },
       ],
-      totais: { total: 12702, final: 11400 },
+      totais: { bruto: 12702, desconto: 0, total: 12702, impostos: 1302, final: 11400 },
     });
-    expect(r[0].total + r[1].total).toBeCloseTo(11400, 2);
-    expect(r[0].total).toBeCloseTo(8707.51, 2);
-    expect(r[1].unitario).toBeCloseTo(897.5, 2);
+    expect(r[0].liquido + r[1].liquido).toBeCloseTo(11400, 2);
+    expect(r[0].liquido).toBeCloseTo(8707.51, 2);
+    expect(r[1].liquidoUnit).toBeCloseTo(897.5, 2);
+    expect(r[0].bruto).toBe(9702);
+  });
+  it("proposta nova: líquido é o serviço e o bruto soma os impostos", () => {
+    const r = valoresDosItens({
+      itens: [{ quantidade: 1, subtotal: 10890 }],
+      totais: {
+        bruto: 10890,
+        desconto: 0,
+        total: 10890,
+        impostos: 713.63,
+        final: 10890,
+        comImpostos: 11603.63,
+        impostosSomados: true,
+      },
+    });
+    expect(r).toEqual([
+      { liquidoUnit: 10890, liquido: 10890, brutoUnit: 11603.63, bruto: 11603.63 },
+    ]);
   });
   it("sem impostos, líquido = bruto", () => {
-    const r = valoresLiquidos({
+    const r = valoresDosItens({
       itens: [{ quantidade: 2, subtotal: 500 }],
-      totais: { total: 500, final: 500 },
+      totais: {
+        bruto: 500,
+        desconto: 0,
+        total: 500,
+        impostos: 0,
+        final: 500,
+        impostosSomados: true,
+      },
     });
-    expect(r).toEqual([{ unitario: 250, total: 500 }]);
+    expect(r).toEqual([{ liquidoUnit: 250, liquido: 500, brutoUnit: 250, bruto: 500 }]);
   });
 });

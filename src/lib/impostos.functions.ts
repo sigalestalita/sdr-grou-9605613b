@@ -8,6 +8,7 @@ import { notaDeItens } from "@/lib/comercial/notas-de-valor";
 import { mudancasDePrecoUnitario } from "@/lib/catalogo/preco-unitario";
 import {
   calcular,
+  calcularSobreLiquido,
   fatorParaLiquido,
   REGIMES,
   regimeDaReceita,
@@ -224,14 +225,21 @@ export const aplicarImpostos = createServerFn({ method: "POST" })
       municipio: data.cliente.municipio,
       categoriaEspecialIss: data.cliente.categoriaEspecialIss,
     };
-    const r = calcular(itens, c, await regrasDoBanco(db));
+    // O valor dos itens é o líquido (serviços); os impostos são somados por cima.
+    const r = calcularSobreLiquido(itens, c, await regrasDoBanco(db));
     const agora = new Date().toISOString();
     const { data: deal, error } = await db
       .from("deals")
       .update({
         valor_impostos: r.impostos,
         valor_liquido: r.liquido,
-        impostos_calculo: { em: agora, por: context.userId, cliente: data.cliente, resultado: r },
+        impostos_calculo: {
+          em: agora,
+          por: context.userId,
+          cliente: data.cliente,
+          base: "liquido",
+          resultado: r,
+        },
         updated_at: agora,
       })
       .eq("id", data.dealId)
