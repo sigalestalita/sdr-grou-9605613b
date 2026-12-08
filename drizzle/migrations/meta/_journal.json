@@ -295,6 +295,13 @@
       "when": 1796655751680,
       "tag": "0041_responsavel_contatos_e_historico",
       "breakpoints": true
+    },
+    {
+      "idx": 42,
+      "version": "7",
+      "when": 1796692498702,
+      "tag": "0042_mesclar_registros_sai_id",
+      "breakpoints": true
     }
   ]
 }
