@@ -44,8 +44,8 @@ import {
 import { PoliticaFaturamentoCard } from "@/components/faturamento/politica-card";
 import { ContaAzulDoNegocio } from "@/components/faturamento/conta-azul";
 import { BotaoMesclar, FaixaArquivado } from "@/components/mescla/mesclar-dialog";
-import { RateioCnpjs } from "@/components/faturamento/jornada";
-import { ultimoGanhoDaEmpresa } from "@/lib/jornada-faturamento.functions";
+import { RateioCnpjs, useJornada } from "@/components/faturamento/jornada";
+import { salvarRateio, ultimoGanhoDaEmpresa } from "@/lib/jornada-faturamento.functions";
 import { FaturamentoDoNegocio } from "@/components/faturamento/faturamento-do-negocio";
 import { ItensNegocio } from "@/components/catalogo/itens-negocio";
 import { getItensNegocio } from "@/lib/catalogo.functions";
@@ -766,6 +766,18 @@ function FecharDialog({
   const [prazo, setPrazo] = useState("");
   const [parcelas, setParcelas] = useState("1");
   const [contatoId, setContatoId] = useState("");
+  // CNPJs da rede (conta-mãe e filiais): sugestões e faturamento dividido.
+  const { data: jornada } = useJornada(dealId);
+  const rede = (jornada?.familia ?? []).filter((e) => e.cnpj);
+  const rateioFn = useServerFn(salvarRateio);
+  const [dividir, setDividir] = useState(false);
+  const [partes, setPartes] = useState<Array<{ cnpj: string; valor: number | null }>>([]);
+  const somaPartes = partes.reduce((s, p) => s + (p.valor ?? 0), 0);
+  const partesOk =
+    !dividir ||
+    (partes.filter((p) => p.cnpj.trim()).length >= 2 &&
+      partes.every((p) => !p.cnpj.trim() || (cnpjValido(p.cnpj) && (p.valor ?? 0) > 0)) &&
+      Math.abs(somaPartes - (valor || 0)) < 0.01);
 
   // Política do cliente + contatos da empresa: o que o ADM vai precisar.
   const fatFn = useServerFn(getFaturamentoNegocio);
@@ -793,6 +805,10 @@ function FecharDialog({
   }, [ultimo, preenchido]);
   const politica = fat?.politica ?? null;
   const cnpjEfetivo = cnpj ?? (fat?.empresa?.cnpj ? formatarCnpj(fat.empresa.cnpj) : "");
+  // Faturamento dividido: o CNPJ principal do negócio é o da primeira parte.
+  const cnpjPrincipal = dividir
+    ? (partes.find((p) => p.cnpj.trim())?.cnpj ?? cnpjEfetivo)
+    : cnpjEfetivo;
   const emissaoSugerida = politica
     ? proximaEmissao(hojeSP(), politica.janela_emissao_inicio, politica.janela_emissao_fim)
     : "";
@@ -803,7 +819,7 @@ function FecharDialog({
           ocSituacao,
           ocNumero: oc,
           ocAnexoUrl: ocAnexo,
-          cnpjFaturamento: cnpjEfetivo || null,
+          cnpjFaturamento: cnpjPrincipal || null,
           emissaoPrevistaEm: emissao || null,
           parcelas: Number(parcelas) || 1,
           valor: valor || 0,
@@ -836,7 +852,7 @@ function FecharDialog({
               ocAnexoUrl: ocSituacao === "anexo" ? ocAnexo.trim() : undefined,
               amount: valor || 0,
               observacaoAdm: briefing.trim() || undefined,
-              cnpjFaturamento: cnpjEfetivo || undefined,
+              cnpjFaturamento: cnpjPrincipal || undefined,
               emissaoPrevistaEm: emissao || undefined,
               formaPagamento: forma.trim() || undefined,
               prazoPagamento: prazo.trim() || undefined,
@@ -845,7 +861,23 @@ function FecharDialog({
             },
           })
         : fechar({ data: { resultado: "perdido", dealId, motivo: motivo.trim() } }),
-    onSuccess: () => {
+    onSuccess: async () => {
+      if (modo === "ganho" && dividir) {
+        try {
+          await rateioFn({
+            data: {
+              dealId,
+              linhas: partes
+                .filter((p) => p.cnpj.trim())
+                .map((p) => ({ cnpj: p.cnpj, valor: p.valor ?? 0 })),
+            },
+          });
+        } catch (e) {
+          toast.error(
+            `Venda registrada, mas o faturamento por CNPJ não salvou: ${e instanceof Error ? e.message : "erro"}. Ajuste em "Faturamento por CNPJ".`,
+          );
+        }
+      }
       toast.success(modo === "ganho" ? "Venda registrada" : "Perda registrada");
       onDone();
       onClose();
@@ -962,11 +994,123 @@ function FecharDialog({
                   value={cnpjEfetivo}
                   onChange={(e) => setCnpj(e.target.value)}
                   placeholder="00.000.000/0000-00"
+                  list={`cnpjs-rede-${dealId}`}
+                  disabled={dividir}
                 />
-                {cnpjEfetivo && !cnpjValido(cnpjEfetivo) && (
+                <datalist id={`cnpjs-rede-${dealId}`}>
+                  {rede.map((e) => (
+                    <option key={e.id} value={formatarCnpj(e.cnpj!)}>
+                      {e.nome}
+                    </option>
+                  ))}
+                </datalist>
+                {cnpjEfetivo && !dividir && !cnpjValido(cnpjEfetivo) && (
                   <p className="text-[11px] text-destructive">CNPJ inválido</p>
                 )}
               </div>
+            </div>
+
+            {rede.length > 1 && !dividir && (
+              <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                <span className="text-muted-foreground">
+                  CNPJs da rede{jornada?.contaMae ? ` ${jornada.contaMae.nome}` : ""}:
+                </span>
+                {rede.map((e) => {
+                  const f = formatarCnpj(e.cnpj!);
+                  const ativo = f.replace(/\D/g, "") === cnpjEfetivo.replace(/\D/g, "");
+                  return (
+                    <button
+                      key={e.id}
+                      type="button"
+                      onClick={() => setCnpj(f)}
+                      className={`rounded-full border px-2 py-0.5 ${ativo ? "border-primary bg-primary/10 text-foreground" : "text-muted-foreground hover:text-foreground"}`}
+                      title={f}
+                    >
+                      {e.nome}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+
+            <div className="space-y-2 rounded-md border border-dashed p-3">
+              <label className="flex items-center gap-2 text-[13px]">
+                <input
+                  type="checkbox"
+                  checked={dividir}
+                  onChange={(e) => {
+                    const on = e.target.checked;
+                    setDividir(on);
+                    if (on && partes.length === 0)
+                      setPartes([
+                        { cnpj: cnpjEfetivo, valor: valor || null },
+                        { cnpj: "", valor: null },
+                      ]);
+                  }}
+                />
+                Faturar em mais de um CNPJ (filiais da mesma empresa)
+              </label>
+              {dividir && (
+                <div className="space-y-2">
+                  {partes.map((p, i) => (
+                    <div key={i} className="flex flex-wrap items-center gap-2">
+                      <Input
+                        className="h-8 min-w-[180px] flex-1"
+                        placeholder="CNPJ"
+                        list={`cnpjs-rede-${dealId}`}
+                        value={p.cnpj}
+                        onChange={(e) =>
+                          setPartes((xs) =>
+                            xs.map((x, k) => (k === i ? { ...x, cnpj: e.target.value } : x)),
+                          )
+                        }
+                      />
+                      <CurrencyInput
+                        className="h-8 w-36"
+                        align="right"
+                        value={p.valor}
+                        vazio="nulo"
+                        title="Valor deste CNPJ"
+                        onValueChange={(v) =>
+                          setPartes((xs) => xs.map((x, k) => (k === i ? { ...x, valor: v } : x)))
+                        }
+                      />
+                      <button
+                        type="button"
+                        className="text-[11px] text-muted-foreground hover:text-destructive"
+                        onClick={() => setPartes((xs) => xs.filter((_, k) => k !== i))}
+                      >
+                        tirar
+                      </button>
+                      {p.cnpj.trim() && !cnpjValido(p.cnpj) && (
+                        <span className="w-full text-[11px] text-destructive">CNPJ inválido</span>
+                      )}
+                    </div>
+                  ))}
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-[12px]">
+                    <button
+                      type="button"
+                      className="text-primary hover:underline"
+                      onClick={() => setPartes((xs) => [...xs, { cnpj: "", valor: null }])}
+                    >
+                      + outro CNPJ
+                    </button>
+                    <span
+                      className={
+                        Math.abs(somaPartes - (valor || 0)) < 0.01
+                          ? "text-muted-foreground"
+                          : "text-destructive"
+                      }
+                    >
+                      Soma {moedaComCentavos(somaPartes)} de {moedaComCentavos(valor || 0)}
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-muted-foreground">
+                    Continua sendo uma venda só; cada CNPJ vira uma nota. CNPJ que ainda não está no
+                    Compass entra como filial da conta-mãe.
+                  </p>
+                </div>
+              )}
             </div>
 
             <div className="grid gap-3 sm:grid-cols-3">
@@ -1103,7 +1247,10 @@ function FecharDialog({
             Cancelar
           </Button>
           <Button
-            disabled={acao.isPending || (modo === "ganho" ? bloqueado : motivo.trim().length < 2)}
+            disabled={
+              acao.isPending ||
+              (modo === "ganho" ? bloqueado || !partesOk : motivo.trim().length < 2)
+            }
             onClick={() => acao.mutate()}
           >
             {acao.isPending ? "Salvando…" : modo === "ganho" ? "Registrar venda" : "Marcar perda"}
