@@ -2,7 +2,7 @@
  * Quais conversas já tiveram gente escrevendo.
  *
  * A primeira versão disto varria a tabela de mensagens inteira, em páginas de
- * mil, para montar o selo "Com a SDR". A caixa de entrada recarrega a cada 15
+ * mil, para montar o selo "Com humano". A caixa de entrada recarrega a cada 15
  * segundos e o kanban carrega milhares de leads: numa instância pequena isso
  * vira carga constante em cima do banco, e foi o que ajudou a derrubar o
  * projeto.

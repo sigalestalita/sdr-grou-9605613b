@@ -63,8 +63,8 @@ describe("hora e rótulos", () => {
     expect(statusEmPortugues("open")).toBe("Aberta");
     expect(statusEmPortugues("pending")).toBe("Pendente");
     expect(statusEmPortugues("closed")).toBe("Encerrada");
-    expect(rotuloDeQuem("humano", "sdr")).toBe("Com a SDR");
-    expect(rotuloDeQuem("humano", "cs")).toBe("Com o CS");
+    expect(rotuloDeQuem("humano", "sdr")).toBe("Com humano");
+    expect(rotuloDeQuem("humano", "cs")).toBe("Com humano");
     expect(rotuloDeQuem("aguardando_humano", "cs")).toBe("Aguardando CS");
   });
 
