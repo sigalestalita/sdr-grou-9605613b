@@ -127,3 +127,4 @@
 - WhatsApp (caixa `/whatsapp`): filtro "Atendimento" (só para os e-mails de `ACESSO_FILTRO_HUMANO_WHATSAPP` em `src/lib/uso.ts`; o servidor ignora o filtro para os outros) — Aguardando a pessoa (pending e dela: atribuída ou, sem atribuição, lead dela) / Passou por ela (humana: escreveu com sender_user_id, assumiu, ou mensagem humana sem autor no número dela) / os dois, com seletor de pessoa (padrão Lisiane) e contagem. Regra em `src/lib/whatsapp/conversas-da-pessoa.server.ts`; com o filtro ligado a lista não tem o limite de 300 (busca por lotes de ids).
 - WhatsApp: link ?c= abre a conversa mesmo fora das 300 mais recentes do número (`incluir` em listConversations).
 - RD → contatos: contato do Compass sem id do RD é adotado pelo e-mail (src/lib/rd/contato-por-email.ts), sem criar duplicado.
+- mesclar_registros: #variable_conflict use_variable (migration 20261208120000) — o laço usa sai_id, que também é coluna de registros_mesclados.
