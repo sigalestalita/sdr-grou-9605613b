@@ -70,7 +70,7 @@ export const getNegocio = createServerFn({ method: "GET" })
         .order("ordem"),
       supabase
         .from("deal_activities")
-        .select("id, tipo, descricao, occurred_at, author_id, de_stage_id, para_stage_id")
+        .select("id, tipo, descricao, occurred_at, author_id, rd_autor, de_stage_id, para_stage_id")
         .eq("deal_id", data.id)
         .order("occurred_at", { ascending: false })
         .limit(120),
@@ -97,7 +97,11 @@ export const getNegocio = createServerFn({ method: "GET" })
         tipo: a.tipo as string,
         descricao: (a.descricao as string | null) ?? null,
         occurredAt: a.occurred_at as string,
-        autor: nomeDe.get(a.author_id as string) ?? null,
+        autor:
+          nomeDe.get(a.author_id as string) ??
+          ((a as { rd_autor?: string | null }).rd_autor
+            ? `${(a as { rd_autor?: string | null }).rd_autor} (RD)`
+            : null),
         deEtapa: nomeEtapa.get(a.de_stage_id as string) ?? null,
         paraEtapa: nomeEtapa.get(a.para_stage_id as string) ?? null,
       })),
@@ -915,4 +919,27 @@ export const contatosDaEmpresaParaNegocio = createServerFn({ method: "GET" })
         negocios: emNegocios.get(String(c.id)) ?? 0,
       }))
       .sort((a, b) => b.negocios - a.negocios || a.nome.localeCompare(b.nome, "pt-BR"));
+  });
+
+/**
+ * Traz do RD o histórico (anotações e tarefas) do negócio e do card de SDR que
+ * gerou a agenda. Roda ao abrir o negócio, no máximo a cada 12 horas por
+ * negócio: agenda nova chegava ao Compass sem o que foi registrado no RD.
+ */
+export const atualizarHistoricoRdDoNegocio = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => z.object({ dealId: z.string().uuid() }).parse(d))
+  .handler(async ({ data, context }) => {
+    // Só quem enxerga o negócio dispara a busca.
+    const { data: deal } = await context.supabase
+      .from("deals")
+      .select("id, rd_deal_id, rd_historico_em")
+      .eq("id", data.dealId)
+      .maybeSingle();
+    if (!deal || !deal.rd_deal_id) return { gravadas: 0, pulou: true };
+    const ultima = deal.rd_historico_em ? Date.parse(String(deal.rd_historico_em)) : 0;
+    if (Date.now() - ultima < 12 * 3600_000) return { gravadas: 0, pulou: true };
+    const { puxarHistoricoRdDoNegocio } = await import("@/lib/rd/historico-do-negocio.server");
+    const r = await puxarHistoricoRdDoNegocio(data.dealId);
+    return { gravadas: r.gravadas, pulou: false };
   });

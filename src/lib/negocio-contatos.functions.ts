@@ -32,6 +32,21 @@ type ContatoRow = {
 };
 const COLS = "id, nome, cargo, email, telefone, phones, linkedin_url, ativo";
 
+/** Endereço do LinkedIn aceito: só linkedin.com, com https na frente. */
+export function linkedinValido(v: string | null | undefined): string | null {
+  const t = String(v ?? "").trim();
+  if (!t) return null;
+  const url = /^https?:\/\//i.test(t) ? t : `https://${t.replace(/^\/+/, "")}`;
+  try {
+    const u = new URL(url);
+    return /(^|\.)linkedin\.com$/i.test(u.hostname)
+      ? `https://${u.hostname}${u.pathname}`.replace(/\/$/, "")
+      : null;
+  } catch {
+    return null;
+  }
+}
+
 function semCuringa(s: string) {
   return s.replace(/[%_\\]/g, (c) => `\\${c}`);
 }
@@ -137,6 +152,23 @@ export const listarContatosDoNegocio = createServerFn({ method: "GET" })
       (a, b) =>
         Number(b.principal) - Number(a.principal) || (a.nome ?? "").localeCompare(b.nome ?? ""),
     );
+    // LinkedIn: quando o contato não tem, usa o do lead dele (formulário/anúncio).
+    const semLinkedin = vinculados.filter((v) => !v.linkedin_url).map((v) => v.id);
+    if (semLinkedin.length) {
+      const { data: doLead } = await db
+        .from("leads")
+        .select("contact_id, linkedin_url")
+        .in("contact_id", semLinkedin)
+        .not("linkedin_url", "is", null)
+        .limit(50);
+      const porContato = new Map(
+        ((doLead ?? []) as Array<{ contact_id: string; linkedin_url: string | null }>)
+          .filter((l) => l.linkedin_url && /linkedin\.com/i.test(l.linkedin_url))
+          .map((l) => [l.contact_id, l.linkedin_url as string]),
+      );
+      for (const v of vinculados)
+        if (!v.linkedin_url && porContato.has(v.id)) v.linkedin_url = porContato.get(v.id)!;
+    }
     const ja = new Set(vinculados.map((v) => v.id));
     return {
       vinculados,
@@ -193,6 +225,7 @@ export const novoContatoNoNegocio = createServerFn({ method: "POST" })
         cargo: z.string().trim().max(160).optional(),
         email: z.string().trim().email().max(200).optional().or(z.literal("")),
         telefone: z.string().trim().max(40).optional(),
+        linkedin: z.string().trim().max(300).optional(),
         papel,
       })
       .parse(d),
@@ -232,6 +265,7 @@ export const novoContatoNoNegocio = createServerFn({ method: "POST" })
           emails: email ? [email] : [],
           telefone: data.telefone || null,
           phones: data.telefone ? [data.telefone] : [],
+          linkedin_url: linkedinValido(data.linkedin),
           company_id: deal.company_id,
           created_by: context.userId,
           provenance: { origem: "negocio" },
@@ -369,6 +403,7 @@ export const novoContatoNaEmpresa = createServerFn({ method: "POST" })
         cargo: z.string().trim().max(160).optional(),
         email: z.string().trim().email().max(200).optional().or(z.literal("")),
         telefone: z.string().trim().max(40).optional(),
+        linkedin: z.string().trim().max(300).optional(),
       })
       .parse(d),
   )
@@ -422,6 +457,7 @@ export const novoContatoNaEmpresa = createServerFn({ method: "POST" })
         telefone: data.telefone || null,
         phones: data.telefone ? [data.telefone] : [],
         company_id: data.companyId,
+        linkedin_url: linkedinValido(data.linkedin),
         owner_user_id: empresa.owner_user_id ?? null,
         created_by: context.userId,
         provenance: { origem: "empresa" },
@@ -436,4 +472,22 @@ export const novoContatoNaEmpresa = createServerFn({ method: "POST" })
         { onConflict: "company_id,contact_id", ignoreDuplicates: true },
       );
     return { contactId: novo.id as string, situacao: "criado" as const };
+  });
+
+/** Grava o LinkedIn de um contato (a partir do negócio ou da empresa). */
+export const salvarLinkedinDoContato = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) =>
+    z.object({ contactId: z.string().uuid(), linkedin: z.string().trim().max(300) }).parse(d),
+  )
+  .handler(async ({ data, context }) => {
+    const db = context.supabase as Db;
+    const url = linkedinValido(data.linkedin);
+    if (data.linkedin && !url) throw new Error("Use um endereço do linkedin.com");
+    const { error } = await db
+      .from("contacts")
+      .update({ linkedin_url: url })
+      .eq("id", data.contactId);
+    if (error) throw new Error(error.message);
+    return { linkedin: url };
   });

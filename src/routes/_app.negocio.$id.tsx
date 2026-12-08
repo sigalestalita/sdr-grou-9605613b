@@ -25,6 +25,7 @@ import {
 import {
   fecharNegocio,
   getNegocio,
+  atualizarHistoricoRdDoNegocio,
   moverEtapa,
   registrarAtividade,
   salvarNegocio,
@@ -136,6 +137,20 @@ function NegocioPage() {
     queryKey: ["negocio", id],
     queryFn: () => fn({ data: { id } }),
   });
+  // Histórico do RD (do negócio e do card de SDR que gerou a agenda): ao abrir.
+  const historicoRdFn = useServerFn(atualizarHistoricoRdDoNegocio);
+  useEffect(() => {
+    let vivo = true;
+    historicoRdFn({ data: { dealId: id } })
+      .then((r) => {
+        if (vivo && r.gravadas > 0) qc.invalidateQueries({ queryKey: ["negocio", id] });
+      })
+      .catch(() => undefined);
+    return () => {
+      vivo = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id]);
 
   const [mostrarReuniao, setMostrarReuniao] = useState(false);
   const [tipo, setTipo] = useState<(typeof TIPOS_ATIVIDADE)[number]["valor"]>("ligacao");
