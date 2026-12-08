@@ -12,6 +12,7 @@ import fieldMap from "../../../docs/rd-field-map.json";
 import { rdId, type Json, type RdCustomField } from "./rd-api.server";
 import { destinoDoFunilRd, slugDaEtapa, type DestinoRd } from "./funis";
 import { notaDaReleitura } from "@/lib/comercial/notas-de-valor";
+import { adotarPorEmail, indicePorEmail } from "./contato-por-email";
 import { destinoDoRd, type RegistroRd } from "@/lib/mescla/regras";
 import { valorDoNegocioRd } from "./valor-do-negocio";
 import {
@@ -62,7 +63,13 @@ export interface RdTransformResult {
     /** Clientes de CS (cs_clients) que receberam campos do RD (ex.: tag_uso). */
     csClientsUpdated: number;
   };
-  contacts: { total: number; created: number; updated: number; semEmpresa: number };
+  contacts: {
+    total: number;
+    created: number;
+    updated: number;
+    semEmpresa: number;
+    adotados?: number;
+  };
   deals: {
     total: number;
     created: number;
@@ -882,6 +889,8 @@ export async function transformRdToObjects(opts?: {
       existingContacts.filter((c) => c.rd_contact_id).map((c) => [String(c.rd_contact_id), c]),
     );
     const porRdContato = mapaRd(byRdC);
+    // contato que nasceu no Compass (lead, formulário) e que o RD também tem: adota pelo e-mail
+    const semRdPorEmail = indicePorEmail(existingContacts);
     const rdContacts = await fatiaDo(
       "rd_contacts",
       "rd_id, name, email, phone, position, linkedin_url, rd_org_id, owner_name, raw",
@@ -939,14 +948,24 @@ export async function transformRdToObjects(opts?: {
         contactByRd.set(String(c.rd_id), destinoContato.ficaId);
         continue;
       }
-      const existing =
+      let existing =
         destinoContato.acao === "atualizar" ? (byRdC.get(String(c.rd_id)) ?? null) : null;
+      let adotado = false;
+      if (!existing && destinoContato.acao === "criar") {
+        const porEmail = adotarPorEmail(semRdPorEmail, [fields.email, ...emails]);
+        if (porEmail) {
+          existing = porEmail;
+          adotado = true;
+          result.contacts.adotados = (result.contacts.adotados ?? 0) + 1;
+        }
+      }
       if (existing?.absorvido_por) {
         contactByRd.set(String(c.rd_id), String(existing.absorvido_por));
         continue;
       }
       if (existing) {
-        const patch = soCriar ? {} : applyWithProvenance(existing, fields);
+        const patch: Row = soCriar ? {} : applyWithProvenance(existing, fields);
+        if (adotado) patch.rd_contact_id = String(c.rd_id);
         if (Object.keys(patch).length > 0) updates.push({ id: String(existing.id), patch });
         contactByRd.set(String(c.rd_id), String(existing.id));
       } else {
