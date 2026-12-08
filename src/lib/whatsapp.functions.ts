@@ -1257,7 +1257,7 @@ async function marcarComoAssumida(db: any, conversationId: string, userId: strin
     .eq("id", conversationId)
     .is("assumed_at", null);
   // Escrever também move o card para "Em contato" (só para frente): antes a
-  // conversa ficava "Com a SDR" e o card parado em "Novo lead".
+  // conversa ficava "Com humano" e o card parado em "Novo lead".
   const { data: conversa } = await db
     .from("whatsapp_conversations")
     .select("lead_id")

@@ -111,7 +111,6 @@ export function statusEmPortugues(status: string | null | undefined): string {
 
 /** No CS o mesmo estado não se chama "SDR". O significado (quemAtende) não muda. */
 export function rotuloDeQuem(quem: QuemAtende, area: AreaDaCaixa): string {
-  if (area === "cs" && quem === "humano") return "Com o CS";
   if (area === "cs" && quem === "aguardando_humano") return "Aguardando CS";
   return ROTULO_DE_QUEM_ATENDE[quem];
 }

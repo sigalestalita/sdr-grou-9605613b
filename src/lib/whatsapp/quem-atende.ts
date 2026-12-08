@@ -50,7 +50,7 @@ export function iaPodeResponder(e: EstadoDaConversa): boolean {
 export const ROTULO_DE_QUEM_ATENDE: Record<QuemAtende, string> = {
   ia: "IA atendendo",
   aguardando_humano: "Aguardando SDR",
-  humano: "Com a SDR",
+  humano: "Com humano",
   encerrada: "Encerrada",
   pessoal: "Número pessoal",
   suporte: "IA só no suporte",
