@@ -36,6 +36,12 @@ export type ItemProposta = {
   creditos?: number | null;
   /** Valor por crédito escrito à mão (vazio = subtotal ÷ créditos). */
   valor_credito?: number | null;
+  /**
+   * Bruto do item com os impostos dele, pela classificação fiscal (licença e
+   * treinamento retêm diferente). Vem da calculadora do negócio; sem ela, o
+   * imposto é repartido pelo peso de cada item.
+   */
+  bruto?: number;
 };
 
 /** Créditos e valor por crédito de um item, escritos à mão na proposta. */
@@ -368,6 +374,39 @@ export function alinharCreditos(
   });
 }
 
+/**
+ * Leva para cada item o bruto que a calculadora de impostos do negócio
+ * calculou para ele (cada um pela própria classificação: licença e
+ * treinamento retêm diferente). Só quando o cálculo bate com a proposta:
+ * mesmos itens, mesmos valores e mesmo total de impostos. Senão a proposta
+ * fica com a divisão proporcional.
+ */
+export function aplicarBrutosDoCalculo(c: ConteudoProposta, calculo: unknown): ConteudoProposta {
+  const k = calculo as {
+    base?: string;
+    resultado?: { itens?: Array<{ bruto?: number; liquido?: number }> };
+  } | null;
+  const itensCalc = k?.base === "liquido" ? (k.resultado?.itens ?? []) : [];
+  if (!c.totais.impostosSomados || c.totais.impostos <= 0) return c;
+  if (itensCalc.length !== c.itens.length) return c;
+  const ok = itensCalc.every(
+    (r, i) =>
+      typeof r.bruto === "number" &&
+      typeof r.liquido === "number" &&
+      Math.abs(r.liquido - c.itens[i].subtotal) <= 0.02,
+  );
+  if (!ok) return c;
+  const brutos = itensCalc.map((r) => centavos(Number(r.bruto)));
+  const alvo = brutoDaProposta(c);
+  const sobra = centavos(alvo - brutos.reduce((a, b) => a + b, 0));
+  if (Math.abs(sobra) > 0.05) return c;
+  if (sobra !== 0) {
+    const maior = brutos.reduce((m, b, i) => (b > brutos[m] ? i : m), 0);
+    brutos[maior] = centavos(brutos[maior] + sobra);
+  }
+  return { ...c, itens: c.itens.map((i, idx) => ({ ...i, bruto: brutos[idx] })) };
+}
+
 /** Bruto total da proposta (o valor da nota fiscal). */
 export function brutoDaProposta(c: { totais: ConteudoProposta["totais"] }): number {
   return c.totais.impostosSomados
@@ -386,7 +425,7 @@ export function brutoDaProposta(c: { totais: ConteudoProposta["totais"] }): numb
  * hora a partir do conteúdo congelado, então vale para as duas.
  */
 export function valoresDosItens(c: {
-  itens: Array<Pick<ItemProposta, "quantidade" | "subtotal">>;
+  itens: Array<Pick<ItemProposta, "quantidade" | "subtotal" | "bruto">>;
   totais: ConteudoProposta["totais"];
 }): Array<{ liquidoUnit: number; liquido: number; brutoUnit: number; bruto: number }> {
   const { total, impostos } = c.totais;
@@ -400,6 +439,15 @@ export function valoresDosItens(c: {
     ajustados[maior] = centavos(ajustados[maior] + sobra);
   }
   const unit = (v: number, q: number) => (q > 0 ? centavos(v / q) : v);
+  // Bruto de cada item pela regra fiscal dele, quando a calculadora deixou.
+  if (somados && c.itens.length && c.itens.every((i) => typeof i.bruto === "number")) {
+    return c.itens.map((i) => ({
+      liquidoUnit: unit(i.subtotal, i.quantidade),
+      liquido: i.subtotal,
+      brutoUnit: unit(i.bruto as number, i.quantidade),
+      bruto: i.bruto as number,
+    }));
+  }
   return c.itens.map((i, k) => {
     const liquido = somados ? i.subtotal : ajustados[k];
     const bruto = somados ? ajustados[k] : i.subtotal;
