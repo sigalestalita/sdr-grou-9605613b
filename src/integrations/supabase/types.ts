@@ -1826,6 +1826,7 @@ export type Database = {
           modulos: string[]
           nome: string
           owner_original: string | null
+          owner_user_id: string | null
           phones: string[]
           provenance: NonNullable<Json>
           rd_contact_id: string | null
@@ -1864,6 +1865,7 @@ export type Database = {
           modulos?: string[]
           nome: string
           owner_original?: string | null
+          owner_user_id?: string | null
           phones?: string[]
           provenance?: NonNullable<Json>
           rd_contact_id?: string | null
@@ -1901,6 +1903,7 @@ export type Database = {
           modulos?: string[]
           nome?: string
           owner_original?: string | null
+          owner_user_id?: string | null
           phones?: string[]
           provenance?: NonNullable<Json>
           rd_contact_id?: string | null
@@ -1922,6 +1925,13 @@ export type Database = {
             columns: ["company_id"]
             isOneToOne: false
             referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "contacts_owner_user_id_fkey"
+            columns: ["owner_user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
             referencedColumns: ["id"]
           },
         ]
@@ -5206,6 +5216,65 @@ export type Database = {
           vinculados?: number
         }
         Relationships: []
+      }
+      historico_responsaveis: {
+        Row: {
+          changed_at: string
+          changed_by: string | null
+          entidade: string
+          entity_id: string
+          field: string
+          from_user: string | null
+          id: string
+          motivo: string | null
+          to_user: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          changed_at?: string
+          changed_by?: string | null
+          entidade: string
+          entity_id: string
+          field: string
+          from_user?: string | null
+          id?: string
+          motivo?: string | null
+          to_user?: string | null
+        }
+        Update: {
+          changed_at?: string
+          changed_by?: string | null
+          entidade?: string
+          entity_id?: string
+          field?: string
+          from_user?: string | null
+          id?: string
+          motivo?: string | null
+          to_user?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "historico_responsaveis_changed_by_fkey"
+            columns: ["changed_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "historico_responsaveis_from_user_fkey"
+            columns: ["from_user"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "historico_responsaveis_to_user_fkey"
+            columns: ["to_user"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       icp_config: {
         Row: {
@@ -10154,6 +10223,16 @@ export type Database = {
           empresas: number
           negocios: number
         }[]
+      }
+      trocar_responsavel: {
+        Args: {
+          _campo: string
+          _destino: string
+          _entidade: string
+          _ids: string[]
+          _motivo?: string
+        }
+        Returns: number
       }
       turma_checkin: {
         Args: { _inscricao: string; _presente: boolean }
