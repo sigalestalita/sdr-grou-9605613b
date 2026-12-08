@@ -62,6 +62,7 @@ import {
   GraduationCap,
   FileText,
   Workflow,
+  Globe,
 } from "lucide-react";
 import lidiLogo from "@/assets/lidi-logo-white.png";
 import grouLogo from "@/assets/grou-logo.png";
@@ -331,6 +332,7 @@ const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
     label: "BI",
     items: [
       { to: "/okrs", label: "OKRs dos times", icon: Goal },
+      { to: "/site-e-blog", label: "Site e blog", icon: Globe },
       { to: "/relatorios", label: "Relatórios", icon: FileBarChart },
       { to: "/leads-analytics", label: "Performance SDR", icon: LineChart, team: "comercial" },
       // Números do RD do dia corrente: o relatório do RD só atualiza de madrugada.

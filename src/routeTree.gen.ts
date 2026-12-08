@@ -70,6 +70,7 @@ import { Route as AppRenovacoesRouteImport } from './routes/_app.renovacoes'
 import { Route as AppRequerimentosRouteImport } from './routes/_app.requerimentos'
 import { Route as AppRevisaoValoresRouteImport } from './routes/_app.revisao-valores'
 import { Route as AppSdrMetasRouteImport } from './routes/_app.sdr-metas'
+import { Route as AppSiteEBlogRouteImport } from './routes/_app.site-e-blog'
 import { Route as AppTarefasRouteImport } from './routes/_app.tarefas'
 import { Route as AppTurmasRouteImport } from './routes/_app.turmas'
 import { Route as AppUsoRouteImport } from './routes/_app.uso'
@@ -453,6 +454,11 @@ const AppRevisaoValoresRoute = AppRevisaoValoresRouteImport.update({
 const AppSdrMetasRoute = AppSdrMetasRouteImport.update({
   id: '/sdr-metas',
   path: '/sdr-metas',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppSiteEBlogRoute = AppSiteEBlogRouteImport.update({
+  id: '/site-e-blog',
+  path: '/site-e-blog',
   getParentRoute: () => AppRoute,
 } as any)
 const AppTarefasRoute = AppTarefasRouteImport.update({
@@ -952,6 +958,7 @@ export interface FileRoutesByFullPath {
   '/requerimentos': typeof AppRequerimentosRoute
   '/revisao-valores': typeof AppRevisaoValoresRoute
   '/sdr-metas': typeof AppSdrMetasRoute
+  '/site-e-blog': typeof AppSiteEBlogRoute
   '/tarefas': typeof AppTarefasRoute
   '/turmas': typeof AppTurmasRoute
   '/uso': typeof AppUsoRoute
@@ -1093,6 +1100,7 @@ export interface FileRoutesByTo {
   '/requerimentos': typeof AppRequerimentosRoute
   '/revisao-valores': typeof AppRevisaoValoresRoute
   '/sdr-metas': typeof AppSdrMetasRoute
+  '/site-e-blog': typeof AppSiteEBlogRoute
   '/tarefas': typeof AppTarefasRoute
   '/turmas': typeof AppTurmasRoute
   '/uso': typeof AppUsoRoute
@@ -1236,6 +1244,7 @@ export interface FileRoutesById {
   '/_app/requerimentos': typeof AppRequerimentosRoute
   '/_app/revisao-valores': typeof AppRevisaoValoresRoute
   '/_app/sdr-metas': typeof AppSdrMetasRoute
+  '/_app/site-e-blog': typeof AppSiteEBlogRoute
   '/_app/tarefas': typeof AppTarefasRoute
   '/_app/turmas': typeof AppTurmasRoute
   '/_app/uso': typeof AppUsoRoute
@@ -1380,6 +1389,7 @@ export interface FileRouteTypes {
     | '/requerimentos'
     | '/revisao-valores'
     | '/sdr-metas'
+    | '/site-e-blog'
     | '/tarefas'
     | '/turmas'
     | '/uso'
@@ -1521,6 +1531,7 @@ export interface FileRouteTypes {
     | '/requerimentos'
     | '/revisao-valores'
     | '/sdr-metas'
+    | '/site-e-blog'
     | '/tarefas'
     | '/turmas'
     | '/uso'
@@ -1663,6 +1674,7 @@ export interface FileRouteTypes {
     | '/_app/requerimentos'
     | '/_app/revisao-valores'
     | '/_app/sdr-metas'
+    | '/_app/site-e-blog'
     | '/_app/tarefas'
     | '/_app/turmas'
     | '/_app/uso'
@@ -2231,6 +2243,13 @@ declare module '@tanstack/react-router' {
       path: '/sdr-metas'
       fullPath: '/sdr-metas'
       preLoaderRoute: typeof AppSdrMetasRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/site-e-blog': {
+      id: '/_app/site-e-blog'
+      path: '/site-e-blog'
+      fullPath: '/site-e-blog'
+      preLoaderRoute: typeof AppSiteEBlogRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/tarefas': {
@@ -2923,6 +2942,7 @@ interface AppRouteChildren {
   AppRequerimentosRoute: typeof AppRequerimentosRoute
   AppRevisaoValoresRoute: typeof AppRevisaoValoresRoute
   AppSdrMetasRoute: typeof AppSdrMetasRoute
+  AppSiteEBlogRoute: typeof AppSiteEBlogRoute
   AppTarefasRoute: typeof AppTarefasRoute
   AppTurmasRoute: typeof AppTurmasRoute
   AppUsoRoute: typeof AppUsoRoute
@@ -2993,6 +3013,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppRequerimentosRoute: AppRequerimentosRoute,
   AppRevisaoValoresRoute: AppRevisaoValoresRoute,
   AppSdrMetasRoute: AppSdrMetasRoute,
+  AppSiteEBlogRoute: AppSiteEBlogRoute,
   AppTarefasRoute: AppTarefasRoute,
   AppTurmasRoute: AppTurmasRoute,
   AppUsoRoute: AppUsoRoute,
