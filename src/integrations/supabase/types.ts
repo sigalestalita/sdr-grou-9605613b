@@ -9222,6 +9222,7 @@ export type Database = {
           last_message_at: string | null
           last_preview: string | null
           lead_id: string | null
+          papel_manual: string | null
           status: string
           temperature: string | null
           temperature_at: string | null
@@ -9247,6 +9248,7 @@ export type Database = {
           last_message_at?: string | null
           last_preview?: string | null
           lead_id?: string | null
+          papel_manual?: string | null
           status?: string
           temperature?: string | null
           temperature_at?: string | null
@@ -9271,6 +9273,7 @@ export type Database = {
           last_message_at?: string | null
           last_preview?: string | null
           lead_id?: string | null
+          papel_manual?: string | null
           status?: string
           temperature?: string | null
           temperature_at?: string | null

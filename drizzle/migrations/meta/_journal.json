@@ -302,6 +302,13 @@
       "when": 1796692498702,
       "tag": "0042_mesclar_registros_sai_id",
       "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "7",
+      "when": 1796751989676,
+      "tag": "0043_whatsapp_conversations_papel_manual",
+      "breakpoints": true
     }
   ]
 }
