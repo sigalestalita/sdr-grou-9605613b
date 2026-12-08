@@ -80,7 +80,17 @@ function WhatsappInbox() {
   }, [routeSearch.c]);
 
   const { data, isLoading } = useQuery({
-    queryKey: ["wa-conversations", status, assigned, unread, search, conta, humano, pessoa],
+    queryKey: [
+      "wa-conversations",
+      status,
+      assigned,
+      unread,
+      search,
+      conta,
+      humano,
+      pessoa,
+      routeSearch.c,
+    ],
     queryFn: () =>
       fn({
         data: {
@@ -89,6 +99,7 @@ function WhatsappInbox() {
           unread,
           search: search || undefined,
           accountId: conta === "meu" ? undefined : conta,
+          incluir: routeSearch.c,
           ...(humano !== "todas" && verFiltroHumano ? { humano, pessoaId: pessoa } : {}),
         },
       }),
