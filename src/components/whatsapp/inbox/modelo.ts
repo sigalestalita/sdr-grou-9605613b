@@ -8,6 +8,7 @@
 
 import { nomeDaConversa, telefoneLegivel } from "@/lib/whatsapp/nome-da-conversa";
 import { ROTULO_DE_QUEM_ATENDE, quemAtende, type QuemAtende } from "@/lib/whatsapp/quem-atende";
+import { papelManualValido, type Papel } from "@/lib/whatsapp/papel-da-conversa";
 
 export type AreaDaCaixa = "sdr" | "cs";
 
@@ -42,6 +43,9 @@ export type ConversaDaLista = {
   aguardandoResposta: boolean;
   janelaEstado: string | null;
   janelaRotulo: string | null;
+  /** Tipo da conversa (Prospect, Cliente, Lead...); null quando o servidor não soube. */
+  papel: Papel | null;
+  papelManual: boolean;
 };
 
 export type ConversaBruta = {
@@ -58,6 +62,8 @@ export type ConversaBruta = {
   sem_ia?: boolean;
   so_suporte?: boolean;
   client_uid?: string | null;
+  papel?: Papel | null;
+  papel_manual?: string | null;
   leads?: {
     id?: string;
     name?: string | null;
@@ -152,6 +158,27 @@ export function horaCurta(iso: string | null | undefined, agora: Date = new Date
 }
 
 /**
+ * Data e hora da última mensagem na lista: "Hoje 14:32", "Ontem 09:10",
+ * "05/12 14:32"; de outro ano, "05/12/25". Só a hora não dizia o dia.
+ */
+export function dataDaUltima(iso: string | null | undefined, agora: Date = new Date()): string {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  const inicio = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  const dias = Math.round((inicio(agora) - inicio(d)) / 86_400_000);
+  const hora = d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+  if (dias <= 0) return `Hoje ${hora}`;
+  if (dias === 1) return `Ontem ${hora}`;
+  const dd = String(d.getDate()).padStart(2, "0");
+  const mm = String(d.getMonth() + 1).padStart(2, "0");
+  if (d.getFullYear() !== agora.getFullYear()) {
+    return `${dd}/${mm}/${String(d.getFullYear()).slice(-2)}`;
+  }
+  return `${dd}/${mm} ${hora}`;
+}
+
+/**
  * A lista não tem coluna de remetente (isso seria migração).
  * Nas últimas 25 h o servidor já diz se o contato falou por último.
  * Fora dessa janela, não inventamos o "Você:".
@@ -208,6 +235,8 @@ export function montarConversa(
     aguardandoResposta: aguardando,
     janelaEstado: janela?.state ?? null,
     janelaRotulo: janela?.label ?? null,
+    papel: bruta.papel ?? null,
+    papelManual: papelManualValido(bruta.papel_manual),
   };
 }
 

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  dataDaUltima,
   aplicarLista,
   casaBusca,
   chaveDoRemetente,
@@ -42,6 +43,8 @@ function conversa(p: Partial<ConversaDaLista> & Pick<ConversaDaLista, "id">): Co
     aguardandoResposta: false,
     janelaEstado: null,
     janelaRotulo: null,
+    papel: null,
+    papelManual: false,
     ...p,
   };
 }
@@ -216,5 +219,16 @@ describe("bolhas e rolagem", () => {
     expect(rotuloNovas(0)).toBe("Ir para o fim");
     expect(rotuloNovas(1)).toBe("1 nova");
     expect(rotuloNovas(3)).toBe("3 novas");
+  });
+});
+
+describe("dataDaUltima", () => {
+  const agora = new Date(2026, 11, 8, 18, 0);
+  it("hoje, ontem, este ano e outro ano", () => {
+    expect(dataDaUltima(new Date(2026, 11, 8, 9, 5).toISOString(), agora)).toBe("Hoje 09:05");
+    expect(dataDaUltima(new Date(2026, 11, 7, 22, 40).toISOString(), agora)).toBe("Ontem 22:40");
+    expect(dataDaUltima(new Date(2026, 10, 30, 14, 3).toISOString(), agora)).toBe("30/11 14:03");
+    expect(dataDaUltima(new Date(2025, 11, 5, 8, 0).toISOString(), agora)).toBe("05/12/25");
+    expect(dataDaUltima(null, agora)).toBe("");
   });
 });

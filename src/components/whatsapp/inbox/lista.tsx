@@ -11,7 +11,6 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
-import { ScrollArea } from "@/components/ui/scroll-area";
 import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -19,7 +18,7 @@ import { cn } from "@/lib/utils";
 import { EXPLICACAO_DE_QUEM_ATENDE } from "@/lib/whatsapp/quem-atende";
 import {
   COR_DO_PONTO,
-  horaCurta,
+  dataDaUltima,
   iniciais,
   rotuloDeQuem,
   segundaLinha,
@@ -30,6 +29,8 @@ import {
   type Ordenacao,
 } from "./modelo";
 import { CheckCheck } from "lucide-react";
+import { FiltroPapel, SeloPapel } from "@/components/whatsapp/papel-da-conversa-ui";
+import type { FiltroDePapel, Papel } from "@/lib/whatsapp/papel-da-conversa";
 
 export function ListaDeConversas({
   titulo,
@@ -49,6 +50,9 @@ export function ListaDeConversas({
   carregando,
   onAbrirFiltros,
   mostrarCaixaAtual,
+  paraContar,
+  papelFiltro,
+  onPapelFiltro,
 }: {
   titulo: string;
   area: AreaDaCaixa;
@@ -67,6 +71,10 @@ export function ListaDeConversas({
   carregando: boolean;
   onAbrirFiltros?: () => void;
   mostrarCaixaAtual?: boolean;
+  /** Lista antes do filtro de tipo, para as contagens dos chips. */
+  paraContar?: Array<{ papel?: Papel | null }>;
+  papelFiltro?: FiltroDePapel;
+  onPapelFiltro?: (v: FiltroDePapel) => void;
 }) {
   return (
     <div className="flex h-full min-h-0 flex-col bg-background">
@@ -118,6 +126,9 @@ export function ListaDeConversas({
             </TabsTrigger>
           </TabsList>
         </Tabs>
+        {papelFiltro && onPapelFiltro && paraContar && paraContar.some((c) => c.papel) && (
+          <FiltroPapel conversas={paraContar} valor={papelFiltro} onChange={onPapelFiltro} />
+        )}
       </div>
 
       <Separator />
@@ -162,8 +173,9 @@ export function ListaDeConversas({
         </DropdownMenu>
       </div>
 
-      <ScrollArea className="min-h-0 flex-1">
-        <div className="space-y-0.5 px-2 pb-3">
+      {/* Rolagem nativa: a ScrollArea quebrava o corte do texto (a prévia vazava). */}
+      <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden">
+        <div className="space-y-px px-2 pb-3">
           {carregando &&
             Array.from({ length: 6 }, (_, i) => (
               <div key={i} className="flex gap-3 p-3">
@@ -191,7 +203,7 @@ export function ListaDeConversas({
             />
           ))}
         </div>
-      </ScrollArea>
+      </div>
 
       {mostrarCaixaAtual && (
         <div className="border-t border-border px-4 py-2 text-right">
@@ -229,38 +241,64 @@ function Linha({
       type="button"
       onClick={onSelecionar}
       className={cn(
-        "flex w-full gap-3 rounded-md border p-3 text-left transition-colors",
-        selecionada ? "border-border bg-accent" : "border-transparent hover:bg-muted/40",
+        "flex w-full min-w-0 items-start gap-3 rounded-md px-3 py-2.5 text-left transition-colors",
+        selecionada ? "bg-accent" : "hover:bg-muted/50",
       )}
     >
-      <Avatar className="size-10">
-        <AvatarFallback className="bg-muted text-xs font-medium text-muted-foreground">
+      <Avatar className="mt-0.5 size-9 shrink-0">
+        <AvatarFallback className="bg-muted text-[11px] font-medium text-muted-foreground">
           {iniciais(conversa.nome)}
         </AvatarFallback>
       </Avatar>
       <div className="min-w-0 flex-1">
-        <div className="flex items-baseline gap-2">
+        {/* Nome e hora */}
+        <div className="flex min-w-0 items-baseline gap-2">
           <p
             className={cn(
-              "min-w-0 flex-1 truncate text-sm",
-              naoLida ? "font-semibold text-foreground" : "text-foreground/80",
+              "min-w-0 flex-1 truncate text-[13px]",
+              naoLida ? "font-semibold text-foreground" : "font-medium text-foreground/85",
             )}
           >
             {conversa.nome}
           </p>
-          <span className="shrink-0 text-[11px] tabular-nums text-muted-foreground">
-            {horaCurta(conversa.ultimaEm)}
+          <span
+            className={cn(
+              "shrink-0 text-[11px] tabular-nums",
+              naoLida ? "font-medium text-primary" : "text-muted-foreground",
+            )}
+          >
+            {dataDaUltima(conversa.ultimaEm)}
           </span>
         </div>
-        <div className="mt-0.5 flex items-center gap-2">
-          <p className="min-w-0 flex-1 truncate text-xs text-muted-foreground">
-            {extra || "\u00a0"}
+
+        {/* Última mensagem e não lidas */}
+        <div className="mt-0.5 flex min-w-0 items-center gap-2">
+          <p
+            className={cn(
+              "flex min-w-0 flex-1 items-center gap-1 text-[12px]",
+              naoLida ? "text-foreground" : "text-muted-foreground",
+            )}
+          >
+            {previa.nossa && (
+              <CheckCheck
+                className="h-3.5 w-3.5 shrink-0 text-sky-500"
+                strokeWidth={2}
+                aria-label="Enviada por você"
+              />
+            )}
+            <span className="min-w-0 truncate">{previa.texto}</span>
           </p>
           {naoLida && (
-            <span className="grid h-4 min-w-4 shrink-0 place-items-center rounded-full bg-primary px-1 text-[10px] font-medium tabular-nums text-primary-foreground">
+            <span className="grid h-[18px] min-w-[18px] shrink-0 place-items-center rounded-full bg-primary px-1 text-[10px] font-semibold tabular-nums text-primary-foreground">
               {conversa.naoLidas > 99 ? "99+" : conversa.naoLidas}
             </span>
           )}
+        </div>
+
+        {/* Empresa, tipo e quem está com a conversa */}
+        <div className="mt-1 flex min-w-0 items-center gap-1.5">
+          <SeloPapel papel={conversa.papel} manual={conversa.papelManual} />
+          <span className="min-w-0 flex-1 truncate text-[11px] text-muted-foreground">{extra}</span>
           {mostrarPonto && (
             <span
               className={cn("size-1.5 shrink-0 rounded-full", COR_DO_PONTO[conversa.quem])}
@@ -269,15 +307,6 @@ function Linha({
             />
           )}
         </div>
-        <p className="mt-0.5 flex items-center gap-1 text-[11px] text-muted-foreground">
-          {previa.nossa && (
-            <span className="inline-flex shrink-0 items-center gap-0.5 text-foreground/70">
-              Você:
-              <CheckCheck className="h-3 w-3" strokeWidth={2} />
-            </span>
-          )}
-          <span className="truncate">{previa.texto}</span>
-        </p>
       </div>
     </button>
   );
