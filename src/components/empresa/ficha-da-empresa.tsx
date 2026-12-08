@@ -20,6 +20,7 @@ import {
   Phone,
   PhoneCall,
   StickyNote,
+  UserPlus,
   Users,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
@@ -43,6 +44,7 @@ import { PoliticaFaturamentoCard } from "@/components/faturamento/politica-card"
 import { FichaCadastralCard } from "@/components/fichas/ficha-cadastral";
 import { AlternarVistaDaFicha, ModoDaFichaProvider } from "@/components/ui/cartoes";
 import { NovoNegocioButton } from "@/components/comercial/novo-negocio";
+import { novoContatoNaEmpresa } from "@/lib/negocio-contatos.functions";
 import { quadroDaFicha, type NegocioDaFicha } from "@/lib/empresa/quadro-da-ficha.functions";
 import { formatarValorContrato, valoresDoContrato } from "@/lib/empresa/valores-do-contrato";
 import {
@@ -132,6 +134,10 @@ export function FichaDaEmpresa({ companyId }: { companyId: string }) {
   const [tipo, setTipo] = useState<string>("nota");
   const [descricao, setDescricao] = useState("");
   const [busca, setBusca] = useState("");
+  const novoContatoFn = useServerFn(novoContatoNaEmpresa);
+  const [criandoContato, setCriandoContato] = useState(false);
+  const vazioContato = { nome: "", cargo: "", email: "", telefone: "" };
+  const [formContato, setFormContato] = useState(vazioContato);
   const [selecionados, setSelecionados] = useState<string[]>([]);
   const [destinoLote, setDestinoLote] = useState("");
   const [campoLote, setCampoLote] = useState<"owner_user_id" | "executivo_user_id" | "sdr_user_id">(
@@ -154,9 +160,36 @@ export function FichaDaEmpresa({ companyId }: { companyId: string }) {
     qc.invalidateQueries({ queryKey: ["quadro-ficha", companyId] });
     qc.invalidateQueries({ queryKey: ["resumo-da-conta", companyId] });
   };
+  const criarContato = useMutation({
+    mutationFn: () =>
+      novoContatoFn({
+        data: {
+          companyId,
+          nome: formContato.nome,
+          cargo: formContato.cargo || undefined,
+          email: formContato.email || undefined,
+          telefone: formContato.telefone || undefined,
+        },
+      }),
+    onSuccess: (r) => {
+      toast.success(
+        r.situacao === "ja_na_empresa"
+          ? "Esse contato já estava na empresa"
+          : r.situacao === "ligado"
+            ? "Contato já cadastrado: agora está nesta empresa"
+            : "Contato cadastrado",
+      );
+      setFormContato(vazioContato);
+      setCriandoContato(false);
+      recarregar();
+    },
+    onError: (e) => toast.error(e instanceof Error ? e.message : "Não deu para salvar o contato"),
+  });
   const salvar = useMutation({
-    mutationFn: (v: { campo: CampoEditavel | "owner_user_id" | "sdr_user_id"; valor: string | null }) =>
-      salvarFn({ data: { companyId, ...v } }),
+    mutationFn: (v: {
+      campo: CampoEditavel | "owner_user_id" | "sdr_user_id";
+      valor: string | null;
+    }) => salvarFn({ data: { companyId, ...v } }),
     onSuccess: () => {
       toast.success("Empresa atualizada");
       recarregar();
@@ -255,7 +288,11 @@ export function FichaDaEmpresa({ companyId }: { companyId: string }) {
         placeholder="O que aconteceu nesse contato com a empresa"
       />
       <div className="mt-2">
-        <Button size="sm" disabled={registrar.isPending || !descricao.trim()} onClick={() => registrar.mutate()}>
+        <Button
+          size="sm"
+          disabled={registrar.isPending || !descricao.trim()}
+          onClick={() => registrar.mutate()}
+        >
           {registrar.isPending ? "Registrando…" : "Registrar"}
         </Button>
       </div>
@@ -276,10 +313,14 @@ export function FichaDaEmpresa({ companyId }: { companyId: string }) {
               </span>
               <p className="text-[12px] font-medium">
                 {ROTULO_ATIVIDADE[a.tipo] ?? a.tipo}
-                {a.funil ? <span className="ml-1 font-normal text-muted-foreground">· {a.funil}</span> : null}
+                {a.funil ? (
+                  <span className="ml-1 font-normal text-muted-foreground">· {a.funil}</span>
+                ) : null}
               </p>
               {a.descricao ? (
-                <p className="mt-0.5 whitespace-pre-wrap text-[12px] text-muted-foreground">{a.descricao}</p>
+                <p className="mt-0.5 whitespace-pre-wrap text-[12px] text-muted-foreground">
+                  {a.descricao}
+                </p>
               ) : null}
               <p className="mt-0.5 text-[11px] text-muted-foreground">
                 {format(new Date(a.quando), "dd/MM/yyyy 'às' HH:mm", { locale: ptBR })}
@@ -292,8 +333,18 @@ export function FichaDaEmpresa({ companyId }: { companyId: string }) {
     );
 
   const alvos = [
-    { entidade: "empresa" as const, ids: [companyId], campo: "owner_user_id", rotulo: "Dono da empresa" },
-    { entidade: "empresa" as const, ids: [companyId], campo: "sdr_user_id", rotulo: "SDR da empresa" },
+    {
+      entidade: "empresa" as const,
+      ids: [companyId],
+      campo: "owner_user_id",
+      rotulo: "Dono da empresa",
+    },
+    {
+      entidade: "empresa" as const,
+      ids: [companyId],
+      campo: "sdr_user_id",
+      rotulo: "SDR da empresa",
+    },
     {
       entidade: "negocio" as const,
       ids: abertos.map((n) => n.id),
@@ -375,7 +426,9 @@ export function FichaDaEmpresa({ companyId }: { companyId: string }) {
               <select
                 value={e.owner_user_id ?? ""}
                 disabled={salvar.isPending || troca.isPending}
-                onChange={(ev) => salvar.mutate({ campo: "owner_user_id", valor: ev.target.value || null })}
+                onChange={(ev) =>
+                  salvar.mutate({ campo: "owner_user_id", valor: ev.target.value || null })
+                }
                 className={selectCls}
               >
                 <option value="">Sem dono</option>
@@ -390,7 +443,9 @@ export function FichaDaEmpresa({ companyId }: { companyId: string }) {
               <select
                 value={e.sdr_user_id ?? ""}
                 disabled={salvar.isPending || troca.isPending}
-                onChange={(ev) => salvar.mutate({ campo: "sdr_user_id", valor: ev.target.value || null })}
+                onChange={(ev) =>
+                  salvar.mutate({ campo: "sdr_user_id", valor: ev.target.value || null })
+                }
                 className={selectCls}
               >
                 <option value="">Sem SDR</option>
@@ -419,7 +474,14 @@ export function FichaDaEmpresa({ companyId }: { companyId: string }) {
                 onClick={() => {
                   setAba("atividades");
                   setFiltroAtv("tudo");
-                  setTimeout(() => document.getElementById("registrar-na-empresa")?.querySelector("textarea")?.focus(), 50);
+                  setTimeout(
+                    () =>
+                      document
+                        .getElementById("registrar-na-empresa")
+                        ?.querySelector("textarea")
+                        ?.focus(),
+                    50,
+                  );
                 }}
               >
                 <PhoneCall className="mr-1.5 h-3.5 w-3.5" /> Registrar contato
@@ -433,7 +495,11 @@ export function FichaDaEmpresa({ companyId }: { companyId: string }) {
         <AbasDaFicha
           abas={[
             { id: "resumo", label: "Resumo" },
-            { id: "contatos", label: "Contatos", n: quadro.data?.contatos.length ?? d.contatos.length },
+            {
+              id: "contatos",
+              label: "Contatos",
+              n: quadro.data?.contatos.length ?? d.contatos.length,
+            },
             { id: "negocios", label: "Negócios", n: negocios.filter((n) => !n.arquivadoEm).length },
             { id: "atividades", label: "Atividades" },
             { id: "vendas", label: "Vendas", n: ganhos.length },
@@ -462,7 +528,11 @@ export function FichaDaEmpresa({ companyId }: { companyId: string }) {
                 <Kpi
                   rotulo="Última atividade"
                   valor={dataBr(d.atividades[0]?.quando)}
-                  detalhe={d.atividades[0] ? (ROTULO_ATIVIDADE[d.atividades[0].tipo] ?? d.atividades[0].tipo) : "nada ainda"}
+                  detalhe={
+                    d.atividades[0]
+                      ? (ROTULO_ATIVIDADE[d.atividades[0].tipo] ?? d.atividades[0].tipo)
+                      : "nada ainda"
+                  }
                   icone={<MessageCircle className="h-4 w-4" />}
                 />
                 <Kpi
@@ -476,7 +546,11 @@ export function FichaDaEmpresa({ companyId }: { companyId: string }) {
               <CartaoAberto
                 titulo="Atividade recente"
                 action={
-                  <button type="button" className="text-[12px] text-primary" onClick={() => setAba("atividades")}>
+                  <button
+                    type="button"
+                    className="text-[12px] text-primary"
+                    onClick={() => setAba("atividades")}
+                  >
                     Ver todas →
                   </button>
                 }
@@ -488,7 +562,11 @@ export function FichaDaEmpresa({ companyId }: { companyId: string }) {
               <CartaoAberto
                 titulo="Responsáveis"
                 action={
-                  <button type="button" className="text-[12px] text-primary" onClick={() => setTransferirAberto(true)}>
+                  <button
+                    type="button"
+                    className="text-[12px] text-primary"
+                    onClick={() => setTransferirAberto(true)}
+                  >
                     Transferir tudo
                   </button>
                 }
@@ -599,7 +677,8 @@ export function FichaDaEmpresa({ companyId }: { companyId: string }) {
                   ))}
                   <PropertyRow label="Na base desde">
                     {dataBr(e.created_at_original ?? e.created_at)}
-                    {e.created_at_original && e.created_at_original.slice(0, 10) !== e.created_at.slice(0, 10)
+                    {e.created_at_original &&
+                    e.created_at_original.slice(0, 10) !== e.created_at.slice(0, 10)
                       ? ` · importada em ${dataBr(e.created_at)}`
                       : ""}
                   </PropertyRow>
@@ -617,14 +696,77 @@ export function FichaDaEmpresa({ companyId }: { companyId: string }) {
             <CartaoAberto
               titulo={`Contatos · ${quadro.data?.contatos.length ?? d.contatos.length} pessoas`}
               action={
-                <Input
-                  value={busca}
-                  onChange={(ev) => setBusca(ev.target.value)}
-                  placeholder="Buscar por nome ou e-mail"
-                  className="h-8 w-56 text-[13px]"
-                />
+                <div className="flex flex-wrap items-center gap-2">
+                  <Input
+                    value={busca}
+                    onChange={(ev) => setBusca(ev.target.value)}
+                    placeholder="Buscar por nome ou e-mail"
+                    className="h-8 w-56 text-[13px]"
+                  />
+                  {!criandoContato && (
+                    <Button size="sm" className="h-8" onClick={() => setCriandoContato(true)}>
+                      <UserPlus className="mr-1 h-3.5 w-3.5" /> Novo contato
+                    </Button>
+                  )}
+                </div>
               }
             >
+              {criandoContato && (
+                <form
+                  className="mb-4 grid gap-2 rounded-lg border border-border/70 bg-muted/30 p-3 sm:grid-cols-2"
+                  onSubmit={(ev) => {
+                    ev.preventDefault();
+                    if (formContato.nome.trim().length < 2) {
+                      toast.error("Informe o nome do contato");
+                      return;
+                    }
+                    criarContato.mutate();
+                  }}
+                >
+                  <Input
+                    autoFocus
+                    value={formContato.nome}
+                    onChange={(ev) => setFormContato({ ...formContato, nome: ev.target.value })}
+                    placeholder="Nome *"
+                    className="h-9 text-[13px]"
+                  />
+                  <Input
+                    value={formContato.cargo}
+                    onChange={(ev) => setFormContato({ ...formContato, cargo: ev.target.value })}
+                    placeholder="Cargo"
+                    className="h-9 text-[13px]"
+                  />
+                  <Input
+                    type="email"
+                    value={formContato.email}
+                    onChange={(ev) => setFormContato({ ...formContato, email: ev.target.value })}
+                    placeholder="E-mail"
+                    className="h-9 text-[13px]"
+                  />
+                  <Input
+                    value={formContato.telefone}
+                    onChange={(ev) => setFormContato({ ...formContato, telefone: ev.target.value })}
+                    placeholder="Telefone ou WhatsApp"
+                    className="h-9 text-[13px]"
+                  />
+                  <div className="flex justify-end gap-2 sm:col-span-2">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => {
+                        setCriandoContato(false);
+                        setFormContato(vazioContato);
+                      }}
+                    >
+                      Cancelar
+                    </Button>
+                    <Button type="submit" size="sm" disabled={criarContato.isPending}>
+                      {criarContato.isPending ? "Salvando…" : "Salvar contato"}
+                    </Button>
+                  </div>
+                </form>
+              )}
               {contatos.length === 0 ? (
                 <p className="text-[13px] text-muted-foreground">Nenhum contato na base.</p>
               ) : (
@@ -641,7 +783,9 @@ export function FichaDaEmpresa({ companyId }: { companyId: string }) {
                       <tr key={c.id}>
                         <td>
                           <p className="font-medium">{c.nome || c.email || "Sem nome"}</p>
-                          <p className="text-[11px] text-muted-foreground">{c.cargo || "Cargo não informado"}</p>
+                          <p className="text-[11px] text-muted-foreground">
+                            {c.cargo || "Cargo não informado"}
+                          </p>
                         </td>
                         <td>
                           {c.email ? (
@@ -660,7 +804,12 @@ export function FichaDaEmpresa({ companyId }: { companyId: string }) {
                             pessoas={pessoas}
                             disabled={troca.isPending}
                             onChange={(id) =>
-                              troca.mutate({ entidade: "contato", ids: [c.id], campo: "owner_user_id", destino: id })
+                              troca.mutate({
+                                entidade: "contato",
+                                ids: [c.id],
+                                campo: "owner_user_id",
+                                destino: id,
+                              })
                             }
                           />
                         </td>
@@ -694,7 +843,9 @@ export function FichaDaEmpresa({ companyId }: { companyId: string }) {
                     type="button"
                     onClick={() => setFiltroNeg(id)}
                     className={`rounded-full border px-2.5 py-1 text-[12px] ${
-                      filtroNeg === id ? "border-primary bg-primary/10 text-primary" : "text-muted-foreground"
+                      filtroNeg === id
+                        ? "border-primary bg-primary/10 text-primary"
+                        : "text-muted-foreground"
                     }`}
                   >
                     {rotulo}
@@ -705,13 +856,20 @@ export function FichaDaEmpresa({ companyId }: { companyId: string }) {
                 <Button size="sm" variant="outline" onClick={() => setTransferirAberto(true)}>
                   Transferir carteira
                 </Button>
-                <NovoNegocioButton className="h-8" empresa={{ id: e.id, nome: e.nome, cnpj: e.cnpj }} />
+                <NovoNegocioButton
+                  className="h-8"
+                  empresa={{ id: e.id, nome: e.nome, cnpj: e.cnpj }}
+                />
               </div>
             </div>
             {selecionados.length > 0 && (
               <div className="flex flex-wrap items-center gap-2 rounded-lg border bg-muted/40 px-3 py-2 text-[13px]">
                 <span>{selecionados.length} selecionado(s)</span>
-                <select value={destinoLote} onChange={(ev) => setDestinoLote(ev.target.value)} className={`${selectCls} w-48`}>
+                <select
+                  value={destinoLote}
+                  onChange={(ev) => setDestinoLote(ev.target.value)}
+                  className={`${selectCls} w-48`}
+                >
                   <option value="">Escolher pessoa…</option>
                   {pessoas.map((p) => (
                     <option key={p.id} value={p.id}>
@@ -733,7 +891,12 @@ export function FichaDaEmpresa({ companyId }: { companyId: string }) {
                   disabled={!destinoLote || troca.isPending}
                   onClick={() =>
                     troca.mutate(
-                      { entidade: "negocio", ids: selecionados, campo: campoLote, destino: destinoLote },
+                      {
+                        entidade: "negocio",
+                        ids: selecionados,
+                        campo: campoLote,
+                        destino: destinoLote,
+                      },
                       { onSuccess: () => setSelecionados([]) },
                     )
                   }
@@ -764,7 +927,11 @@ export function FichaDaEmpresa({ companyId }: { companyId: string }) {
                         }
                       />
                       <span>
-                        <Link to="/negocio/$id" params={{ id: n.id }} className="font-medium text-primary hover:underline">
+                        <Link
+                          to="/negocio/$id"
+                          params={{ id: n.id }}
+                          className="font-medium text-primary hover:underline"
+                        >
                           {n.nome ?? "Negócio"}
                         </Link>
                         <p className="text-[12px] text-muted-foreground">
@@ -774,7 +941,9 @@ export function FichaDaEmpresa({ companyId }: { companyId: string }) {
                           {n.exemplo ? " · exemplo" : ""}
                         </p>
                         {avisoDataImportada(criado, n.createdAt) ? (
-                          <p className="text-[11px] text-muted-foreground">{avisoDataImportada(criado, n.createdAt)}</p>
+                          <p className="text-[11px] text-muted-foreground">
+                            {avisoDataImportada(criado, n.createdAt)}
+                          </p>
                         ) : null}
                       </span>
                     </label>
@@ -819,17 +988,27 @@ export function FichaDaEmpresa({ companyId }: { companyId: string }) {
                 <p className="text-[13px] text-muted-foreground">Nenhum lead desta empresa.</p>
               ) : (
                 <ul className="space-y-2">
-                  {(quadro.data?.leads ?? d.leads.map((l) => ({
-                    id: l.id,
-                    nome: l.nome,
-                    cargo: l.cargo,
-                    assignedTo: l.assignedTo,
-                    rdOwner: l.rdOwner,
-                    etapa: null as string | null,
-                  }))).map((l) => (
-                    <li key={l.id} className="flex flex-wrap items-center justify-between gap-2 text-[13px]">
+                  {(
+                    quadro.data?.leads ??
+                    d.leads.map((l) => ({
+                      id: l.id,
+                      nome: l.nome,
+                      cargo: l.cargo,
+                      assignedTo: l.assignedTo,
+                      rdOwner: l.rdOwner,
+                      etapa: null as string | null,
+                    }))
+                  ).map((l) => (
+                    <li
+                      key={l.id}
+                      className="flex flex-wrap items-center justify-between gap-2 text-[13px]"
+                    >
                       <div>
-                        <Link to="/lead/$id" params={{ id: l.id }} className="font-medium text-primary hover:underline">
+                        <Link
+                          to="/lead/$id"
+                          params={{ id: l.id }}
+                          className="font-medium text-primary hover:underline"
+                        >
                           {l.nome ?? "Lead"}
                         </Link>
                         <p className="text-[11px] text-muted-foreground">
@@ -845,7 +1024,12 @@ export function FichaDaEmpresa({ companyId }: { companyId: string }) {
                           pessoas={pessoas}
                           disabled={troca.isPending}
                           onChange={(id) =>
-                            troca.mutate({ entidade: "lead", ids: [l.id], campo: "assigned_to", destino: id })
+                            troca.mutate({
+                              entidade: "lead",
+                              ids: [l.id],
+                              campo: "assigned_to",
+                              destino: id,
+                            })
                           }
                         />
                       ) : null}
@@ -875,7 +1059,9 @@ export function FichaDaEmpresa({ companyId }: { companyId: string }) {
                   type="button"
                   onClick={() => setFiltroAtv(id)}
                   className={`rounded-full border px-2.5 py-1 text-[12px] ${
-                    filtroAtv === id ? "border-primary bg-primary/10 text-primary" : "text-muted-foreground"
+                    filtroAtv === id
+                      ? "border-primary bg-primary/10 text-primary"
+                      : "text-muted-foreground"
                   }`}
                 >
                   {rotulo}
@@ -883,8 +1069,8 @@ export function FichaDaEmpresa({ companyId }: { companyId: string }) {
               ))}
             </div>
             <p className="text-[12px] text-muted-foreground">
-              Datas de negócios vindos do RD mostram o dia original no RD. A data de importação aparece
-              só quando é outro dia.
+              Datas de negócios vindos do RD mostram o dia original no RD. A data de importação
+              aparece só quando é outro dia.
             </p>
             {(filtroAtv === "tudo" || filtroAtv === "notas") && registrarBloco}
             {filtroAtv === "whatsapp" && <ConversasWhatsappDaEmpresa companyId={companyId} />}
@@ -905,9 +1091,13 @@ export function FichaDaEmpresa({ companyId }: { companyId: string }) {
                     <li key={m.id} className="border-b pb-2 text-[13px]">
                       <div className="flex justify-between gap-3">
                         <p className="font-medium">{m.titulo}</p>
-                        <span className="text-[12px] text-muted-foreground">{dataHoraBr(m.quando)}</span>
+                        <span className="text-[12px] text-muted-foreground">
+                          {dataHoraBr(m.quando)}
+                        </span>
                       </div>
-                      {m.detalhe ? <p className="text-[12px] text-muted-foreground">{m.detalhe}</p> : null}
+                      {m.detalhe ? (
+                        <p className="text-[12px] text-muted-foreground">{m.detalhe}</p>
+                      ) : null}
                     </li>
                   ))}
               </ul>
@@ -918,7 +1108,11 @@ export function FichaDaEmpresa({ companyId }: { companyId: string }) {
         {aba === "vendas" && (
           <div className="space-y-4">
             <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
-              <Kpi rotulo="Total vendido" valor={formatarValorContrato(totalVendido)} detalhe="ganhos, sem arquivado e sem exemplo" />
+              <Kpi
+                rotulo="Total vendido"
+                valor={formatarValorContrato(totalVendido)}
+                detalhe="ganhos, sem arquivado e sem exemplo"
+              />
               <Kpi rotulo="Vendas" valor={String(ganhos.length)} />
               <Kpi
                 rotulo="Ticket médio"
@@ -948,12 +1142,17 @@ export function FichaDaEmpresa({ companyId }: { companyId: string }) {
                   </thead>
                   <tbody>
                     {ganhos.map((n) => {
-                      const fechado = dataFechamentoDoNegocio(datas(n)) ?? dataCriacaoDoNegocio(datas(n));
+                      const fechado =
+                        dataFechamentoDoNegocio(datas(n)) ?? dataCriacaoDoNegocio(datas(n));
                       return (
                         <tr key={n.id}>
                           <td>{dataBr(fechado)}</td>
                           <td>
-                            <Link to="/negocio/$id" params={{ id: n.id }} className="text-primary hover:underline">
+                            <Link
+                              to="/negocio/$id"
+                              params={{ id: n.id }}
+                              className="text-primary hover:underline"
+                            >
                               {n.nome}
                             </Link>
                           </td>
@@ -967,15 +1166,17 @@ export function FichaDaEmpresa({ companyId }: { companyId: string }) {
                       <td colSpan={2} className="text-right text-[12px]">
                         Total vendido
                       </td>
-                      <td className="text-right font-semibold">{formatarValorContrato(totalVendido)}</td>
+                      <td className="text-right font-semibold">
+                        {formatarValorContrato(totalVendido)}
+                      </td>
                     </tr>
                   </tfoot>
                 </table>
               )}
             </CartaoAberto>
             <p className="rounded-lg border border-dashed p-3 text-[12px] text-muted-foreground">
-              Faturamento chega depois. Esta lista é dos negócios ganhos no RD e o total é o mesmo de
-              “valor total já vendido”.
+              Faturamento chega depois. Esta lista é dos negócios ganhos no RD e o total é o mesmo
+              de “valor total já vendido”.
             </p>
           </div>
         )}
@@ -986,8 +1187,8 @@ export function FichaDaEmpresa({ companyId }: { companyId: string }) {
               <div className="flex items-start gap-2 text-[13px] text-muted-foreground">
                 <LifeBuoy className="mt-0.5 h-4 w-4 shrink-0" />
                 <p>
-                  Ainda não é cliente. Saúde, sinaleira, contrato, tarefas e analistas do CS aparecem
-                  aqui quando a empresa virar cliente.
+                  Ainda não é cliente. Saúde, sinaleira, contrato, tarefas e analistas do CS
+                  aparecem aqui quando a empresa virar cliente.
                 </p>
               </div>
             </CartaoAberto>

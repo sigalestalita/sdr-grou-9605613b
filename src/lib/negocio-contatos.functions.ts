@@ -352,3 +352,88 @@ export const removerContatoDoNegocio = createServerFn({ method: "POST" })
     );
     return { ok: true };
   });
+
+/**
+ * Novo contato direto na ficha da empresa (aba Contatos). Mesmo e-mail já
+ * cadastrado não duplica: sem empresa, o contato passa para esta; em outra
+ * empresa, avisa e não mexe (trocar de empresa é decisão de quem cuida dela).
+ * O responsável começa como o dono da empresa.
+ */
+export const novoContatoNaEmpresa = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) =>
+    z
+      .object({
+        companyId: z.string().uuid(),
+        nome: z.string().trim().min(2).max(160),
+        cargo: z.string().trim().max(160).optional(),
+        email: z.string().trim().email().max(200).optional().or(z.literal("")),
+        telefone: z.string().trim().max(40).optional(),
+      })
+      .parse(d),
+  )
+  .handler(async ({ data, context }) => {
+    const db = context.supabase as Db;
+    const { data: empresa } = await db
+      .from("companies")
+      .select("id, owner_user_id")
+      .eq("id", data.companyId)
+      .maybeSingle();
+    if (!empresa) throw new Error("Empresa não encontrada");
+    const email = data.email ? data.email.toLowerCase() : null;
+
+    if (email) {
+      const { data: existe } = await db
+        .from("contacts")
+        .select("id, company_id, nome, companies:company_id(nome)")
+        .ilike("email", semCuringa(email))
+        .limit(1)
+        .maybeSingle();
+      if (existe) {
+        if (existe.company_id === data.companyId)
+          return { contactId: existe.id as string, situacao: "ja_na_empresa" as const };
+        if (existe.company_id) {
+          const outra = (existe.companies as { nome?: string } | null)?.nome ?? "outra empresa";
+          throw new Error(
+            `Este e-mail já é de ${existe.nome || "um contato"}, da empresa ${outra}.`,
+          );
+        }
+        await db
+          .from("contacts")
+          .update({ company_id: data.companyId, ativo: true })
+          .eq("id", existe.id);
+        await db
+          .from("company_contacts")
+          .upsert(
+            { company_id: data.companyId, contact_id: existe.id },
+            { onConflict: "company_id,contact_id", ignoreDuplicates: true },
+          );
+        return { contactId: existe.id as string, situacao: "ligado" as const };
+      }
+    }
+
+    const { data: novo, error } = await db
+      .from("contacts")
+      .insert({
+        nome: data.nome,
+        cargo: data.cargo || null,
+        email,
+        emails: email ? [email] : [],
+        telefone: data.telefone || null,
+        phones: data.telefone ? [data.telefone] : [],
+        company_id: data.companyId,
+        owner_user_id: empresa.owner_user_id ?? null,
+        created_by: context.userId,
+        provenance: { origem: "empresa" },
+      })
+      .select("id")
+      .single();
+    if (error) throw new Error(`Contato: ${error.message}`);
+    await db
+      .from("company_contacts")
+      .upsert(
+        { company_id: data.companyId, contact_id: novo.id },
+        { onConflict: "company_id,contact_id", ignoreDuplicates: true },
+      );
+    return { contactId: novo.id as string, situacao: "criado" as const };
+  });
