@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { Calculator } from "lucide-react";
 import { dividirNegocio, proposta, totalItem } from "@/lib/catalogo/itens";
@@ -52,77 +52,21 @@ export function ItensNegocio({ dealId, editavel }: { dealId: string; editavel: b
       />
 
       {itens.linhas.length > 0 && (
-        <dl className="space-y-1 border-t pt-2 text-[13px]">
-          <div className="flex justify-between">
-            <dt className="text-muted-foreground">Valor total</dt>
-            <dd className="tabular-nums">{moedaComCentavos(conta.total)}</dd>
-          </div>
-          <div className="flex items-center justify-between gap-2">
-            <dt className="text-muted-foreground">Impostos retidos</dt>
-            <dd className="flex items-center gap-1">
-              {editavel && itens.retencaoPct > 0 && (
-                <button
-                  type="button"
-                  className="text-[11px] text-muted-foreground hover:text-foreground"
-                  onClick={() =>
-                    setImpostos(
-                      numeroDeCentavos(centavosDeNumero((conta.total * itens.retencaoPct) / 100)),
-                    )
-                  }
-                >
-                  {itens.retencaoPct.toLocaleString("pt-BR")}% da política
-                </button>
-              )}
-              <CurrencyInput
-                className="h-7 w-36"
-                align="right"
-                value={impostos}
-                vazio="nulo"
-                disabled={!editavel}
-                onValueChange={setImpostos}
-                title="Impostos retidos"
-                placeholder="0,00"
-              />
-            </dd>
-          </div>
-          {editavel && (
-            <div className="space-y-1 rounded-md border border-dashed px-2.5 py-2">
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                className="h-8 w-full"
-                disabled={sujo}
-                title={sujo ? "Salve os itens antes de calcular" : undefined}
-                onClick={() => setCalculando(true)}
-              >
-                <Calculator className="mr-1.5 h-3.5 w-3.5" /> Calculadora de impostos
-              </Button>
-              <p className="text-[11px] leading-snug text-muted-foreground">
-                {sujo
-                  ? "Salve os itens antes de calcular."
-                  : itens.calculoImpostos
-                    ? `Último cálculo em ${new Date(itens.calculoImpostos.em).toLocaleDateString("pt-BR")}: ${[
-                        itens.calculoImpostos.tipoPessoa,
-                        itens.calculoImpostos.regime,
-                        itens.calculoImpostos.municipio,
-                      ]
-                        .filter(Boolean)
-                        .join(" · ")}.`
-                    : "Retenções pelo CNPJ, regime e município do cliente; ou parta do valor líquido que ele quer pagar."}
-              </p>
+        <ContaDaProposta
+          itens={itens}
+          impostos={impostos}
+          onImpostos={setImpostos}
+          editavel={editavel}
+          calcularBloqueado={sujo}
+          onCalcular={() => setCalculando(true)}
+          rodape={
+            <div className="flex justify-between pt-1 text-[11px] text-muted-foreground">
+              <span>Produto {moedaComCentavos(divisao.produto)}</span>
+              <span>Serviço {moedaComCentavos(divisao.servico)}</span>
+              {divisao.semTipo > 0 && <span>Sem tipo {moedaComCentavos(divisao.semTipo)}</span>}
             </div>
-          )}
-          <div className="flex justify-between font-medium">
-            <dt>Valor final</dt>
-            <dd className="tabular-nums">{moedaComCentavos(conta.final)}</dd>
-          </div>
-          <div className="flex justify-between pt-1 text-[11px] text-muted-foreground">
-            <span>Produto {moedaComCentavos(divisao.produto)}</span>
-            <span>Serviço {moedaComCentavos(divisao.servico)}</span>
-            {divisao.semTipo > 0 && <span>Sem tipo {moedaComCentavos(divisao.semTipo)}</span>}
-          </div>
-        </dl>
+          }
+        />
       )}
 
       {editavel && sujo && (
@@ -147,5 +91,107 @@ export function ItensNegocio({ dealId, editavel }: { dealId: string; editavel: b
         />
       )}
     </section>
+  );
+}
+
+type ItensDoNegocio = ReturnType<typeof useItensDoNegocio>;
+
+/**
+ * A conta da proposta: valor bruto total → impostos retidos na fonte → valor
+ * total líquido, com o atalho do % da política e a calculadora de impostos.
+ * Usada no card de itens do negócio e no gerador de proposta.
+ */
+export function ContaDaProposta({
+  itens,
+  impostos,
+  onImpostos,
+  editavel,
+  calcularBloqueado,
+  textoCalcular,
+  onCalcular,
+  rodape,
+}: {
+  itens: ItensDoNegocio;
+  impostos: number | null;
+  onImpostos: (v: number | null) => void;
+  editavel: boolean;
+  /** Itens com mudança não salva: a calculadora precisa deles gravados. */
+  calcularBloqueado?: boolean;
+  /** Rótulo do botão quando o clique salva antes de calcular. */
+  textoCalcular?: string;
+  onCalcular: () => void;
+  rodape?: ReactNode;
+}) {
+  const total = itens.linhas.reduce((s, i) => s + totalItem(i), 0);
+  const conta = proposta(total, impostos);
+  return (
+    <dl className="space-y-1 border-t pt-2 text-[13px]">
+      <div className="flex justify-between">
+        <dt className="text-muted-foreground">Valor bruto total</dt>
+        <dd className="tabular-nums">{moedaComCentavos(conta.total)}</dd>
+      </div>
+      <div className="flex items-center justify-between gap-2">
+        <dt className="text-muted-foreground">Impostos retidos na fonte</dt>
+        <dd className="flex items-center gap-1">
+          {editavel && itens.retencaoPct > 0 && (
+            <button
+              type="button"
+              className="text-[11px] text-muted-foreground hover:text-foreground"
+              onClick={() =>
+                onImpostos(
+                  numeroDeCentavos(centavosDeNumero((conta.total * itens.retencaoPct) / 100)),
+                )
+              }
+            >
+              {itens.retencaoPct.toLocaleString("pt-BR")}% da política
+            </button>
+          )}
+          <CurrencyInput
+            className="h-7 w-36"
+            align="right"
+            value={impostos}
+            vazio="nulo"
+            disabled={!editavel}
+            onValueChange={onImpostos}
+            title="Impostos retidos"
+            placeholder="0,00"
+          />
+        </dd>
+      </div>
+      {editavel && (
+        <div className="space-y-1 rounded-md border border-dashed px-2.5 py-2">
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            className="h-8 w-full"
+            disabled={calcularBloqueado}
+            title={calcularBloqueado ? "Salve os itens antes de calcular" : undefined}
+            onClick={onCalcular}
+          >
+            <Calculator className="mr-1.5 h-3.5 w-3.5" />{" "}
+            {textoCalcular ?? "Calculadora de impostos"}
+          </Button>
+          <p className="text-[11px] leading-snug text-muted-foreground">
+            {calcularBloqueado
+              ? "Salve os itens antes de calcular."
+              : itens.calculoImpostos
+                ? `Último cálculo em ${new Date(itens.calculoImpostos.em).toLocaleDateString("pt-BR")}: ${[
+                    itens.calculoImpostos.tipoPessoa,
+                    itens.calculoImpostos.regime,
+                    itens.calculoImpostos.municipio,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}.`
+                : "Retenções pelo CNPJ, regime e município do cliente; ou parta do valor líquido que ele quer pagar."}
+          </p>
+        </div>
+      )}
+      <div className="flex justify-between font-medium">
+        <dt>Valor total líquido</dt>
+        <dd className="tabular-nums">{moedaComCentavos(conta.final)}</dd>
+      </div>
+      {rodape}
+    </dl>
   );
 }

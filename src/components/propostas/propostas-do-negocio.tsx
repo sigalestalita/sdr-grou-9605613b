@@ -43,9 +43,11 @@ import {
 } from "@/lib/propostas/render";
 import { propostasParaBasear } from "@/lib/propostas/basear.functions";
 import { EditorDeItens, useItensDoNegocio } from "@/components/catalogo/editor-de-itens";
+import { ContaDaProposta } from "@/components/catalogo/itens-negocio";
+import { CalculadoraImpostos } from "@/components/impostos/calculadora-impostos";
+import { proposta as contaDaProposta, totalItem } from "@/lib/catalogo/itens";
 import { CreditosDosItens } from "@/components/propostas/creditos-dos-itens";
 import { getItensNegocio } from "@/lib/catalogo.functions";
-import { totalItem } from "@/lib/catalogo/itens";
 import {
   chaveRascunhoProposta,
   diasDeValidade,
@@ -821,6 +823,22 @@ function GerarPropostaDialog({
   const [vendoValores, setVendoValores] = useState(false);
   const salvarApFn = useServerFn(salvarApresentacao);
   const itens = useItensDoNegocio(dealId, true);
+  // Impostos retidos da proposta: começam no que está salvo no negócio e
+  // podem ser ajustados aqui (à mão, % da política ou calculadora).
+  const [impostos, setImpostos] = useState<number | null>(null);
+  const [calculando, setCalculando] = useState(false);
+  useEffect(() => {
+    if (!itens.pronto) return;
+    setImpostos(itens.valorImpostos == null ? null : Number(itens.valorImpostos));
+  }, [itens.pronto, itens.valorImpostos, itens.dataUpdatedAt]);
+  const impostosDaConta = () =>
+    impostos == null
+      ? null
+      : contaDaProposta(
+          itens.linhas.reduce((s, i) => s + totalItem(i), 0),
+          impostos,
+        ).impostos;
+  const impostosMudaram = (impostos ?? null) !== (itens.valorImpostos ?? null);
   const basearFn = useServerFn(propostasParaBasear);
   const basear = useQuery({
     queryKey: ["propostas-base", dealId],
@@ -869,7 +887,7 @@ function GerarPropostaDialog({
       if (!itens.linhas.some((l) => l.nome.trim())) {
         throw new Error("Adicione ao menos um item do catálogo");
       }
-      if (itens.sujo) await itens.salvar(itens.valorImpostos);
+      if (itens.sujo || impostosMudaram) await itens.salvar(impostosDaConta());
       const comum = {
         modeloIds: modelos,
         contactId: contato || null,
@@ -967,6 +985,33 @@ function GerarPropostaDialog({
               produtos={itens.produtos}
               valorAvulso={itens.linhas.length === 0 ? itens.valor : 0}
             />
+            {itens.linhas.length > 0 && (
+              <ContaDaProposta
+                itens={itens}
+                impostos={impostos}
+                onImpostos={setImpostos}
+                editavel
+                textoCalcular={
+                  itens.sujo || impostosMudaram
+                    ? "Salvar itens e calcular impostos"
+                    : "Calculadora de impostos"
+                }
+                onCalcular={() => {
+                  if (!itens.sujo && !impostosMudaram) return setCalculando(true);
+                  itens
+                    .salvar(impostosDaConta())
+                    .then(() => setCalculando(true))
+                    .catch((e) => toast.error(e instanceof Error ? e.message : "Erro"));
+                }}
+              />
+            )}
+            {calculando && (
+              <CalculadoraImpostos
+                dealId={dealId}
+                podeAlterarPreco={itens.podeAlterarPreco}
+                onClose={() => setCalculando(false)}
+              />
+            )}
             {!editar && (basear.data?.length ?? 0) > 0 && (
               <details className="rounded-md border px-3 py-2">
                 <summary className="cursor-pointer text-[13px]">
