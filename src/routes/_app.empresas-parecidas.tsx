@@ -86,6 +86,7 @@ function EmpresasParecidasPage() {
     "" | "Mesmo CNPJ" | "Mesmo domínio" | "Nome parecido" | "Nome contido" | "Possíveis filiais"
   >("");
   const [busca, setBusca] = useState("");
+  const [executivo, setExecutivo] = useState(""); // "" = todos · "sem" = sem dono
   const [mostrar, setMostrar] = useState(POR_PAGINA);
   const { data, isLoading, error } = useQuery({
     queryKey: ["empresas-parecidas"],
@@ -108,9 +109,17 @@ function EmpresasParecidasPage() {
                 g.motivo,
               )
             : g.motivo === motivo)) &&
-        (!q || g.empresas.some((e) => e.nome.toLowerCase().includes(q))),
+        (!q || g.empresas.some((e) => e.nome.toLowerCase().includes(q))) &&
+        (!executivo ||
+          g.empresas.some((e) => (executivo === "sem" ? !e.donoId : e.donoId === executivo))),
     );
-  }, [data, motivo, busca]);
+  }, [data, motivo, busca, executivo]);
+  const executivos = useMemo(() => {
+    const m = new Map<string, string>();
+    for (const g of data ?? [])
+      for (const e of g.empresas) if (e.donoId && e.donoNome) m.set(e.donoId, e.donoNome);
+    return [...m.entries()].sort((a, b) => a[1].localeCompare(b[1], "pt-BR"));
+  }, [data]);
   const contagem = (m: string) =>
     (data ?? []).filter((g) =>
       m === "Possíveis filiais"
@@ -207,7 +216,24 @@ function EmpresasParecidasPage() {
                 {m || "Todos"} {data ? `(${m ? contagem(m) : data.length})` : ""}
               </Button>
             ))}
-            <div className="relative ml-auto">
+            <select
+              value={executivo}
+              onChange={(e) => {
+                setExecutivo(e.target.value);
+                setMostrar(POR_PAGINA);
+              }}
+              aria-label="Filtrar por executivo"
+              className="ml-auto h-8 rounded-md border bg-background px-2 text-[13px]"
+            >
+              <option value="">Todos os executivos</option>
+              {executivos.map(([id, nome]) => (
+                <option key={id} value={id}>
+                  {nome}
+                </option>
+              ))}
+              <option value="sem">Sem dono</option>
+            </select>
+            <div className="relative">
               <Search className="absolute left-2 top-2 h-4 w-4 text-muted-foreground" />
               <Input
                 value={busca}
@@ -401,6 +427,8 @@ function CartaoGrupo({ g, gestao }: { g: GrupoDeParecidas; gestao: boolean }) {
                 </p>
                 <p className="truncate text-[11px] text-muted-foreground">
                   {[e.cnpj, e.dominio, e.local].filter(Boolean).join(" · ") || "sem CNPJ e domínio"}
+                  {" · "}
+                  {e.donoNome ? `dono: ${e.donoNome}` : "sem dono"}
                 </p>
               </div>
               <span className="text-[11px] tabular-nums text-muted-foreground">

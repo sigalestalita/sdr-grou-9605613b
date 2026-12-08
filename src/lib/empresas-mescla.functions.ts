@@ -111,6 +111,9 @@ export type EmpresaParecida = {
   maeNome: string | null;
   /** Quantas filiais já tem. */
   filiais: number;
+  /** Dono da empresa (executivo), para filtrar a revisão por carteira. */
+  donoId: string | null;
+  donoNome: string | null;
 };
 
 export type GrupoDeParecidas = { grupo: string; motivo: string; empresas: EmpresaParecida[] };
@@ -145,7 +148,39 @@ export const listarEmpresasParecidas = createServerFn({ method: "GET" })
         maeId: (r.mae_id as string) ?? null,
         maeNome: (r.mae_nome as string) ?? null,
         filiais: Number(r.filiais ?? 0),
+        donoId: null,
+        donoNome: null,
       });
+    }
+    // Dono de cada empresa (a função do banco não traz): em lotes, para o filtro por executivo.
+    const todas = [...grupos.values()].flatMap((g) => g.empresas);
+    const ids = [...new Set(todas.map((e) => e.id))];
+    const dono = new Map<string, string | null>();
+    for (let i = 0; i < ids.length; i += 300) {
+      const { data: cs } = await solto(context.supabase)
+        .from("companies")
+        .select("id, owner_user_id")
+        .in("id", ids.slice(i, i + 300));
+      for (const c of (cs ?? []) as Array<{ id: string; owner_user_id: string | null }>)
+        dono.set(c.id, c.owner_user_id);
+    }
+    const donos = [...new Set([...dono.values()].filter((v): v is string => !!v))];
+    const nomes = new Map<string, string>();
+    if (donos.length) {
+      const { data: ps } = await solto(context.supabase)
+        .from("profiles")
+        .select("id, full_name, email")
+        .in("id", donos);
+      for (const p of (ps ?? []) as Array<{
+        id: string;
+        full_name: string | null;
+        email: string | null;
+      }>)
+        nomes.set(p.id, p.full_name || p.email || "Sem nome");
+    }
+    for (const e of todas) {
+      e.donoId = dono.get(e.id) ?? null;
+      e.donoNome = e.donoId ? (nomes.get(e.donoId) ?? null) : null;
     }
     return [...grupos.values()];
   });

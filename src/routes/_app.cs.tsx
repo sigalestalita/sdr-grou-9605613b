@@ -513,7 +513,7 @@ export function CsPage() {
     setViewId(v.id);
     setFilters({ ...EMPTY, ...v.filters });
   };
-  const semBusca = (f: Filters) => ({ ...f, q: "" });
+  // A busca entra na visão: dá para salvar a carteira de uma empresa ou de uma rede (ex.: "Sicredi").
   const comAviso = async (fn: () => Promise<unknown>, ok: string) => {
     try {
       await fn();
@@ -526,7 +526,7 @@ export function CsPage() {
     const label = window.prompt("Nome da nova visão (com os filtros atuais)");
     if (!label?.trim()) return;
     void comAviso(async () => {
-      const id = await savedViews.addView(label.trim().slice(0, 60), semBusca(filters));
+      const id = await savedViews.addView(label.trim().slice(0, 60), filters);
       if (id) setViewId(id);
     }, "Visão criada");
   };
@@ -537,7 +537,7 @@ export function CsPage() {
     void comAviso(() => savedViews.renameView(id, label.trim().slice(0, 60)), "Visão renomeada");
   };
   const saveFilters = (id: string) =>
-    void comAviso(() => savedViews.updateView(id, semBusca(filters)), "Filtros salvos na visão");
+    void comAviso(() => savedViews.updateView(id, filters), "Filtros salvos na visão");
   const duplicateView = (id: string) => {
     const v = savedViews.views.find((x) => x.id === id);
     if (!v) return;
