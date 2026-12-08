@@ -14,7 +14,8 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/components/ui/resizable";
+import { passaNoFiltroDePapel, type FiltroDePapel } from "@/lib/whatsapp/papel-da-conversa";
+import { MarcarPapel } from "@/components/whatsapp/papel-da-conversa-ui";
 import {
   Sheet,
   SheetContent,
@@ -125,6 +126,7 @@ export function WhatsappInbox({
   const [busca, setBusca] = useState("");
   const [ordenacao, setOrdenacao] = useState<Ordenacao>("recentes");
   const [atendente, setAtendente] = useState<QuemAtende | null>(null);
+  const [papelFiltro, setPapelFiltro] = useState<FiltroDePapel>("trabalho");
   const [recolhido, setRecolhido] = useState(trilhoInicial ?? true);
   const [trilhoAberto, setTrilhoAberto] = useState(false);
   const [painel, setPainel] = useState(false);
@@ -180,8 +182,11 @@ export function WhatsappInbox({
   const buscadas = conversas.filter((c) => casaBusca(c, busca));
   const contagem = contagens(buscadas, userId);
   const pontos = contagemPorQuem(buscadas);
-  const naVista = buscadas.filter(
+  const naCaixaAtual = buscadas.filter(
     (c) => naCaixa(c, caixa, userId) && (!atendente || c.quem === atendente),
+  );
+  const naVista = naCaixaAtual.filter(
+    (c) => passaNoFiltroDePapel(c.papel, papelFiltro) || c.id === selecionada,
   );
   const qtdNaoLidas = naVista.filter((c) => c.naoLidas > 0).length;
   const visiveis = ordenarConversas(
@@ -295,6 +300,9 @@ export function WhatsappInbox({
       carregando={!demonstracao && isLoading}
       onAbrirFiltros={estreito ? () => setTrilhoAberto(true) : undefined}
       mostrarCaixaAtual={!demonstracao}
+      paraContar={naCaixaAtual}
+      papelFiltro={papelFiltro}
+      onPapelFiltro={setPapelFiltro}
     />
   );
 
@@ -330,7 +338,18 @@ export function WhatsappInbox({
                 setVirarAberto(true);
               }
         }
-        acoesExtras={config.acoesExtras?.(atual)}
+        acoesExtras={
+          <>
+            {!demonstracao && (
+              <MarcarPapel
+                conversationId={atual.id}
+                papel={atual.papel}
+                manual={atual.papelManual ? atual.papel : null}
+              />
+            )}
+            {config.acoesExtras?.(atual)}
+          </>
+        }
         ancoraIa={renderMiolo ? undefined : setAncoraIa}
       />
       <div className="min-h-0 flex-1">
@@ -364,15 +383,13 @@ export function WhatsappInbox({
         {estreito ? (
           <div className="min-w-0 flex-1">{selecionada ? conversa : lista}</div>
         ) : (
-          <ResizablePanelGroup className="min-w-0 flex-1">
-            <ResizablePanel defaultSize="34%" minSize="24%" className="min-w-0">
-              <div className="h-full min-h-0">{lista}</div>
-            </ResizablePanel>
-            <ResizableHandle withHandle />
-            <ResizablePanel defaultSize="66%" minSize="36%" className="min-w-0">
-              <div className="h-full min-h-0">{conversa}</div>
-            </ResizablePanel>
-          </ResizablePanelGroup>
+          <>
+            {/* Largura fixa: a divisória não se arrasta. */}
+            <div className="h-full min-h-0 w-[340px] shrink-0 border-r border-border xl:w-[380px]">
+              {lista}
+            </div>
+            <div className="h-full min-h-0 min-w-0 flex-1">{conversa}</div>
+          </>
         )}
 
         {!estreito && painel && atual?.leadId && (
