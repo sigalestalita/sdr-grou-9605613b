@@ -6,6 +6,7 @@ import {
   valorPorCredito,
   moedaBr,
   trechos,
+  valoresLiquidos,
   type ConteudoProposta,
 } from "@/lib/propostas/render";
 
@@ -24,6 +25,7 @@ export function DocumentoProposta({
   numero?: number;
   versao?: number;
 }) {
+  const liquidos = valoresLiquidos(c);
   return (
     <article className="proposta-doc mx-auto w-full max-w-[820px] bg-white px-6 py-8 text-[13px] leading-relaxed text-[#333] sm:px-12 sm:py-10">
       <div className="h-1 w-full rounded-full" style={{ background: c.cor }} />
@@ -51,61 +53,66 @@ export function DocumentoProposta({
       <Texto texto={c.introducao} className="mt-4" />
       <Texto texto={c.condicoes} className="mt-2" />
 
-      <table className="mt-6 w-full border-collapse text-[12px]">
-        <thead>
-          <tr className="border-b border-[#ddd] text-left text-[10.5px] font-semibold uppercase tracking-wide text-[#555]">
-            <th className="py-2 pr-2">Produto ou serviço</th>
-            <th className="px-2 py-2 text-center">Qtd.</th>
-            <th className="px-2 py-2 text-right">Desconto</th>
-            <th className="px-2 py-2 text-right">Preço</th>
-            <th className="py-2 pl-2 text-right">Subtotal</th>
-          </tr>
-        </thead>
-        <tbody>
-          {c.itens.map((i, idx) => (
-            <tr key={idx} className="border-b border-[#eee] align-top">
-              <td className="py-3 pr-2 font-semibold text-[#222]">
-                {i.nome}
-                <CreditoUnitario
-                  creditos={i.creditos ?? creditosDoItem(i.nome, i.quantidade)}
-                  valor={valorPorCredito({
-                    ...i,
-                    creditos: i.creditos ?? creditosDoItem(i.nome, i.quantidade),
-                  })}
-                />
-              </td>
-              <td className="px-2 py-3 text-center tabular-nums">
-                {i.quantidade.toLocaleString("pt-BR")}
-              </td>
-              <td className="px-2 py-3 text-right tabular-nums">{i.desconto_rotulo}</td>
-              <td className="px-2 py-3 text-right tabular-nums">{moedaBr(i.valor_unitario)}</td>
-              <td className="py-3 pl-2 text-right">
-                <span className="font-semibold tabular-nums text-[#222]">
-                  {moedaBr(i.subtotal)}
-                </span>
-                <span className="block text-[11px] text-[#888]">{i.recorrencia}</span>
-              </td>
+      <div className="mt-6 overflow-x-auto">
+        <table className="w-full min-w-[560px] border-collapse text-[12px]">
+          <thead>
+            <tr className="border-b border-[#ddd] text-left text-[10.5px] font-semibold uppercase tracking-wide text-[#555]">
+              <th className="py-2 pr-2">Produto ou serviço</th>
+              <th className="px-2 py-2 text-center">Qtd.</th>
+              <th className="px-2 py-2 text-right">Desconto</th>
+              <th className="px-2 py-2 text-right">Valor unitário bruto</th>
+              <th className="px-2 py-2 text-right">Valor unitário líquido</th>
+              <th className="py-2 pl-2 text-right">Total bruto</th>
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {c.itens.map((i, idx) => (
+              <tr key={idx} className="border-b border-[#eee] align-top">
+                <td className="py-3 pr-2 font-semibold text-[#222]">
+                  {i.nome}
+                  <CreditoUnitario
+                    creditos={i.creditos ?? creditosDoItem(i.nome, i.quantidade)}
+                    valor={valorPorCredito({
+                      ...i,
+                      creditos: i.creditos ?? creditosDoItem(i.nome, i.quantidade),
+                    })}
+                  />
+                </td>
+                <td className="px-2 py-3 text-center tabular-nums">
+                  {i.quantidade.toLocaleString("pt-BR")}
+                </td>
+                <td className="px-2 py-3 text-right tabular-nums">{i.desconto_rotulo}</td>
+                <td className="px-2 py-3 text-right tabular-nums">{moedaBr(i.valor_unitario)}</td>
+                <td className="px-2 py-3 text-right tabular-nums">
+                  {moedaBr(liquidos[idx].unitario)}
+                </td>
+                <td className="py-3 pl-2 text-right">
+                  <span className="font-semibold tabular-nums text-[#222]">
+                    {moedaBr(i.subtotal)}
+                  </span>
+                  <span className="block text-[11px] text-[#888]">{i.recorrencia}</span>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
 
       <div className="mt-4 space-y-1 rounded-lg bg-[#f2f3f5] px-5 py-4">
         {c.totais.desconto > 0 && (
           <Linha rotulo="Descontos" valor={`− ${moedaBr(c.totais.desconto)}`} />
         )}
-        <div className="flex items-center justify-between">
-          <span className="text-[15px] font-bold text-[#1a1a1a]">Valor total do pedido</span>
+        <Linha rotulo="Valor bruto total" valor={moedaBr(c.totais.total)} />
+        <Linha
+          rotulo="Impostos retidos na fonte"
+          valor={c.totais.impostos > 0 ? `− ${moedaBr(c.totais.impostos)}` : moedaBr(0)}
+        />
+        <div className="flex items-center justify-between border-t border-[#dcdee3] pt-2">
+          <span className="text-[15px] font-bold text-[#1a1a1a]">Valor total líquido</span>
           <span className="text-[15px] font-bold tabular-nums text-[#1a1a1a]">
-            {moedaBr(c.totais.total)}
+            {moedaBr(c.totais.final)}
           </span>
         </div>
-        {c.totais.impostos > 0 && (
-          <>
-            <Linha rotulo="Impostos retidos na fonte" valor={`− ${moedaBr(c.totais.impostos)}`} />
-            <Linha rotulo="Valor líquido" valor={moedaBr(c.totais.final)} />
-          </>
-        )}
       </div>
 
       {c.secoes.map((s, i) => (

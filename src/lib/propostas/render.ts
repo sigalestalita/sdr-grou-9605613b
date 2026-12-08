@@ -113,6 +113,8 @@ export const VARIAVEIS: Array<{ chave: string; descricao: string }> = [
   { chave: "data", descricao: "Data de emissão" },
   { chave: "valor_total", descricao: "Valor total do pedido" },
   { chave: "valor_final", descricao: "Valor final (após impostos)" },
+  { chave: "valor_bruto", descricao: "Valor bruto total (antes dos impostos retidos)" },
+  { chave: "valor_liquido", descricao: "Valor total líquido (após impostos retidos)" },
 ];
 
 const centavos = (v: number) => Math.round(v * 100) / 100;
@@ -256,6 +258,8 @@ export function montarConteudo(modelos: ModeloTexto[], d: DadosProposta): Conteu
     data: dataBr(d.hoje),
     valor_total: moedaBr(total),
     valor_final: moedaBr(centavos(total - impostos)),
+    valor_bruto: moedaBr(total),
+    valor_liquido: moedaBr(centavos(total - impostos)),
   };
   const t = (s: string) => trocarVariaveis(s, valores);
 
@@ -328,6 +332,31 @@ export function alinharCreditos(
     usados.add(j);
     return editados[j];
   });
+}
+
+/**
+ * Valor líquido de cada item: os impostos retidos na fonte são repartidos
+ * entre os itens na proporção do total bruto de cada um. Os centavos que a
+ * divisão deixa vão para o maior item, para a soma bater com o total líquido.
+ * Calculado na hora a partir do conteúdo congelado, então vale também para
+ * propostas emitidas antes desta coluna existir.
+ */
+export function valoresLiquidos(c: {
+  itens: Array<Pick<ItemProposta, "quantidade" | "subtotal">>;
+  totais: Pick<ConteudoProposta["totais"], "total" | "final">;
+}): Array<{ unitario: number; total: number }> {
+  const { total, final } = c.totais;
+  const fator = total > 0 ? final / total : 1;
+  const tot = c.itens.map((i) => centavos(i.subtotal * fator));
+  const sobra = centavos(final - tot.reduce((a, b) => a + b, 0));
+  if (sobra !== 0 && tot.length) {
+    const maior = c.itens.reduce((m, i, k) => (i.subtotal > c.itens[m].subtotal ? k : m), 0);
+    tot[maior] = centavos(tot[maior] + sobra);
+  }
+  return c.itens.map((i, k) => ({
+    unitario: i.quantidade > 0 ? centavos(tot[k] / i.quantidade) : tot[k],
+    total: tot[k],
+  }));
 }
 
 /** Valor por crédito mostrado: o escrito à mão, ou subtotal ÷ créditos. */

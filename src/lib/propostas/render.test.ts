@@ -11,6 +11,7 @@ import {
   trocarVariaveis,
   variaveisDesconhecidas,
   type ModeloTexto,
+  valoresLiquidos,
 } from "./render";
 import { descontoItem, totalItem } from "@/lib/catalogo/itens";
 
@@ -182,5 +183,27 @@ describe("créditos da tabela 2026 e editados", () => {
     expect(ed[1]).toBeNull();
     expect(valorPorCredito({ subtotal: 9702, creditos: 50 })).toBeCloseTo(194.04);
     expect(valorPorCredito({ subtotal: 9702, creditos: 50, valor_credito: 150 })).toBe(150);
+  });
+});
+
+describe("valoresLiquidos", () => {
+  it("reparte os impostos retidos na proporção de cada item e fecha no total líquido", () => {
+    const r = valoresLiquidos({
+      itens: [
+        { quantidade: 1, subtotal: 9702 },
+        { quantidade: 3, subtotal: 3000 },
+      ],
+      totais: { total: 12702, final: 11400 },
+    });
+    expect(r[0].total + r[1].total).toBeCloseTo(11400, 2);
+    expect(r[0].total).toBeCloseTo(8707.51, 2);
+    expect(r[1].unitario).toBeCloseTo(897.5, 2);
+  });
+  it("sem impostos, líquido = bruto", () => {
+    const r = valoresLiquidos({
+      itens: [{ quantidade: 2, subtotal: 500 }],
+      totais: { total: 500, final: 500 },
+    });
+    expect(r).toEqual([{ unitario: 250, total: 500 }]);
   });
 });
