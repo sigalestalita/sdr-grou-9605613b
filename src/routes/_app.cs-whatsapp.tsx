@@ -9,6 +9,13 @@ import { useCaixaAoVivo } from "@/lib/whatsapp/caixa-ao-vivo.realtime";
 import { AbrirTicketDaConversa } from "@/components/cs/abrir-ticket-da-conversa";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
+import { FiltroPapel, MarcarPapel, SeloPapel } from "@/components/whatsapp/papel-da-conversa-ui";
+import {
+  passaNoFiltroDePapel,
+  papelManualValido,
+  type FiltroDePapel,
+  type Papel,
+} from "@/lib/whatsapp/papel-da-conversa";
 
 export const Route = createFileRoute("/_app/cs-whatsapp")({
   component: CsWhatsappPage,
@@ -27,6 +34,7 @@ function CsWhatsappPage() {
   useCaixaAoVivo("cs");
   const [busca, setBusca] = useState("");
   const [selecionada, setSelecionada] = useState<string | null>(null);
+  const [papelFiltro, setPapelFiltro] = useState<FiltroDePapel>("trabalho");
 
   const { data, isLoading } = useQuery({
     queryKey: ["cs-conversas", busca],
@@ -36,6 +44,10 @@ function CsWhatsappPage() {
 
   const conversas = data?.conversations ?? [];
   const atual = conversas.find((c) => c.id === selecionada) ?? null;
+  const papelDe = (c: unknown) => (c as { papel?: Papel | null }).papel ?? null;
+  const naLista = conversas.filter(
+    (c) => passaNoFiltroDePapel(papelDe(c), papelFiltro) || c.id === selecionada,
+  );
 
   return (
     <div className="flex h-full min-h-0">
@@ -63,6 +75,11 @@ function CsWhatsappPage() {
             placeholder="Buscar cliente ou mensagem…"
             className="h-8 text-xs"
           />
+          <FiltroPapel
+            conversas={conversas.map((c) => ({ papel: papelDe(c) }))}
+            valor={papelFiltro}
+            onChange={setPapelFiltro}
+          />
         </div>
 
         <div className="min-h-0 flex-1 overflow-y-auto">
@@ -73,7 +90,7 @@ function CsWhatsappPage() {
               SDR para cá automaticamente, já no nome de quem cuida da conta.
             </p>
           )}
-          {conversas.map((c) => {
+          {naLista.map((c) => {
             const lead = c.leads as { name?: string | null; company_name?: string | null } | null;
             return (
               <button
@@ -100,6 +117,12 @@ function CsWhatsappPage() {
                 <p className="mt-0.5 truncate text-[11px] text-muted-foreground">
                   {c.last_preview ?? "—"}
                 </p>
+                <div className="mt-1">
+                  <SeloPapel
+                    papel={papelDe(c)}
+                    manual={papelManualValido((c as { papel_manual?: string | null }).papel_manual)}
+                  />
+                </div>
               </button>
             );
           })}
@@ -109,18 +132,25 @@ function CsWhatsappPage() {
       <div className="min-w-0 flex-1">
         {atual ? (
           <div className="flex h-full min-h-0 flex-col">
-            {(atual as { client_uid?: string | null }).client_uid && (
-              <div className="flex items-center justify-end gap-2 border-b border-border px-3 py-1.5">
-                <span className="mr-auto truncate text-[12px] text-muted-foreground">
-                  Pedido de suporte? Vira ticket ligado a esta conversa.
-                </span>
+            <div className="flex items-center justify-end gap-2 border-b border-border px-3 py-1.5">
+              <span className="mr-auto truncate text-[12px] text-muted-foreground">
+                {(atual as { client_uid?: string | null }).client_uid
+                  ? "Pedido de suporte? Vira ticket ligado a esta conversa."
+                  : ""}
+              </span>
+              <MarcarPapel
+                conversationId={atual.id}
+                papel={papelDe(atual)}
+                manual={(atual as { papel_manual?: string | null }).papel_manual}
+              />
+              {(atual as { client_uid?: string | null }).client_uid && (
                 <AbrirTicketDaConversa
                   conversationId={atual.id}
                   clientUid={(atual as { client_uid: string }).client_uid}
                   sugestao={atual.last_preview}
                 />
-              </div>
-            )}
+              )}
+            </div>
             <div className="min-h-0 flex-1">
               <ConversationView conversationId={atual.id} />
             </div>

@@ -54,7 +54,7 @@ export const listConversations = createServerFn({ method: "GET" })
       supabase
         .from("whatsapp_conversations")
         .select(
-          "*, leads:lead_id(id,name,company_name,email,phone,priority,stage_id,assigned_to,lead_type,company_size), contato:contact_id(name,phone)",
+          "*, leads:lead_id(id,name,company_name,email,phone,priority,stage_id,assigned_to,lead_type,company_size), contato:contact_id(name,phone,phone_key)",
         )
         .order("last_message_at", { ascending: false, nullsFirst: false });
     // Os filtros viram funções para a mesma consulta poder rodar em lotes de ids
@@ -255,9 +255,27 @@ export const listConversations = createServerFn({ method: "GET" })
       };
     }
 
+    /*
+     * Papel da conversa (Prospect, Cliente, Lead, Interno, Pessoal, Sem
+     * vínculo): separa a caixa de quem acumula SDR, executivo e CS. Se a
+     * leitura dos vínculos falhar, a caixa abre sem o papel em vez de quebrar.
+     */
+    let papeis = new Map<string, import("./whatsapp/papel-da-conversa").Papel>();
+    try {
+      const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+      const { papeisDasConversas } = await import("./whatsapp/papel-da-conversa.server");
+      papeis = await papeisDasConversas(
+        supabaseAdmin,
+        result as unknown as import("./whatsapp/papel-da-conversa.server").ConversaParaPapel[],
+      );
+    } catch (e) {
+      console.error("[whatsapp] papel das conversas", e);
+    }
+
     return {
       conversations: result.map((c) => ({
         ...c,
+        papel: papeis.get(c.id as string) ?? null,
         tem_mensagem_humana: comHumano.has(c.id as string),
         // Sem lead (número pessoal), o nome vem do contato do WhatsApp; sem ele, o número.
         nome_exibicao: nomeDaConversa(
@@ -1309,6 +1327,33 @@ export const setConversationStatus = createServerFn({ method: "POST" })
       .update({ status: data.status })
       .eq("id", data.conversationId);
     if (error) throw new Error(error.message);
+    return { ok: true };
+  });
+
+/**
+ * Marca à mão o papel da conversa (Lead, Prospect, Cliente, Interno, Pessoal)
+ * ou volta para o automático (null). A marca manual sempre vence a regra.
+ */
+export const marcarPapelDaConversa = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) =>
+    z
+      .object({
+        conversationId: z.string().uuid(),
+        papel: z.enum(["lead", "prospect", "cs", "interno", "pessoal"]).nullable(),
+      })
+      .parse(d),
+  )
+  .handler(async ({ data, context }) => {
+    const { supabase } = context;
+    // Pelo cliente da pessoa: só marca quem pode ver e mexer na conversa.
+    const { data: feito, error } = await supabase
+      .from("whatsapp_conversations")
+      .update({ papel_manual: data.papel })
+      .eq("id", data.conversationId)
+      .select("id");
+    if (error) throw new Error(error.message);
+    if (!feito?.length) throw new Error("Sem permissão para marcar esta conversa.");
     return { ok: true };
   });
 

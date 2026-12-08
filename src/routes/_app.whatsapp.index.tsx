@@ -38,6 +38,13 @@ import {
 } from "@/lib/whatsapp/quem-atende";
 
 import { podeVerFiltroHumanoWhatsapp } from "@/lib/uso";
+import { FiltroPapel, MarcarPapel, SeloPapel } from "@/components/whatsapp/papel-da-conversa-ui";
+import {
+  passaNoFiltroDePapel,
+  papelManualValido,
+  type FiltroDePapel,
+  type Papel,
+} from "@/lib/whatsapp/papel-da-conversa";
 const LISIANE_USER_ID = "96c713e5-af8f-48fd-b536-59c2e1879f73";
 
 export const Route = createFileRoute("/_app/whatsapp/")({
@@ -72,6 +79,8 @@ function WhatsappInbox() {
   const [pessoa, setPessoa] = useState<string>(LISIANE_USER_ID);
   const verFiltroHumano = podeVerFiltroHumanoWhatsapp(user?.email);
   const [search, setSearch] = useState("");
+  // Tipo da conversa (Prospect, Cliente, Lead...). O padrão esconde só as pessoais.
+  const [papelFiltro, setPapelFiltro] = useState<FiltroDePapel>("trabalho");
   const [selected, setSelected] = useState<string | null>(routeSearch.c ?? null);
 
   useEffect(() => {
@@ -118,6 +127,10 @@ function WhatsappInbox() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data, routeSearch.c]);
   const profiles = data?.profiles ?? [];
+  const papelDe = (c: unknown) => (c as { papel?: Papel | null }).papel ?? null;
+  const naLista = conversations.filter(
+    (c) => passaNoFiltroDePapel(papelDe(c), papelFiltro) || c.id === selected,
+  );
   const selectedConv = conversations.find((c) => c.id === selected) ?? null;
 
   const promover = useMutation({
@@ -295,6 +308,11 @@ function WhatsappInbox() {
             <input type="checkbox" checked={unread} onChange={(e) => setUnread(e.target.checked)} />
             Somente não lidas
           </label>
+          <FiltroPapel
+            conversas={conversations.map((c) => ({ papel: papelDe(c) }))}
+            valor={papelFiltro}
+            onChange={setPapelFiltro}
+          />
           <div className="text-right">
             <Link
               to="/whatsapp-v2"
@@ -308,12 +326,17 @@ function WhatsappInbox() {
 
         <div className="flex-1 overflow-y-auto">
           {isLoading && <p className="p-4 text-xs text-muted-foreground">Carregando…</p>}
+          {!isLoading && conversations.length > 0 && naLista.length === 0 && (
+            <p className="p-6 text-xs text-muted-foreground text-center">
+              Nenhuma conversa deste tipo com os filtros atuais.
+            </p>
+          )}
           {!isLoading && conversations.length === 0 && (
             <p className="p-6 text-xs text-muted-foreground text-center">
               Nenhuma conversa. Inicie uma a partir do card de um lead.
             </p>
           )}
-          {conversations.map((c) => {
+          {naLista.map((c) => {
             const lead = c.leads as {
               id: string;
               name: string | null;
@@ -362,6 +385,10 @@ function WhatsappInbox() {
                   <p className="text-xs text-muted-foreground truncate">{lead.company_name}</p>
                 )}
                 <div className="flex flex-wrap gap-1 mt-1.5">
+                  <SeloPapel
+                    papel={papelDe(c)}
+                    manual={papelManualValido((c as { papel_manual?: string | null }).papel_manual)}
+                  />
                   {(() => {
                     const estado = quemAtende({
                       status: c.status,
@@ -476,6 +503,11 @@ function WhatsappInbox() {
                   </p>
                 </div>
                 <div className="flex items-center gap-2">
+                  <MarcarPapel
+                    conversationId={selectedConv.id}
+                    papel={papelDe(selectedConv)}
+                    manual={(selectedConv as { papel_manual?: string | null }).papel_manual}
+                  />
                   <Button
                     size="sm"
                     variant={assumedByMe ? "default" : "secondary"}
