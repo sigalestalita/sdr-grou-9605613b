@@ -9,6 +9,7 @@ import {
 } from "./contato-do-card";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import fieldMap from "../../../docs/rd-field-map.json";
+import { tipoPeloSegmento } from "./tipo-pelo-segmento";
 import { faturamentoDoRd } from "./faturamento-rd";
 import { rdId, type Json, type RdCustomField } from "./rd-api.server";
 import { destinoDoFunilRd, slugDaEtapa, type DestinoRd } from "./funis";
@@ -720,6 +721,10 @@ export async function transformRdToObjects(opts?: {
       const dom = domainOf(fields.dominio ?? site);
       if (dom) fields.dominio = dom;
       if (!fields.segmento && o.segment) fields.segmento = clean(o.segment);
+      // "[Grou] Tipo do Lead" vazio no RD: segmento de consultoria de RH é consultoria.
+      const tipoDerivado =
+        fields.tipo_lead == null ? tipoPeloSegmento(fields.segmento ?? o.segment) : null;
+      if (tipoDerivado) fields.tipo_lead = tipoDerivado;
       if (!fields.cnpj && o.cnpj) fields.cnpj = digits(o.cnpj);
       if (fields.cnpj && String(fields.cnpj).length < 11) delete fields.cnpj;
       // derivados do playbook
@@ -769,6 +774,8 @@ export async function transformRdToObjects(opts?: {
           continue;
         }
         const patch = soCriar ? {} : applyWithProvenance(existing, fields);
+        if (tipoDerivado && "tipo_lead" in patch)
+          (patch.provenance as Record<string, string>).tipo_lead = "segmento";
         if (Object.keys(patch).length > 0) updates.push({ id: String(existing.id), patch });
         orgToCompany.set(key, String(existing.id));
         if (!existing.rd_org_id) {
@@ -779,6 +786,7 @@ export async function transformRdToObjects(opts?: {
       } else {
         const prov: Record<string, string> = {};
         for (const k of Object.keys(fields)) prov[k] = "rd";
+        if (tipoDerivado) prov.tipo_lead = "segmento";
         inserts.push({ ...fields, provenance: prov });
       }
     }
