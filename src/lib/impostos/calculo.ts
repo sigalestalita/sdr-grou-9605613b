@@ -452,6 +452,45 @@ export function itensParaLiquido(
   );
 }
 
+/**
+ * Conta da proposta (regra da Grou, 08/12/2026): o valor dos itens é o
+ * líquido, o valor dos serviços que a Grou quer receber. Os impostos que o
+ * cliente retém são somados por cima, calculados sobre o bruto, para que
+ * depois da retenção entre exatamente o valor dos serviços. Cliente que não
+ * retém (pelo regime, município ou classificação) fica com imposto zero.
+ * Ex.: serviços R$ 10.890,00 com 6,15% retidos → bruto R$ 11.603,63.
+ */
+export function calcularSobreLiquido(
+  itens: ItemCalculo[],
+  c: Cliente,
+  regras: RegraImposto[] = REGRAS_PADRAO,
+): Resultado & { servicos: number } {
+  const servicos = r2(itens.reduce((s, i) => s + i.bruto, 0));
+  /*
+   * Bruto de cada item = líquido ÷ (1 − alíquota retida), arredondado para
+   * cima no centavo, como o ADM faz (10.890 ÷ 0,9385 = 11.603,6227 → 11.603,63).
+   * A faixa de retenção é a do bruto aproximado (itensParaLiquido).
+   */
+  const brutos = itensParaLiquido(itens, c, regras).map((ib, k) => {
+    const liq = itens[k].bruto;
+    if (liq <= 0) return ib;
+    const aliq = calcularItem(ib, c, regras).impostos.reduce((s, x) => s + x.aliquota, 0);
+    if (aliq <= 0 || aliq >= 100) return { ...ib, bruto: liq };
+    const exato = liq / (1 - aliq / 100);
+    return { ...ib, bruto: Math.ceil(exato * 100 - 1e-6) / 100 };
+  });
+  const r = calcular(brutos, c, regras);
+  // O líquido é o valor dos serviços; o imposto é o que falta para o bruto.
+  const impostos = r2(Math.max(0, r.bruto - servicos));
+  return {
+    ...r,
+    impostos,
+    liquido: servicos,
+    aliquotaEfetiva: r.bruto > 0 ? r2((impostos / r.bruto) * 100) : 0,
+    servicos,
+  };
+}
+
 /** Regime a partir da consulta de CNPJ (BrasilAPI); Lucro Real e Isento só manual. */
 export function regimeDaReceita(r: {
   opcao_pelo_mei?: boolean | null;

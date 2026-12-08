@@ -3,15 +3,9 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
 import { Search } from "lucide-react";
+import { aplicarImpostos, consultarCnpj, dadosImpostos } from "@/lib/impostos.functions";
 import {
-  ajustarItensParaLiquido,
-  aplicarImpostos,
-  consultarCnpj,
-  dadosImpostos,
-} from "@/lib/impostos.functions";
-import {
-  calcular,
-  fatorParaLiquido,
+  calcularSobreLiquido,
   CATEGORIAS_ESPECIAIS_ISS,
   CLASSIFICACOES,
   ehPortoAlegre,
@@ -21,7 +15,6 @@ import {
 } from "@/lib/impostos/calculo";
 import { moedaBr } from "@/lib/propostas/render";
 import { Button } from "@/components/ui/button";
-import { CurrencyInput } from "@/components/ui/currency-input";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -44,11 +37,10 @@ const ROTULO = Object.fromEntries(CLASSIFICACOES.map((c) => [c.v, c.rotulo]));
 export function CalculadoraImpostos({
   dealId,
   onClose,
-  podeAlterarPreco = false,
 }: {
   dealId: string;
   onClose: () => void;
-  /** Time Administrativo ou papel admin: pode subir o valor unitário para chegar num líquido. */
+  /** Não usado: o valor dos itens já é o líquido (regra de 08/12/2026). */
   podeAlterarPreco?: boolean;
 }) {
   const qc = useQueryClient();
@@ -84,7 +76,7 @@ export function CalculadoraImpostos({
     categoriaEspecialIss: poa ? !!especial : false,
   };
   const r = useMemo(
-    () => (data ? calcular(data.itens, cliente, data.regras) : null),
+    () => (data ? calcularSobreLiquido(data.itens, cliente, data.regras) : null),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [data, tipo, regime, municipio, especial],
   );
@@ -117,34 +109,6 @@ export function CalculadoraImpostos({
     onError: (e) => toast.error(e instanceof Error ? e.message : "Erro"),
   });
 
-  // "Partir do líquido": quanto o cliente vai pagar líquido → bruto necessário.
-  const ajustarFn = useServerFn(ajustarItensParaLiquido);
-  const [liquidoPedido, setLiquidoPedido] = useState<number | null>(null);
-  const liquidoNum = liquidoPedido ?? 0;
-  const simulacao = useMemo(
-    () =>
-      data && liquidoNum > 0
-        ? fatorParaLiquido(data.itens, cliente, liquidoNum, data.regras)
-        : null,
-    [data, liquidoNum, tipo, regime, municipio, especial], // eslint-disable-line react-hooks/exhaustive-deps
-  );
-  const ajustar = useMutation({
-    mutationFn: () =>
-      ajustarFn({
-        data: { dealId, liquido: liquidoNum, cliente: { documento: doc, ...cliente } },
-      }),
-    onSuccess: (x) => {
-      toast.success(
-        `Itens ajustados: bruto ${moedaBr(x.bruto)}, impostos ${moedaBr(x.impostos)}, líquido ${moedaBr(x.liquido)}`,
-      );
-      qc.invalidateQueries({ queryKey: ["itens-negocio", dealId] });
-      qc.invalidateQueries({ queryKey: ["negocio", dealId] });
-      qc.invalidateQueries({ queryKey: ["impostos", dealId] });
-      onClose();
-    },
-    onError: (e) => toast.error(e instanceof Error ? e.message : "Erro"),
-  });
-
   const falta =
     tipo === "CNPJ" && !regime
       ? "Escolha o regime tributário"
@@ -156,9 +120,11 @@ export function CalculadoraImpostos({
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-2xl">
         <DialogHeader>
-          <DialogTitle>Impostos retidos na fonte</DialogTitle>
+          <DialogTitle>Impostos da proposta</DialogTitle>
           <DialogDescription>
-            O que o cliente retém ao pagar. Os itens já trazem a classificação fiscal do catálogo.
+            O valor dos itens é o líquido (os serviços, o que fica com a Grou). Os impostos que o
+            cliente retém são somados por cima: a nota sai com o bruto. Cliente que não retém fica
+            com imposto zero.
           </DialogDescription>
         </DialogHeader>
         {!data || !r ? (
@@ -283,67 +249,24 @@ export function CalculadoraImpostos({
 
             <dl className="space-y-1 rounded-lg bg-muted/60 p-3 text-[13px]">
               <div className="flex justify-between">
-                <dt>Bruto</dt>
-                <dd className="tabular-nums">{moedaBr(r.bruto)}</dd>
+                <dt>Valor dos serviços (líquido, fica com a Grou)</dt>
+                <dd className="tabular-nums">{moedaBr(r.liquido)}</dd>
               </div>
               {r.porImposto.map((l) => (
                 <div key={l.imposto} className="flex justify-between text-muted-foreground">
                   <dt>{l.imposto}</dt>
-                  <dd className="tabular-nums">− {moedaBr(l.valor)}</dd>
+                  <dd className="tabular-nums">+ {moedaBr(l.valor)}</dd>
                 </div>
               ))}
-              <div className="flex justify-between font-semibold">
-                <dt>Impostos retidos ({r.aliquotaEfetiva.toLocaleString("pt-BR")}%)</dt>
-                <dd className="tabular-nums">{moedaBr(r.impostos)}</dd>
+              <div className="flex justify-between">
+                <dt>Impostos ({r.aliquotaEfetiva.toLocaleString("pt-BR")}% do bruto)</dt>
+                <dd className="tabular-nums">+ {moedaBr(r.impostos)}</dd>
               </div>
               <div className="flex justify-between font-semibold">
-                <dt>Líquido a receber</dt>
-                <dd className="tabular-nums">{moedaBr(r.liquido)}</dd>
+                <dt>Valor bruto (nota fiscal)</dt>
+                <dd className="tabular-nums">{moedaBr(r.bruto)}</dd>
               </div>
             </dl>
-            <div className="space-y-2 rounded-lg border p-3 text-[13px]">
-              <p className="font-medium">Partir do valor líquido</p>
-              {podeAlterarPreco ? (
-                <>
-                  <p className="text-[12px] text-muted-foreground">
-                    Quando o cliente fixa quanto vai pagar líquido: informe o valor e o Compass
-                    calcula o bruto da proposta (os itens sobem na mesma proporção).
-                  </p>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <CurrencyInput
-                      value={liquidoPedido}
-                      vazio="nulo"
-                      onValueChange={setLiquidoPedido}
-                      placeholder="0,00"
-                      aria-label="Líquido desejado"
-                      className="h-8 w-48"
-                    />
-                    {simulacao && (
-                      <span className="text-[12px]">
-                        Bruto necessário <strong>{moedaBr(simulacao.resultado.bruto)}</strong> ·
-                        impostos {moedaBr(simulacao.resultado.impostos)} · líquido{" "}
-                        {moedaBr(simulacao.resultado.liquido)}
-                      </span>
-                    )}
-                  </div>
-                  {simulacao && (
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      disabled={!!falta || ajustar.isPending}
-                      onClick={() => ajustar.mutate()}
-                    >
-                      {ajustar.isPending ? "Ajustando…" : "Ajustar os itens para este líquido"}
-                    </Button>
-                  )}
-                </>
-              ) : (
-                <p className="text-[12px] text-muted-foreground">
-                  Subir o valor unitário para chegar num líquido é do time Administrativo ou de um
-                  admin. O preço de tabela fica travado.
-                </p>
-              )}
-            </div>
             {r.semClassificacao > 0 && (
               <p className="text-[12px] text-destructive">
                 {r.semClassificacao} item(ns) sem classificação fiscal ficaram fora do cálculo.

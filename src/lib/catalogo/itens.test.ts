@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { dividirNegocio, proposta, somarDivisoes, totalItens, type ItemNegocio } from "./itens";
+import {
+  dividirNegocio,
+  impostoPorDentro,
+  proposta,
+  somarDivisoes,
+  totalItens,
+  type ItemNegocio,
+} from "./itens";
 
 const item = (tipo: ItemNegocio["tipo"], quantidade: number, valor_unitario: number) => ({
   product_id: null,
@@ -36,10 +43,18 @@ describe("divisão produto × serviço", () => {
 });
 
 describe("proposta", () => {
-  it("total → impostos → final, sem imposto negativo nem maior que o total", () => {
-    expect(proposta(10000, 350)).toEqual({ total: 10000, impostos: 350, final: 9650 });
+  it("serviços (líquido) + impostos = bruto, sem imposto negativo", () => {
+    expect(proposta(10000, 350)).toEqual({
+      total: 10000,
+      impostos: 350,
+      bruto: 10350,
+      final: 10000,
+    });
     expect(proposta(100, -5).impostos).toBe(0);
-    expect(proposta(100, 500).final).toBe(0);
-    expect(proposta(100, null).final).toBe(100);
+    expect(proposta(100, null)).toMatchObject({ bruto: 100, final: 100 });
+  });
+  it("imposto por dentro: 10.890 com 6,15% → 713,63 (bruto 11.603,63)", () => {
+    expect(impostoPorDentro(10890, 6.15)).toBe(713.63);
+    expect(impostoPorDentro(1000, 0)).toBe(0);
   });
 });

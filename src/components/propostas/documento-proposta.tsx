@@ -6,7 +6,8 @@ import {
   valorPorCredito,
   moedaBr,
   trechos,
-  valoresLiquidos,
+  brutoDaProposta,
+  valoresDosItens,
   type ConteudoProposta,
 } from "@/lib/propostas/render";
 
@@ -25,7 +26,9 @@ export function DocumentoProposta({
   numero?: number;
   versao?: number;
 }) {
-  const liquidos = valoresLiquidos(c);
+  const valores = valoresDosItens(c);
+  // Desde 08/12/2026 os impostos somam aos serviços; as anteriores descontavam.
+  const somados = !!c.totais.impostosSomados;
   return (
     <article className="proposta-doc mx-auto w-full max-w-[820px] bg-white px-6 py-8 text-[13px] leading-relaxed text-[#333] sm:px-12 sm:py-10">
       <div className="h-1 w-full rounded-full" style={{ background: c.cor }} />
@@ -60,8 +63,8 @@ export function DocumentoProposta({
               <th className="py-2 pr-2">Produto ou serviço</th>
               <th className="px-2 py-2 text-center">Qtd.</th>
               <th className="px-2 py-2 text-right">Desconto</th>
-              <th className="px-2 py-2 text-right">Valor unitário bruto</th>
               <th className="px-2 py-2 text-right">Valor unitário líquido</th>
+              <th className="px-2 py-2 text-right">Valor unitário bruto</th>
               <th className="py-2 pl-2 text-right">Total bruto</th>
             </tr>
           </thead>
@@ -82,13 +85,15 @@ export function DocumentoProposta({
                   {i.quantidade.toLocaleString("pt-BR")}
                 </td>
                 <td className="px-2 py-3 text-right tabular-nums">{i.desconto_rotulo}</td>
-                <td className="px-2 py-3 text-right tabular-nums">{moedaBr(i.valor_unitario)}</td>
                 <td className="px-2 py-3 text-right tabular-nums">
-                  {moedaBr(liquidos[idx].unitario)}
+                  {moedaBr(valores[idx].liquidoUnit)}
+                </td>
+                <td className="px-2 py-3 text-right tabular-nums">
+                  {moedaBr(somados ? valores[idx].brutoUnit : i.valor_unitario)}
                 </td>
                 <td className="py-3 pl-2 text-right">
                   <span className="font-semibold tabular-nums text-[#222]">
-                    {moedaBr(i.subtotal)}
+                    {moedaBr(valores[idx].bruto)}
                   </span>
                   <span className="block text-[11px] text-[#888]">{i.recorrencia}</span>
                 </td>
@@ -106,7 +111,11 @@ export function DocumentoProposta({
             escolhida.
           </p>
           {c.totais.impostos > 0 && (
-            <p className="mt-1">Valores líquidos já descontam os impostos retidos na fonte.</p>
+            <p className="mt-1">
+              {somados
+                ? "Valores brutos já incluem os impostos; o líquido é o valor dos serviços."
+                : "Valores líquidos já descontam os impostos retidos na fonte."}
+            </p>
           )}
         </div>
       ) : (
@@ -114,11 +123,15 @@ export function DocumentoProposta({
           {c.totais.desconto > 0 && (
             <Linha rotulo="Descontos" valor={`− ${moedaBr(c.totais.desconto)}`} />
           )}
-          <Linha rotulo="Valor bruto total" valor={moedaBr(c.totais.total)} />
-          <Linha
-            rotulo="Impostos retidos na fonte"
-            valor={c.totais.impostos > 0 ? `− ${moedaBr(c.totais.impostos)}` : moedaBr(0)}
-          />
+          <Linha rotulo="Valor bruto total" valor={moedaBr(brutoDaProposta(c))} />
+          {somados ? (
+            <Linha rotulo="Impostos" valor={moedaBr(c.totais.impostos)} />
+          ) : (
+            <Linha
+              rotulo="Impostos retidos na fonte"
+              valor={c.totais.impostos > 0 ? `− ${moedaBr(c.totais.impostos)}` : moedaBr(0)}
+            />
+          )}
           <div className="flex items-center justify-between border-t border-[#dcdee3] pt-2">
             <span className="text-[15px] font-bold text-[#1a1a1a]">Valor total líquido</span>
             <span className="text-[15px] font-bold tabular-nums text-[#1a1a1a]">
