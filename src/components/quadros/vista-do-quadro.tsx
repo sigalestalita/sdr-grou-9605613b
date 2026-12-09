@@ -1,4 +1,4 @@
-import { useEffect, useState, type ComponentType, type MouseEvent, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Columns3, List } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ordenarLinhas, type Direcao } from "./ordenar";
@@ -34,19 +34,16 @@ export function useVistaDoQuadro(
 export function AlternarVistaDoQuadro({
   valor,
   onChange,
-  rotuloKanban = "Kanban",
-  iconeKanban: IconeKanban = Columns3,
-  ariaLabel = "Formato do quadro",
 }: {
   valor: VistaDoQuadro;
   onChange: (vista: VistaDoQuadro) => void;
-  /** Telas de cartões (não Kanban) trocam o rótulo. O valor gravado continua "kanban". */
-  rotuloKanban?: string;
-  iconeKanban?: ComponentType<{ className?: string }>;
-  ariaLabel?: string;
 }) {
   return (
-    <div className="inline-flex rounded-md border p-0.5" role="group" aria-label={ariaLabel}>
+    <div
+      className="inline-flex rounded-md border p-0.5"
+      role="group"
+      aria-label="Formato do quadro"
+    >
       <Button
         type="button"
         size="sm"
@@ -54,7 +51,7 @@ export function AlternarVistaDoQuadro({
         className="h-7 px-2 text-xs"
         onClick={() => onChange("kanban")}
       >
-        <IconeKanban className="mr-1 h-3.5 w-3.5" /> {rotuloKanban}
+        <Columns3 className="mr-1 h-3.5 w-3.5" /> Kanban
       </Button>
       <Button
         type="button"
@@ -82,16 +79,13 @@ export function TabelaDoQuadro<T extends { id: string }>({
   onAbrir,
   vazio = "Nada neste filtro.",
   selecao,
-  className,
 }: {
   linhas: T[];
   colunas: ColunaDaLista<T>[];
-  onAbrir?: (row: T, evento?: MouseEvent<HTMLTableRowElement>) => void;
+  onAbrir?: (row: T) => void;
   vazio?: string;
   /** Marca linhas para uma ação da tela (mesclar, por exemplo). O clique na caixa não abre o registro. */
   selecao?: { marcados: ReadonlySet<string>; onToggle: (row: T) => void };
-  /** Substitui a margem do quadro quando a tabela fica dentro de uma página já com padding. */
-  className?: string;
 }) {
   const [ordem, setOrdem] = useState<{ id: string; dir: Direcao } | null>(null);
   const coluna = colunas.find((c) => c.id === ordem?.id);
@@ -106,7 +100,7 @@ export function TabelaDoQuadro<T extends { id: string }>({
   }
 
   return (
-    <div className={className ?? "surface-panel mx-4 mb-4 overflow-auto"}>
+    <div className="surface-panel mx-4 mb-4 overflow-auto">
       <table data-slot="table" className="data-table">
         <thead>
           <tr>
@@ -126,7 +120,7 @@ export function TabelaDoQuadro<T extends { id: string }>({
             <tr
               key={row.id}
               className={onAbrir ? "cursor-pointer" : undefined}
-              onClick={onAbrir ? (e) => onAbrir(row, e) : undefined}
+              onClick={onAbrir ? () => onAbrir(row) : undefined}
             >
               {selecao && (
                 <td onClick={(e) => e.stopPropagation()} onAuxClick={(e) => e.stopPropagation()}>

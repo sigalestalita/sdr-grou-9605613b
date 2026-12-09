@@ -370,8 +370,3 @@ export function argumentoValido(
 export function podeAprovar(gestor: boolean, avisos: Checagem[]) {
   return gestor && !avisos.some((a) => a.nivel === "erro");
 }
-
-/** Na visão geral do gerador, só o rascunho pode ser excluído. */
-export function podeExcluirPlano(status: string) {
-  return status === "rascunho";
-}
