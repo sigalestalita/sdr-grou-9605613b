@@ -8,6 +8,8 @@ import { esc } from "@/lib/esc-html";
  */
 
 export const FATURAMENTO_EMAIL = "lauren.garcia@grougp.com.br";
+/** Cortesia também vai para quem cria o acesso no Grou Academy. */
+export const CORTESIA_EMAIL = "talita.sigales@grougp.com.br";
 
 export type ItemDaVenda = { nome: string | null; quantidade: number | null; total: number | null };
 
