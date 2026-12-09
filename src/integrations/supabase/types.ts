@@ -5809,6 +5809,8 @@ export type Database = {
           meeting_invite_uid: string | null
           meeting_qualificada_por: string | null
           meeting_realizada_em: string | null
+          meeting_remarcacoes: number
+          meeting_remarcada_em: string | null
           meeting_resultado: string | null
           meeting_temperatura: string | null
           mkt_ativo_id: string | null
@@ -5891,6 +5893,8 @@ export type Database = {
           meeting_invite_uid?: string | null
           meeting_qualificada_por?: string | null
           meeting_realizada_em?: string | null
+          meeting_remarcacoes?: number
+          meeting_remarcada_em?: string | null
           meeting_resultado?: string | null
           meeting_temperatura?: string | null
           mkt_ativo_id?: string | null
@@ -5971,6 +5975,8 @@ export type Database = {
           meeting_invite_uid?: string | null
           meeting_qualificada_por?: string | null
           meeting_realizada_em?: string | null
+          meeting_remarcacoes?: number
+          meeting_remarcada_em?: string | null
           meeting_resultado?: string | null
           meeting_temperatura?: string | null
           mkt_ativo_id?: string | null
