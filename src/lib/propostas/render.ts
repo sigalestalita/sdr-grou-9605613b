@@ -110,6 +110,8 @@ export type ConteudoProposta = {
   modelos: Array<{ id: string; nome: string; versao: number }>;
   codigosNfse: string[];
   /** Opcional: propostas antigas não têm. */
+  /** O cliente vê só os slides; o documento fica recolhido ("ver detalhes"). */
+  soApresentacao?: boolean;
   apresentacao?: Apresentacao;
   /** Texto escrito à mão nesta proposta (no lugar do texto do modelo), com as variáveis. */
   textoEditado?: { introducao?: string; condicoes?: string };
