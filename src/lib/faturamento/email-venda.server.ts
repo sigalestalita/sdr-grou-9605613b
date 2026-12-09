@@ -108,6 +108,8 @@ export async function avisarFaturamentoDaVenda(context: CtxNucleo, dealId: strin
       corpoHtml: email.corpoHtml,
       link: `/negocio/${dealId}`,
       botao: "Abrir no Compass",
+      // Sai em nome de quem registrou a venda.
+      de: { nome: txt(quemFechou?.["full_name"]), email: copia },
       ...(copia
         ? {
             // Quem já recebe como destinatário não entra de novo em cópia.

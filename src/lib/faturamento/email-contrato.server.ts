@@ -77,6 +77,8 @@ export async function enviarEmailPedidoContrato(solicitacaoId: string): Promise<
       corpoHtml: corpo,
       link: "/faturamento",
       botao: "Abrir os contratos no Compass",
+      // Sai em nome de quem pediu o contrato.
+      de: { nome: pedinte?.full_name ?? null, email: pedinte?.email ?? null },
       ...(pedinte?.email && !para.includes(pedinte.email)
         ? { cc: [pedinte.email], replyTo: pedinte.email }
         : pedinte?.email

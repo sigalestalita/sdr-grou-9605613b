@@ -9,7 +9,17 @@ import { esc } from "@/lib/esc-html";
  * ação principal.
  */
 const GATEWAY = "https://connector-gateway.lovable.dev/resend/emails";
-const FROM = "Compass Grou <sdr@grougp.com.br>";
+const FROM = "Compass Grou <compass@grougp.com.br>";
+/** Só endereços do domínio verificado podem ser remetente. */
+const DOMINIO_REMETENTE = "@grougp.com.br";
+
+/** "Nome <email>" de quem fez a ação, ou o remetente padrão do Compass. */
+export function remetente(de?: { nome?: string | null; email?: string | null } | null) {
+  const email = (de?.email ?? "").trim().toLowerCase();
+  if (!email.endsWith(DOMINIO_REMETENTE) || !/^[^\s@<>"]+@[^\s@<>"]+$/.test(email)) return FROM;
+  const nome = (de?.nome ?? "").replace(/[<>"\r\n]/g, "").trim();
+  return nome ? `${nome} <${email}>` : email;
+}
 export const APP_URL = process.env.APP_PUBLIC_URL || "https://sdr-grou.lovable.app";
 
 export { esc };
@@ -41,6 +51,8 @@ export async function enviarEmailInterno(e: {
   cc?: string[];
   /** Responder para (opcional). */
   replyTo?: string;
+  /** Sai em nome de quem fez a ação (e-mail @grougp.com.br); sem isso, do Compass. */
+  de?: { nome?: string | null; email?: string | null } | null;
 }): Promise<boolean> {
   const LOVABLE_API_KEY = process.env.LOVABLE_API_KEY;
   const RESEND_API_KEY = process.env.RESEND_API_KEY;
@@ -66,7 +78,7 @@ export async function enviarEmailInterno(e: {
         "X-Connection-Api-Key": RESEND_API_KEY,
       },
       body: JSON.stringify({
-        from: FROM,
+        from: remetente(e.de),
         to: e.para,
         subject: e.assunto.slice(0, 200),
         html,
