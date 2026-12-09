@@ -128,4 +128,3 @@
 - WhatsApp: link ?c= abre a conversa mesmo fora das 300 mais recentes do número (`incluir` em listConversations).
 - RD → contatos: contato do Compass sem id do RD é adotado pelo e-mail (src/lib/rd/contato-por-email.ts), sem criar duplicado.
 - mesclar_registros: #variable_conflict use_variable (migration 20261208120000) — o laço usa sai_id, que também é coluna de registros_mesclados.
-- Won deal → billing e-mail (replaces the RD one): `fecharNegocioNucleo` calls `avisarFaturamentoDaVenda` (`src/lib/faturamento/email-venda.server.ts`) after the win is saved; to `FATURAMENTO_EMAIL` (env override), cc/reply-to the closer, never throws, result logged as a `deal_activities` note. Subject/HTML are pure in `src/lib/faturamento/email-venda.ts` (empty field = "—", never hidden; líquido = `deals.amount`, bruto = amount + `valor_impostos`). `esc` lives in `src/lib/esc-html.ts` so pure modules can be tested without the server client.
