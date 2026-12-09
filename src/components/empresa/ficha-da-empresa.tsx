@@ -44,6 +44,7 @@ import { PoliticaFaturamentoCard } from "@/components/faturamento/politica-card"
 import { FichaCadastralCard } from "@/components/fichas/ficha-cadastral";
 import { AlternarVistaDaFicha, ModoDaFichaProvider } from "@/components/ui/cartoes";
 import { NovoNegocioButton } from "@/components/comercial/novo-negocio";
+import { BotaoNovaTarefa } from "@/components/tarefas/nova-tarefa-avulsa";
 import { novoContatoNaEmpresa } from "@/lib/negocio-contatos.functions";
 import { quadroDaFicha, type NegocioDaFicha } from "@/lib/empresa/quadro-da-ficha.functions";
 import { formatarValorContrato, valoresDoContrato } from "@/lib/empresa/valores-do-contrato";
@@ -464,6 +465,7 @@ export function FichaDaEmpresa({ companyId }: { companyId: string }) {
                 registro={{ id: e.id, nome: e.nome }}
                 ocultar={e.tipo_lead === "consultoria"}
               />
+              <BotaoNovaTarefa className="h-8" empresa={{ id: e.id, nome: e.nome }} />
               <NovoNegocioButton
                 variant="outline"
                 className="h-8"

@@ -10,6 +10,7 @@ import { valorVazio } from "@/lib/ficha/campos-vazios";
 import { TudoDaEmpresaPanel } from "@/components/empresa/tudo-da-empresa";
 import { ConversasWhatsappDaEmpresa } from "@/components/empresa/conversas-whatsapp";
 import { NovoNegocioButton } from "@/components/comercial/novo-negocio";
+import { BotaoNovaTarefa } from "@/components/tarefas/nova-tarefa-avulsa";
 import { BotaoMesclar, FaixaArquivado } from "@/components/mescla/mesclar-dialog";
 import { ResumoDaConta } from "@/components/empresa/resumo-da-conta";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -641,6 +642,10 @@ export function FichaDoCliente({ clientUid }: { clientUid: string }) {
                   Não é cliente
                 </Button>
               )}
+              <BotaoNovaTarefa
+                className="h-8"
+                empresa={companyId ? { id: companyId, nome: client.nome_empresa } : null}
+              />
               <NovoNegocioButton
                 variant="outline"
                 className="h-8"
