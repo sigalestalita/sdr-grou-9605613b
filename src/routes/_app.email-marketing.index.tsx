@@ -103,6 +103,7 @@ function CampanhasPage() {
           remetente_nome: "Grou",
           remetente_email: "marketing@grougp.com.br",
           responder_para: null,
+          responder_para_modo: "fixo",
         },
       }),
     onSuccess: (r) => navigate({ to: "/email-marketing/campanha/$id", params: { id: r.id } }),

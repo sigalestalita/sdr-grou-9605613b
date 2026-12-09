@@ -9,6 +9,7 @@ import {
   whatsappNormalizado,
   type Executivo,
 } from "./executivo";
+import { donoResolvido, modoResponderPara, replyToDoDestinatario } from "./responder-para";
 
 /*
  * Envio das campanhas de e-mail pelo Resend (conector do Lovable).
@@ -20,6 +21,9 @@ import {
  *   (app_settings.email_limite_diario; o plano gratuito do Resend aceita 100
  *   por dia, contando os e-mails automáticos do Compass) e o limite de 10
  *   chamadas por segundo. Quando acaba a lista, a campanha fica "enviada".
+ * - responder_para_modo "executivo": cada destinatário responde para o
+ *   e-mail do dono da empresa. Sem dono, vale o responder_para. "fixo"
+ *   (padrão) não muda este envio.
  */
 const GATEWAY = "https://connector-gateway.lovable.dev/resend/emails";
 const db = () => supabaseAdmin as unknown as SupabaseClient;
@@ -52,6 +56,8 @@ type Campanha = {
   remetente_nome: string;
   remetente_email: string;
   responder_para: string | null;
+  /** Ausente (coluna ainda não migrada) vale "fixo". */
+  responder_para_modo?: string | null;
   status: string;
   segmento_id: string | null;
   origem_campanha_id?: string | null;
@@ -112,7 +118,9 @@ async function executivosDosLeads(
   for (const x of (cs.data ?? []) as Row[])
     if (x.comercial_responsavel_id && !doCs.has(String(x.company_id)))
       doCs.set(String(x.company_id), String(x.comercial_responsavel_id));
-  const dono = new Map(((co.data ?? []) as Row[]).map((x) => [String(x.id), x.owner_user_id as string | null]));
+  const dono = new Map(
+    ((co.data ?? []) as Row[]).map((x) => [String(x.id), x.owner_user_id as string | null]),
+  );
   const porNome = new Map([...cadastrados.values()].map((e) => [e.nome.toLowerCase(), e.id]));
   for (const l of ls) {
     const emp = l.company_id ? String(l.company_id) : "";
@@ -125,12 +133,82 @@ async function executivosDosLeads(
   return r;
 }
 
+/**
+ * E-mail do dono da empresa de cada lead (companies.owner_user_id → profiles.email).
+ * Lead sem empresa, empresa sem dono ou dono sem e-mail não entram no mapa.
+ */
+async function emailsDosDonos(leadIds: string[]): Promise<Map<string, string>> {
+  const r = new Map<string, string>();
+  const ids = [...new Set(leadIds)];
+  if (!ids.length) return r;
+  const leadEmpresa = new Map<string, string>();
+  for (let i = 0; i < ids.length; i += 200) {
+    const { data, error } = await db()
+      .from("leads")
+      .select("id, company_id")
+      .in("id", ids.slice(i, i + 200));
+    if (error) throw new Error(error.message);
+    for (const row of (data ?? []) as Row[]) {
+      if (row.company_id) leadEmpresa.set(String(row.id), String(row.company_id));
+    }
+  }
+  const empresas = [...new Set(leadEmpresa.values())];
+  const donoDaEmpresa = new Map<string, string>();
+  for (let i = 0; i < empresas.length; i += 200) {
+    const { data, error } = await db()
+      .from("companies")
+      .select("id, owner_user_id")
+      .in("id", empresas.slice(i, i + 200));
+    if (error) throw new Error(error.message);
+    for (const row of (data ?? []) as Row[]) {
+      if (row.owner_user_id) donoDaEmpresa.set(String(row.id), String(row.owner_user_id));
+    }
+  }
+  const donos = [...new Set(donoDaEmpresa.values())];
+  const emailDoUsuario = new Map<string, string>();
+  for (let i = 0; i < donos.length; i += 200) {
+    const { data, error } = await db()
+      .from("profiles")
+      .select("id, email")
+      .in("id", donos.slice(i, i + 200));
+    if (error) throw new Error(error.message);
+    for (const row of (data ?? []) as Row[]) {
+      const email = donoResolvido(row.email as string | null);
+      if (email) emailDoUsuario.set(String(row.id), email);
+    }
+  }
+  for (const [lead, empresa] of leadEmpresa) {
+    const email = emailDoUsuario.get(donoDaEmpresa.get(empresa) ?? "");
+    if (email) r.set(lead, email);
+  }
+  return r;
+}
+
+/** Dono da empresa do contato com este e-mail, para o envio de teste. */
+async function emailDoDonoPeloEmail(email: string): Promise<string | null> {
+  const limpo = email.trim().replace(/[%_\\]/g, "");
+  if (!limpo) return null;
+  const { data, error } = await db().from("leads").select("id").ilike("email", limpo).limit(20);
+  if (error) throw new Error(error.message);
+  const ids = ((data ?? []) as Row[]).map((l) => String(l.id));
+  const donos = await emailsDosDonos(ids);
+  for (const id of ids) {
+    const achado = donos.get(id);
+    if (achado) return achado;
+  }
+  return null;
+}
+
 async function enviarUm(
   c: Campanha,
   contato: Contato,
   token: string | null,
   executivo: Executivo | null = null,
-): Promise<{ ok: true; id: string | null } | { ok: false; erro: string; status: number }> {
+  emailDoDono: string | null = null,
+): Promise<
+  | { ok: true; id: string | null; responder_para: string | null }
+  | { ok: false; erro: string; status: number }
+> {
   const { lovable, resend } = chaves();
   const urls = token ? urlsDoEnvio(token) : null;
   const r = renderEmail({
@@ -145,8 +223,13 @@ async function enviarUm(
     urlDescadastro: urls?.descadastro ?? `${PUBLIC_SITE_URL}/descadastro`,
     extras: variaveisDoExecutivo(executivo),
   });
-  // E-mail com o executivo da conta: a resposta vai para ele.
-  const responderPara = (executivo?.email && usaExecutivo(c.corpo, c.assunto, c.preheader) ? executivo.email : null) ?? c.responder_para;
+  const responderPara = replyToDoDestinatario({
+    modo: c.responder_para_modo,
+    fixo: c.responder_para,
+    emailDoDono,
+    usaVariavelExecutivo: usaExecutivo(c.corpo, c.assunto, c.preheader),
+    emailDaVariavelExecutivo: executivo?.email,
+  });
   const res = await fetch(GATEWAY, {
     method: "POST",
     headers: {
@@ -171,7 +254,7 @@ async function enviarUm(
   });
   if (!res.ok) return { ok: false, erro: (await res.text()).slice(0, 300), status: res.status };
   const j = (await res.json().catch(() => ({}))) as { id?: string };
-  return { ok: true, id: j.id ?? null };
+  return { ok: true, id: j.id ?? null, responder_para: responderPara };
 }
 
 async function lerCampanha(id: string): Promise<Campanha> {
@@ -183,13 +266,21 @@ async function lerCampanha(id: string): Promise<Campanha> {
 /** Envio de teste para um endereço (sem rastreio, assunto com [TESTE]). */
 export async function enviarTeste(campanhaId: string, para: string, nome?: string | null) {
   const c = await lerCampanha(campanhaId);
+  // O teste não tem lead. No modo executivo, procura este e-mail na base
+  // e usa o dono da empresa dele; se não achar, cai no endereço fixo.
+  const emailDoDono =
+    modoResponderPara(c.responder_para_modo) === "executivo"
+      ? await emailDoDonoPeloEmail(para)
+      : null;
   const r = await enviarUm(
     c,
     { email: para, nome: nome ?? null, empresa: "Empresa Exemplo" },
     null,
+    null,
+    emailDoDono,
   );
   if (!r.ok) throw new Error(`Resend ${r.status}: ${r.erro}`);
-  return { ok: true };
+  return { ok: true, responder_para: r.responder_para };
 }
 
 /** Monta a lista de destinatários e põe a campanha em envio. */
@@ -325,12 +416,16 @@ export async function processarFila(opts?: { tempoMaxMs?: number }) {
       .eq("status", "pendente")
       .limit(Math.min(saldo, 300));
     const lista = (pend ?? []) as Row[];
+    const modoExecutivo = modoResponderPara(c.responder_para_modo) === "executivo";
     const executivos = usaExecutivo(c.corpo, c.assunto, c.preheader)
       ? await executivosDosLeads(
           lista.map((l) => l.lead_id).filter(Boolean) as string[],
           await executivosCadastrados(),
         )
       : new Map<string, Executivo>();
+    const donos = modoExecutivo
+      ? await emailsDosDonos(lista.map((l) => l.lead_id).filter(Boolean) as string[])
+      : new Map<string, string>();
     if (!lista.length) {
       const { count } = await db()
         .from("email_envios")
@@ -372,6 +467,7 @@ export async function processarFila(opts?: { tempoMaxMs?: number }) {
             { email: String(l.email), nome: l.nome as string, empresa: l.empresa as string },
             String(l.token),
             executivos.get(String(l.lead_id)) ?? null,
+            modoExecutivo ? (donos.get(String(l.lead_id)) ?? null) : null,
           );
           if (r.ok) {
             resumo.enviados++;
@@ -379,6 +475,14 @@ export async function processarFila(opts?: { tempoMaxMs?: number }) {
               .from("email_envios")
               .update({ status: "enviado", enviado_em: new Date().toISOString(), resend_id: r.id })
               .eq("id", String(l.id));
+            // Coluna nova, à parte: se a migração ainda não rodou, o envio
+            // já ficou "enviado" e esta gravação só falha em silêncio.
+            if (modoExecutivo) {
+              await db()
+                .from("email_envios")
+                .update({ responder_para_usado: r.responder_para })
+                .eq("id", String(l.id));
+            }
           } else if (r.status === 429) {
             saldo++; // continua pendente e sai na próxima rodada
             barrado = true;
@@ -396,4 +500,44 @@ export async function processarFila(opts?: { tempoMaxMs?: number }) {
     if (saldo <= 0 || barrado || Date.now() - inicio > tempoMax) break;
   }
   return { ...resumo, saldo };
+}
+
+/**
+ * Quantos destinatários do público teriam reply-to do dono da empresa
+ * e quantos cairiam no endereço fixo. Não envia nada.
+ */
+export async function contarResponderPara(opts: {
+  segmento_id: string | null;
+  origem_campanha_id?: string | null;
+  reengajar?: "nao_abriu" | "nao_clicou" | null;
+  reengajar_ate?: string | null;
+}): Promise<{ total: number; comExecutivo: number; fallback: number }> {
+  const reengajar = !!(opts.origem_campanha_id && opts.reengajar);
+  if (!reengajar && !opts.segmento_id) return { total: 0, comExecutivo: 0, fallback: 0 };
+  const seg = reengajar
+    ? null
+    : (await db().from("email_segmentos").select("regras").eq("id", opts.segmento_id!).single())
+        .data;
+  if (!reengajar && !seg) throw new Error("Segmentação não encontrada");
+  const lista: Row[] = [];
+  const PAGINA = 1000;
+  for (let de = 0; ; de += PAGINA) {
+    const { data: pagina, error } = await (
+      reengajar
+        ? db().rpc("email_reengajamento", {
+            origem: opts.origem_campanha_id,
+            criterio: opts.reengajar,
+            ate: opts.reengajar_ate ?? null,
+          })
+        : db().rpc("email_segmento_leads", { regras: (seg as Row).regras, limite: null })
+    ).range(de, de + PAGINA - 1);
+    if (error) throw new Error(error.message);
+    const linhas = (pagina ?? []) as Row[];
+    lista.push(...linhas);
+    if (linhas.length < PAGINA) break;
+  }
+  const donos = await emailsDosDonos(lista.map((l) => l.lead_id).filter(Boolean) as string[]);
+  let comExecutivo = 0;
+  for (const l of lista) if (donos.has(String(l.lead_id))) comExecutivo++;
+  return { total: lista.length, comExecutivo, fallback: lista.length - comExecutivo };
 }
