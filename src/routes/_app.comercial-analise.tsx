@@ -1,4 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { MultiSelectPessoas } from "@/components/crm/multi-select-pessoas";
+import { useOpcoesAcumuladas } from "@/components/crm/use-opcoes-acumuladas";
+import { chaveDaSelecao } from "@/lib/filtro-multiplo";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -49,21 +52,24 @@ function AnalisePage() {
   const fn = useServerFn(getComercialAnalise);
   const [meses, setMeses] = useState("12");
   const [pipeline, setPipeline] = useState("todos");
-  const [executivo, setExecutivo] = useState("todos");
+  // Vários executivos de uma vez; vazio = todo o time.
+  const [executivos, setExecutivos] = useState<string[]>([]);
 
   const q = useQuery({
-    queryKey: ["comercial-analise", meses, pipeline, executivo],
+    queryKey: ["comercial-analise", meses, pipeline, chaveDaSelecao(executivos)],
     queryFn: () =>
       fn({
         data: {
           meses: Number(meses),
           ...(pipeline !== "todos" ? { pipelineId: pipeline } : {}),
-          ...(executivo !== "todos" ? { executivoId: executivo } : {}),
+          ...(executivos.length > 0 ? { executivoIds: executivos } : {}),
         },
       }),
     staleTime: 5 * 60_000,
   });
   const d = q.data;
+  // O servidor devolve só quem está no recorte; a lista guarda quem já apareceu.
+  const opcoesExecutivos = useOpcoesAcumuladas(d?.executivos);
 
   return (
     <div className="mx-auto max-w-[1100px] space-y-5 p-4 lg:p-8">
@@ -80,20 +86,17 @@ function AnalisePage() {
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {d?.isManager && (
-            <Select value={executivo} onValueChange={setExecutivo}>
-              <SelectTrigger className="h-8 w-44 text-xs">
-                <Users className="mr-1 h-3.5 w-3.5 text-muted-foreground" />
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="todos">Todo o time</SelectItem>
-                {(d?.executivos ?? []).map((e) => (
-                  <SelectItem key={e.id} value={e.id}>
-                    {e.nome}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            <MultiSelectPessoas
+              className="w-44"
+              aria-label="Executivo"
+              todos="Todo o time"
+              plural="executivos"
+              buscar="Buscar executivo…"
+              icone={<Users className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />}
+              opcoes={opcoesExecutivos}
+              value={executivos}
+              onChange={setExecutivos}
+            />
           )}
           <Select value={pipeline} onValueChange={setPipeline}>
             <SelectTrigger className="h-8 w-44 text-xs">

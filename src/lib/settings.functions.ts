@@ -32,9 +32,7 @@ export const getSettings = createServerFn({ method: "GET" })
 
 export const updateSetting = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d) =>
-    z.object({ key: z.string().min(1).max(100), value: z.unknown() }).parse(d)
-  )
+  .inputValidator((d) => z.object({ key: z.string().min(1).max(100), value: z.unknown() }).parse(d))
   .handler(async ({ data, context }) => {
     const { supabase } = context;
     const { error } = await supabase
@@ -60,18 +58,18 @@ export const updateLeadRoutingSettings = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d) => LeadRoutingSettingsSchema.parse(d))
   .handler(async ({ data, context }) => {
-    const { data: isMgr, error: roleError } = await context.supabase.rpc("is_manager", { _user_id: context.userId });
+    const { data: isMgr, error: roleError } = await context.supabase.rpc("is_manager", {
+      _user_id: context.userId,
+    });
     if (roleError) throw new Error(roleError.message);
     if (!isMgr) throw new Error("Apenas gestão/admin pode alterar o roteamento do inbox.");
 
     const { LEAD_ROUTING_SETTINGS_KEY } = await import("./lead-routing.server");
-    const { error } = await context.supabase
-      .from("app_settings")
-      .upsert({
-        key: LEAD_ROUTING_SETTINGS_KEY,
-        value: data,
-        updated_at: new Date().toISOString(),
-      });
+    const { error } = await context.supabase.from("app_settings").upsert({
+      key: LEAD_ROUTING_SETTINGS_KEY,
+      value: data,
+      updated_at: new Date().toISOString(),
+    });
     if (error) throw new Error(error.message);
     return { ok: true };
   });
@@ -88,7 +86,7 @@ export const updateIcp = createServerFn({ method: "POST" })
           low: z.number().min(0).max(500),
         }),
       })
-      .parse(d)
+      .parse(d),
   )
   .handler(async ({ data, context }) => {
     const { supabase } = context;
@@ -130,7 +128,7 @@ export const upsertStage = createServerFn({ method: "POST" })
         position: z.number().int().min(1).max(100),
         is_terminal: z.boolean(),
       })
-      .parse(d)
+      .parse(d),
   )
   .handler(async ({ data, context }) => {
     const { supabase } = context;
@@ -177,9 +175,11 @@ export const getDashboardStats = createServerFn({ method: "GET" })
         from: z.string().datetime().optional(),
         to: z.string().datetime().optional(),
         assignedTo: z.string().uuid().optional(),
+        // Várias SDRs de uma vez (filtro do painel). Vazio = todas.
+        assignedToIds: z.array(z.string().uuid()).max(100).optional(),
       })
       .optional()
-      .parse(d ?? {})
+      .parse(d ?? {}),
   )
   .handler(async ({ data, context }) => {
     const { supabase } = context;
@@ -188,7 +188,10 @@ export const getDashboardStats = createServerFn({ method: "GET" })
     const from = data?.from ? new Date(data.from) : new Date(now.getTime() - 30 * 24 * 3600 * 1000);
     const fromISO = from.toISOString();
     const toISO = to.toISOString();
-    const assignedTo = data?.assignedTo;
+    const sdrsEscolhidas = [
+      ...new Set([...(data?.assignedToIds ?? []), ...(data?.assignedTo ? [data.assignedTo] : [])]),
+    ];
+    const assignedTo = sdrsEscolhidas.length === 1 ? sdrsEscolhidas[0] : undefined;
     const PAGE = 1000;
     const [stagesRes, leadsPages, profilesRes, rolesRes] = await Promise.all([
       supabase.from("stages").select("id, name, slug, position").order("position"),
@@ -210,13 +213,14 @@ export const getDashboardStats = createServerFn({ method: "GET" })
           let query = supabase
             .from("leads")
             .select(
-              "id, priority, score, source, campaign, stage_id, assigned_to, created_at, first_approach_at, last_action_at"
+              "id, priority, score, source, campaign, stage_id, assigned_to, created_at, first_approach_at, last_action_at",
             )
             .gte("created_at", fromISO)
             .lte("created_at", toISO)
             .range(from, from + PAGE - 1);
 
           if (assignedTo) query = query.eq("assigned_to", assignedTo);
+          else if (sdrsEscolhidas.length > 1) query = query.in("assigned_to", sdrsEscolhidas);
 
           const { data, error } = await query;
 
@@ -242,18 +246,20 @@ export const getDashboardStats = createServerFn({ method: "GET" })
     const sdrUserIds = new Set(
       (rolesRes.data ?? [])
         .filter((roleRow) => roleRow.role === "sdr")
-        .map((roleRow) => roleRow.user_id as string)
+        .map((roleRow) => roleRow.user_id as string),
     );
     const sdrOptions = (profilesRes.data ?? [])
       .filter((profile) => sdrUserIds.has(profile.id as string))
       .map((profile) => ({
         id: profile.id as string,
-        name: (profile.full_name as string | null) || (profile.email as string | null) || "Sem nome",
+        name:
+          (profile.full_name as string | null) || (profile.email as string | null) || "Sem nome",
       }));
 
-    const relevantSdrOptions = assignedTo
-      ? sdrOptions.filter((sdr) => sdr.id === assignedTo)
-      : sdrOptions;
+    const relevantSdrOptions =
+      sdrsEscolhidas.length > 0
+        ? sdrOptions.filter((sdr) => sdrsEscolhidas.includes(sdr.id))
+        : sdrOptions;
 
     const leadIds = new Set(all.map((lead) => lead.id));
     const interactionRows: Array<{
@@ -282,7 +288,7 @@ export const getDashboardStats = createServerFn({ method: "GET" })
             author_id: string | null;
             type: string;
             created_at: string;
-          }>)
+          }>),
         );
         if (batch.length < PAGE) break;
       }
@@ -299,7 +305,9 @@ export const getDashboardStats = createServerFn({ method: "GET" })
       !!row.author_id && sdrUserIds.has(row.author_id);
 
     const avg = (values: number[]) =>
-      values.length ? Math.round(values.reduce((total, value) => total + value, 0) / values.length) : null;
+      values.length
+        ? Math.round(values.reduce((total, value) => total + value, 0) / values.length)
+        : null;
 
     const leadToOpenOverall: number[] = [];
     const openToStageOverall: number[] = [];
@@ -317,7 +325,7 @@ export const getDashboardStats = createServerFn({ method: "GET" })
         ? rows.find(
             (row) =>
               row.type === "status_change" &&
-              new Date(row.created_at).getTime() >= new Date(firstOpen.created_at).getTime()
+              new Date(row.created_at).getTime() >= new Date(firstOpen.created_at).getTime(),
           )
         : undefined;
 
@@ -326,22 +334,27 @@ export const getDashboardStats = createServerFn({ method: "GET" })
       if (firstOpen) {
         openedLeads += 1;
         leadToOpenOverall.push(
-          (new Date(firstOpen.created_at).getTime() - new Date(lead.created_at).getTime()) / 1000 / 60
+          (new Date(firstOpen.created_at).getTime() - new Date(lead.created_at).getTime()) /
+            1000 /
+            60,
         );
       }
 
       if (firstStageChange) {
         advancedLeads += 1;
         leadToStageOverall.push(
-          (new Date(firstStageChange.created_at).getTime() - new Date(lead.created_at).getTime()) / 1000 / 60
+          (new Date(firstStageChange.created_at).getTime() - new Date(lead.created_at).getTime()) /
+            1000 /
+            60,
         );
       }
 
       if (firstOpen && firstStageChangeAfterOpen) {
         openToStageOverall.push(
-          (new Date(firstStageChangeAfterOpen.created_at).getTime() - new Date(firstOpen.created_at).getTime()) /
+          (new Date(firstStageChangeAfterOpen.created_at).getTime() -
+            new Date(firstOpen.created_at).getTime()) /
             1000 /
-            60
+            60,
         );
       }
     }
@@ -358,16 +371,18 @@ export const getDashboardStats = createServerFn({ method: "GET" })
         for (const lead of all) {
           if (!lead.created_at) continue;
           const rows = (interactionsByLead.get(lead.id) ?? []).filter(isSdrInteraction);
-          const firstOpen = rows.find((row) => row.type === "card_opened" && row.author_id === sdr.id);
+          const firstOpen = rows.find(
+            (row) => row.type === "card_opened" && row.author_id === sdr.id,
+          );
           const firstStageChange = rows.find(
-            (row) => row.type === "status_change" && row.author_id === sdr.id
+            (row) => row.type === "status_change" && row.author_id === sdr.id,
           );
           const firstStageChangeAfterOpen = firstOpen
             ? rows.find(
                 (row) =>
                   row.type === "status_change" &&
                   row.author_id === sdr.id &&
-                  new Date(row.created_at).getTime() >= new Date(firstOpen.created_at).getTime()
+                  new Date(row.created_at).getTime() >= new Date(firstOpen.created_at).getTime(),
               )
             : undefined;
 
@@ -376,14 +391,19 @@ export const getDashboardStats = createServerFn({ method: "GET" })
           if (firstOpen) {
             cardsOpened += 1;
             leadToOpen.push(
-              (new Date(firstOpen.created_at).getTime() - new Date(lead.created_at).getTime()) / 1000 / 60
+              (new Date(firstOpen.created_at).getTime() - new Date(lead.created_at).getTime()) /
+                1000 /
+                60,
             );
           }
 
           if (firstStageChange) {
             stageMoves += 1;
             leadToStage.push(
-              (new Date(firstStageChange.created_at).getTime() - new Date(lead.created_at).getTime()) / 1000 / 60
+              (new Date(firstStageChange.created_at).getTime() -
+                new Date(lead.created_at).getTime()) /
+                1000 /
+                60,
             );
           }
 
@@ -392,7 +412,7 @@ export const getDashboardStats = createServerFn({ method: "GET" })
               (new Date(firstStageChangeAfterOpen.created_at).getTime() -
                 new Date(firstOpen.created_at).getTime()) /
                 1000 /
-                60
+                60,
             );
           }
         }
@@ -408,7 +428,12 @@ export const getDashboardStats = createServerFn({ method: "GET" })
           avgLeadToStageMin: avg(leadToStage),
         };
       })
-      .sort((a, b) => b.stageMoves - a.stageMoves || b.cardsOpened - a.cardsOpened || a.sdrName.localeCompare(b.sdrName));
+      .sort(
+        (a, b) =>
+          b.stageMoves - a.stageMoves ||
+          b.cardsOpened - a.cardsOpened ||
+          a.sdrName.localeCompare(b.sdrName),
+      );
 
     const bySlug: Record<string, number> = {};
     for (const l of all) {
@@ -424,7 +449,7 @@ export const getDashboardStats = createServerFn({ method: "GET" })
           (new Date(l.first_approach_at as string).getTime() -
             new Date(l.created_at as string).getTime()) /
           1000 /
-          60
+          60,
       );
     const avgFirstApproachMin = approachTimes.length
       ? Math.round(approachTimes.reduce((a, b) => a + b, 0) / approachTimes.length)
@@ -458,6 +483,7 @@ export const getDashboardStats = createServerFn({ method: "GET" })
     return {
       period: { from: fromISO, to: toISO },
       assignedTo: assignedTo ?? null,
+      assignedToIds: sdrsEscolhidas,
       sdrOptions,
       total,
       novos: bySlug["novo"] ?? 0,

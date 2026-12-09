@@ -72,6 +72,8 @@ export const getComercialAgenda = createServerFn({ method: "GET" })
         from: z.string(),
         to: z.string(),
         executivoId: z.string().uuid().optional(),
+        // Vários executivos de uma vez (filtro da gestão). Vazio = todos.
+        executivoIds: z.array(z.string().uuid()).max(100).optional(),
       })
       .parse(d),
   )
@@ -85,9 +87,12 @@ export const getComercialAgenda = createServerFn({ method: "GET" })
     const souExecutivo = executivos.some((e) => e.userId === context.userId);
     // Gestão vê o time; executivo vê a si mesmo. Quem não é nem um nem outro
     // (um SDR curioso) cai na própria agenda, que estará vazia.
+    const escolhidos = [
+      ...new Set([...(data.executivoIds ?? []), ...(data.executivoId ? [data.executivoId] : [])]),
+    ];
     const alvos = access.isManager
-      ? data.executivoId
-        ? [data.executivoId]
+      ? escolhidos.length > 0
+        ? escolhidos
         : executivos.map((e) => e.userId)
       : [context.userId];
 
@@ -174,21 +179,29 @@ export const getComercialAgenda = createServerFn({ method: "GET" })
       });
     }
 
-    const qualificacao = new Map<string, { resultado: string | null; temperatura: string | null }>();
+    const qualificacao = new Map<
+      string,
+      { resultado: string | null; temperatura: string | null }
+    >();
     const idsLead = (leads ?? []).map((l) => l.id as string);
     if (idsLead.length) {
-      const extra = await (supabaseAdmin.from("leads") as unknown as {
-        select: (c: string) => {
-          in: (col: string, ids: string[]) => Promise<{
-            data: Array<{
-              id: string;
-              meeting_resultado: string | null;
-              meeting_temperatura: string | null;
-            }> | null;
-            error: { message: string } | null;
-          }>;
-        };
-      })
+      const extra = await (
+        supabaseAdmin.from("leads") as unknown as {
+          select: (c: string) => {
+            in: (
+              col: string,
+              ids: string[],
+            ) => Promise<{
+              data: Array<{
+                id: string;
+                meeting_resultado: string | null;
+                meeting_temperatura: string | null;
+              }> | null;
+              error: { message: string } | null;
+            }>;
+          };
+        }
+      )
         .select("id, meeting_resultado, meeting_temperatura")
         .in("id", idsLead);
       if (!extra.error) {

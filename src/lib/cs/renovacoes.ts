@@ -227,7 +227,12 @@ export function compararRenovacoes(
   return (a.saude ?? 0) - (b.saude ?? 0);
 }
 
-function pessoaBate(id: string | null, filtro: FiltroPessoa): boolean {
+/** Um filtro ("todos", "sem", um id) ou vários marcados (lista; vazia = todos). */
+function pessoaBate(id: string | null, filtro: FiltroPessoa | readonly string[]): boolean {
+  if (typeof filtro !== "string") {
+    if (filtro.length === 0) return true;
+    return id ? filtro.includes(id) : filtro.includes("sem");
+  }
   if (filtro === "todos") return true;
   if (filtro === "sem") return !id;
   return id === filtro;
@@ -239,8 +244,8 @@ export function selecionarRenovacoes<T extends LinhaRenovacao>(
   opts: {
     periodo: PeriodoRenovacao;
     ordem: OrdemRenovacao;
-    cs?: FiltroPessoa;
-    responsavel?: FiltroPessoa;
+    cs?: FiltroPessoa | readonly string[];
+    responsavel?: FiltroPessoa | readonly string[];
   },
 ): T[] {
   const cs = opts.cs ?? "todos";

@@ -154,13 +154,22 @@ export const rotateCsInboundToken = createServerFn({ method: "POST" })
 /** Agenda consolidada: gestor vê todo mundo, demais veem a própria. */
 export const listCsAgenda = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: { from: string; to: string; userId?: string }) =>
-    z.object({ from: z.string(), to: z.string(), userId: z.string().optional() }).parse(d),
+  .inputValidator((d: { from: string; to: string; userId?: string; userIds?: string[] }) =>
+    z
+      .object({
+        from: z.string(),
+        to: z.string(),
+        userId: z.string().optional(),
+        // Várias pessoas do time de uma vez (filtro do gestor). Vazio = todas.
+        userIds: z.array(z.string().uuid()).max(100).optional(),
+      })
+      .parse(d),
   )
   .handler(async ({ data, context }) => {
     const { assertCsAccess, listIntegrationStatus } = await import("@/lib/cs/integrations.server");
     const access = await assertCsAccess(context.userId);
     const { supabase } = context;
+    const pessoas = [...new Set([...(data.userIds ?? []), ...(data.userId ? [data.userId] : [])])];
     let q = supabase
       .from("cs_calendly_events")
       .select("*, cs_clients:client_uid(nome_empresa), cs_contacts:contact_id(nome)")
@@ -168,7 +177,8 @@ export const listCsAgenda = createServerFn({ method: "GET" })
       .lte("start_time", data.to)
       .order("start_time");
     if (!access.isManager) q = q.eq("user_id", context.userId);
-    else if (data.userId) q = q.eq("user_id", data.userId);
+    else if (pessoas.length === 1) q = q.eq("user_id", pessoas[0]);
+    else if (pessoas.length > 1) q = q.in("user_id", pessoas);
     const { data: events, error } = await q;
     if (error) throw new Error(error.message);
 
@@ -182,7 +192,8 @@ export const listCsAgenda = createServerFn({ method: "GET" })
       .lte("occurred_at", data.to)
       .order("occurred_at");
     if (!access.isManager) qr = qr.eq("owner_user_id", context.userId);
-    else if (data.userId) qr = qr.eq("owner_user_id", data.userId);
+    else if (pessoas.length === 1) qr = qr.eq("owner_user_id", pessoas[0]);
+    else if (pessoas.length > 1) qr = qr.in("owner_user_id", pessoas);
     const { data: reunioesRaw, error: errR } = await qr;
     if (errR) throw new Error(errR.message);
     const reunioes = (

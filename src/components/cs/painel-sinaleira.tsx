@@ -1,4 +1,5 @@
 import { Link } from "@tanstack/react-router";
+import { MultiSelectPessoas } from "@/components/crm/multi-select-pessoas";
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -91,8 +92,9 @@ export function PainelDaSinaleira() {
     staleTime: 5 * 60_000,
   });
   const [cor, setCor] = useState<CorDaSinaleira | "">("");
-  const [cs, setCs] = useState("");
-  const [resp, setResp] = useState("");
+  // Vários CS e responsáveis de uma vez; vazio = todos.
+  const [cs, setCs] = useState<string[]>([]);
+  const [resp, setResp] = useState<string[]>([]);
   const [faixa, setFaixa] = useState<FaixaDeVencimento | "">("");
   const [busca, setBusca] = useState("");
   const [ordem, setOrdem] = useState<Ordem>({ coluna: "conta", desc: false });
@@ -111,8 +113,8 @@ export function PainelDaSinaleira() {
     const lista = linhas.filter(
       (l) =>
         (!cor || l.cor === cor) &&
-        (!cs || l.cs === cs) &&
-        (!resp || l.responsavel === resp) &&
+        (cs.length === 0 || (!!l.cs && cs.includes(l.cs))) &&
+        (resp.length === 0 || (!!l.responsavel && resp.includes(l.responsavel))) &&
         (!faixa || faixaDeVencimento(l.expCreditos, hoje) === faixa) &&
         (!q || `${l.conta} ${l.login ?? ""}`.toLowerCase().includes(q)),
     );
@@ -315,32 +317,26 @@ export function PainelDaSinaleira() {
               </option>
             ))}
           </select>
-          <select
-            value={cs}
-            onChange={(e) => setCs(e.target.value)}
-            className="h-8 rounded-md border bg-background px-2 text-xs"
+          <MultiSelectPessoas
+            className="w-40"
             aria-label="CS"
-          >
-            <option value="">Todos os CS</option>
-            {opcoes("cs").map((v) => (
-              <option key={v} value={v}>
-                {v}
-              </option>
-            ))}
-          </select>
-          <select
-            value={resp}
-            onChange={(e) => setResp(e.target.value)}
-            className="h-8 rounded-md border bg-background px-2 text-xs"
+            todos="Todos os CS"
+            plural="CS"
+            buscar="Buscar CS…"
+            opcoes={opcoes("cs").map((v) => ({ id: v, nome: v }))}
+            value={cs}
+            onChange={setCs}
+          />
+          <MultiSelectPessoas
+            className="w-44"
             aria-label="Responsável"
-          >
-            <option value="">Todos os responsáveis</option>
-            {opcoes("responsavel").map((v) => (
-              <option key={v} value={v}>
-                {v}
-              </option>
-            ))}
-          </select>
+            todos="Todos os responsáveis"
+            plural="responsáveis"
+            buscar="Buscar responsável…"
+            opcoes={opcoes("responsavel").map((v) => ({ id: v, nome: v }))}
+            value={resp}
+            onChange={setResp}
+          />
           <select
             value={faixa}
             onChange={(e) => setFaixa(e.target.value as FaixaDeVencimento | "")}

@@ -28,6 +28,8 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { NovoNegocioButton } from "@/components/comercial/novo-negocio";
+import { MultiSelectPessoas } from "@/components/crm/multi-select-pessoas";
+import { chaveDaSelecao } from "@/lib/filtro-multiplo";
 import { toast } from "sonner";
 import {
   Select,
@@ -88,18 +90,20 @@ const RITMO_TONE: Record<Ritmo["status"], string> = {
 function ComercialPage() {
   const fn = useServerFn(getComercialDashboard);
   const [periodo, setPeriodo] = useState<Periodo>("mes");
-  const [executivo, setExecutivo] = useState<string>("todos");
+  // Vários executivos de uma vez; vazio = todos.
+  const [executivos, setExecutivos] = useState<string[]>([]);
   const [pipeline, setPipeline] = useState<string>("todos");
   const range = useMemo(() => faixa(periodo), [periodo]);
 
   const q = useQuery({
-    queryKey: ["comercial", periodo, executivo, pipeline],
+    queryKey: ["comercial", periodo, chaveDaSelecao(executivos), pipeline],
     queryFn: () =>
       fn({
         data: {
           from: range.from.toISOString(),
           to: range.to.toISOString(),
-          ...(executivo !== "todos" ? { executivoId: executivo } : {}),
+          ...(executivos.length === 1 ? { executivoId: executivos[0] } : {}),
+          ...(executivos.length > 1 ? { executivoIds: executivos } : {}),
           ...(pipeline !== "todos" ? { pipelineId: pipeline } : {}),
         },
       }),
@@ -117,26 +121,25 @@ function ComercialPage() {
           <p className="mt-1 text-[13px] text-muted-foreground">
             {d?.foco
               ? `Funil de ${d.foco.nome}`
-              : "Funil de todos os executivos, com metas e esteira entre áreas."}
+              : d?.focoNomes?.length
+                ? `Funil de ${d.focoNomes.join(", ")}`
+                : "Funil de todos os executivos, com metas e esteira entre áreas."}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <NovoNegocioButton />
           {d?.isManager && (
-            <Select value={executivo} onValueChange={setExecutivo}>
-              <SelectTrigger className="h-8 w-48 text-xs">
-                <Users className="mr-1 h-3.5 w-3.5 text-muted-foreground" />
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="todos">Todos os executivos</SelectItem>
-                {(d?.pessoas ?? []).map((p) => (
-                  <SelectItem key={p.id} value={p.id}>
-                    {p.nome}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            <MultiSelectPessoas
+              className="w-48"
+              aria-label="Executivo"
+              todos="Todos os executivos"
+              plural="executivos"
+              buscar="Buscar executivo…"
+              icone={<Users className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />}
+              opcoes={(d?.pessoas ?? []).map((p) => ({ id: p.id, nome: p.nome }))}
+              value={executivos}
+              onChange={setExecutivos}
+            />
           )}
           <Select value={pipeline} onValueChange={setPipeline}>
             <SelectTrigger className="h-8 w-44 text-xs">

@@ -1,4 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { MultiSelectPessoas } from "@/components/crm/multi-select-pessoas";
+import { passaNaSelecao } from "@/lib/filtro-multiplo";
 import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -150,7 +152,8 @@ function TicketsPage() {
   const atualizarFn = useServerFn(atualizarTicket);
   const qc = useQueryClient();
   const [dias, setDias] = useState(30);
-  const [quem, setQuem] = useState<string>("todos");
+  // Vários responsáveis de uma vez ("meus", "sem" e pessoas combinam); vazio = todos.
+  const [quem, setQuem] = useState<string[]>([]);
   const [busca, setBusca] = useState("");
   const [visao, setVisao] = useState<"kanban" | "lista">("kanban");
   const [aberto, setAberto] = useState<string | null>(null);
@@ -203,9 +206,14 @@ function TicketsPage() {
   const filtrados = useMemo(() => {
     const q = busca.trim().toLowerCase();
     return (data?.tickets ?? []).filter((t) => {
-      if (quem === "meus" && t.responsavelId !== data?.eu) return false;
-      if (quem === "sem" && t.responsavelId) return false;
-      if (!["todos", "meus", "sem"].includes(quem) && t.responsavelId !== quem) return false;
+      if (
+        !passaNaSelecao(
+          t.responsavelId,
+          quem.map((id) => (id === "meus" ? (data?.eu ?? id) : id)),
+          "sem",
+        )
+      )
+        return false;
       if (q && !`${t.titulo} ${t.empresa} #${t.numero}`.toLowerCase().includes(q)) return false;
       return true;
     });
@@ -295,23 +303,22 @@ function TicketsPage() {
                 className="h-8 w-56 pl-8 text-xs"
               />
             </div>
-            <select
-              value={quem}
-              onChange={(e) => setQuem(e.target.value)}
-              className="h-8 rounded-md border bg-background px-2 text-xs"
+            <MultiSelectPessoas
+              className="w-44"
               aria-label="Responsável"
-            >
-              <option value="todos">Todo o time</option>
-              <option value="meus">Meus tickets</option>
-              <option value="sem">Sem responsável</option>
-              {data.metricas.porResponsavel
+              todos="Todo o time"
+              plural="responsáveis"
+              buscar="Buscar responsável…"
+              especiais={[
+                { id: "meus", nome: "Meus tickets" },
+                { id: "sem", nome: "Sem responsável" },
+              ]}
+              opcoes={data.metricas.porResponsavel
                 .filter((r) => r.responsavelId)
-                .map((r) => (
-                  <option key={r.responsavelId} value={r.responsavelId!}>
-                    {r.nome}
-                  </option>
-                ))}
-            </select>
+                .map((r) => ({ id: r.responsavelId!, nome: r.nome }))}
+              value={quem}
+              onChange={setQuem}
+            />
             <select
               value={dias}
               onChange={(e) => setDias(Number(e.target.value))}

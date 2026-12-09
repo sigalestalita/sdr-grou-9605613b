@@ -42,13 +42,13 @@ import {
 import { ChipsDosFiltros, FiltrosDoPipeline } from "@/components/comercial/filtros-pipeline";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { MultiSelectPessoas } from "@/components/crm/multi-select-pessoas";
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+  chaveDaSelecao,
+  listaDoFiltro,
+  passaNaSelecao,
+  valorParaSalvar,
+} from "@/lib/filtro-multiplo";
 import { EtapasVisiveis, useEtapasOcultas } from "@/components/kanban/etapas-ocultas";
 import {
   AlternarVistaDoQuadro,
@@ -121,10 +121,13 @@ type Funil = FunilLista;
 /**
  * Visão salva do pipeline, por pessoa. "eu" é quem está olhando: a mesma visão
  * padrão serve para cada comercial abrir no próprio pipeline.
+ *
+ * Funil e executivo aceitam vários (lista). Um só continua salvo como texto,
+ * como nas visões antigas, que seguem valendo.
  */
 type VisaoPipeline = {
-  funil: string;
-  executivo: string;
+  funil: string | string[];
+  executivo: string | string[];
   tipo: FiltroDeTipo;
   fechados: boolean;
   filtros: FiltrosPipeline;
@@ -183,8 +186,15 @@ export function PipelinePage({ meuPipeline = false }: { meuPipeline?: boolean } 
   const [vista, setVista] = useVistaDoQuadro(meuPipeline ? "comercial-meu" : "comercial");
   const fn = useServerFn(listComercialDeals);
   const fnFiltro = useServerFn(interpretarFiltroDoPipeline);
-  const [pipelineId, setPipelineId] = useState<string | undefined>(undefined);
-  const [executivo, setExecutivo] = useState<string>("todos");
+  // Funis e executivos marcados; vazio = todos. `undefined` = a tela ainda não
+  // escolheu funil (o servidor abre no primeiro).
+  const [funisSel, setFunisSel] = useState<string[] | undefined>(undefined);
+  const [executivosSel, setExecutivosSel] = useState<string[]>([]);
+  // Um só vai para o servidor como antes; vários pedem "todos" e a tela filtra,
+  // com a mesma regra de responsável do servidor.
+  const pipelineId =
+    funisSel === undefined ? undefined : funisSel.length === 1 ? funisSel[0] : "todos";
+  const executivo = executivosSel.length === 1 ? executivosSel[0] : "todos";
   const [filtros, setFiltros] = useState<FiltrosPipeline>(filtrosVazios);
   // O funil sem as colunas de fechado esconde justamente a venda: quem procura
   // um negócio ganho no kanban não achava nada.
@@ -194,7 +204,7 @@ export function PipelinePage({ meuPipeline = false }: { meuPipeline?: boolean } 
   // Novo × carteira (up-sell, cross-sell): vale em qualquer funil.
   const [tipoNegocio, setTipoNegocio] = useState<FiltroDeTipo>("todos");
   const [marcados, setMarcados] = useState<Set<string>>(new Set());
-  const chaveVista = `${pipelineId ?? ""}|${executivo}|${mostrarFechados}|${mostrarCongelados}|${tipoNegocio}|${JSON.stringify(filtros)}`;
+  const chaveVista = `${chaveDaSelecao(funisSel ?? [])}|${chaveDaSelecao(executivosSel)}|${mostrarFechados}|${mostrarCongelados}|${tipoNegocio}|${JSON.stringify(filtros)}`;
   const { user } = useAuth();
   const visoes = useSavedViews<VisaoPipeline>("pipeline-comercial", VISOES_PADRAO);
   // Se as visões não chegarem (banco fora do ar), o quadro abre do mesmo jeito.
@@ -207,8 +217,12 @@ export function PipelinePage({ meuPipeline = false }: { meuPipeline?: boolean } 
   const aplicarVisao = (v: SavedView<VisaoPipeline>) => {
     const f = v.filters;
     setVisaoId(v.id);
-    setPipelineId(f.funil || "todos");
-    setExecutivo(f.executivo === "eu" ? (user?.id ?? "todos") : (f.executivo ?? "todos"));
+    setFunisSel(listaDoFiltro(f.funil));
+    setExecutivosSel(
+      listaDoFiltro(f.executivo)
+        .map((id) => (id === "eu" ? (user?.id ?? "") : id))
+        .filter(Boolean),
+    );
     setTipoNegocio(f.tipo ?? "todos");
     setMostrarFechados(!!f.fechados);
     setFiltros({ ...filtrosVazios(), ...(f.filtros ?? {}) });
@@ -241,8 +255,8 @@ export function PipelinePage({ meuPipeline = false }: { meuPipeline?: boolean } 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [visaoId, user?.id, visoes.views, semVisao]);
   const estadoAtual = (): VisaoPipeline => ({
-    funil: pipelineId ?? "todos",
-    executivo: executivo === user?.id ? "eu" : executivo,
+    funil: valorParaSalvar(funisSel ?? []),
+    executivo: valorParaSalvar(executivosSel.map((id) => (id === user?.id ? "eu" : id))),
     tipo: tipoNegocio,
     fechados: mostrarFechados,
     filtros,
@@ -250,8 +264,8 @@ export function PipelinePage({ meuPipeline = false }: { meuPipeline?: boolean } 
   const visaoAtiva = visoes.views.find((v) => v.id === visaoId) ?? null;
   const normalizar = (f: Partial<VisaoPipeline>) =>
     JSON.stringify({
-      funil: f.funil ?? "todos",
-      executivo: f.executivo ?? "todos",
+      funil: chaveDaSelecao(listaDoFiltro(f.funil)),
+      executivo: chaveDaSelecao(listaDoFiltro(f.executivo)),
       tipo: f.tipo ?? "todos",
       fechados: !!f.fechados,
       filtros: { ...filtrosVazios(), ...(f.filtros ?? {}) },
@@ -320,7 +334,17 @@ export function PipelinePage({ meuPipeline = false }: { meuPipeline?: boolean } 
   const quadro = `comercial:${(data?.stages?.[0] as Stage | undefined)?.pipeline_id ?? pipelineId ?? "padrao"}`;
   const { ocultas: etapasOcultas } = useEtapasOcultas(quadro);
   const stages = todasAsEtapas.filter((s) => !etapasOcultas.has(s.id));
-  const todosDeals = useMemo(() => (data?.deals ?? []) as Deal[], [data?.deals]);
+  const todosDeals = useMemo(() => {
+    const lista = (data?.deals ?? []) as Deal[];
+    const variosFunis = (funisSel?.length ?? 0) > 1;
+    const variosExecutivos = executivosSel.length > 1;
+    if (!variosFunis && !variosExecutivos) return lista;
+    return lista.filter(
+      (d) =>
+        (!variosFunis || (!!d.pipeline_id && funisSel!.includes(d.pipeline_id))) &&
+        (!variosExecutivos || passaNaSelecao(d.executivo_user_id, executivosSel, "sem")),
+    );
+  }, [data?.deals, funisSel, executivosSel]);
   const semCongelar = mostrarCongelados ? todosDeals : todosDeals.filter((d) => !d.congelado_ate);
   const filtrados = filtrarNegocios(semCongelar, filtros);
   const visiveis = filtrados.filter(passaTipo);
@@ -352,11 +376,6 @@ export function PipelinePage({ meuPipeline = false }: { meuPipeline?: boolean } 
   const executivos = vistos
     .filter((id) => id !== user?.id)
     .sort((a, b) => String(nomeDe.get(a) ?? a).localeCompare(String(nomeDe.get(b) ?? b)));
-  const executivoForaDaLista =
-    executivo !== "todos" &&
-    executivo !== "sem" &&
-    executivo !== user?.id &&
-    !executivos.includes(executivo);
 
   const pessoas = useMemo(
     () =>
@@ -402,7 +421,7 @@ export function PipelinePage({ meuPipeline = false }: { meuPipeline?: boolean } 
   };
   const chips = chipsDoEstado({
     filtros,
-    executivoId: executivo,
+    executivoIds: executivosSel,
     mostrarFechados,
     etapas: etapasContexto,
     nomeExecutivo: (id) => nomeDe.get(id) ?? pessoas.find((p) => p.id === id)?.nome ?? id,
@@ -410,16 +429,16 @@ export function PipelinePage({ meuPipeline = false }: { meuPipeline?: boolean } 
 
   function aplicarEstado(next: {
     filtros: FiltrosPipeline;
-    executivoId: string;
+    executivoIds: string[];
     mostrarFechados: boolean;
   }) {
     setFiltros(next.filtros);
-    setExecutivo(next.executivoId);
+    setExecutivosSel(next.executivoIds);
     setMostrarFechados(next.mostrarFechados);
   }
 
   function limparFiltros() {
-    aplicarEstado({ filtros: filtrosVazios(), executivoId: "todos", mostrarFechados: false });
+    aplicarEstado({ filtros: filtrosVazios(), executivoIds: [], mostrarFechados: false });
   }
 
   async function lerFrase(frase: string) {
@@ -444,7 +463,7 @@ export function PipelinePage({ meuPipeline = false }: { meuPipeline?: boolean } 
       };
     }
     setFiltros(lido.filtros);
-    if (lido.cabecalho.executivoId) setExecutivo(lido.cabecalho.executivoId);
+    if (lido.cabecalho.executivoIds) setExecutivosSel(lido.cabecalho.executivoIds);
     if (typeof lido.cabecalho.mostrarFechados === "boolean") {
       setMostrarFechados(lido.cabecalho.mostrarFechados);
     }
@@ -453,11 +472,15 @@ export function PipelinePage({ meuPipeline = false }: { meuPipeline?: boolean } 
   }
 
   const nomeEscolhido = funis.find((p) => p.id === funilSelecionado)?.nome;
-  const onde = vendoTodos
-    ? "nos funis de Vendas"
-    : nomeEscolhido
-      ? `em ${nomeEscolhido}`
-      : "neste funil";
+  const quantosFunis = funisSel?.length ?? 0;
+  const onde =
+    quantosFunis > 1
+      ? `em ${quantosFunis} funis`
+      : vendoTodos
+        ? "nos funis de Vendas"
+        : nomeEscolhido
+          ? `em ${nomeEscolhido}`
+          : "neste funil";
   const levas = janela.chave === chaveVista ? janela.levas : {};
   const carregarMais = (chave: string) =>
     setJanela((j) => {
@@ -555,41 +578,35 @@ export function PipelinePage({ meuPipeline = false }: { meuPipeline?: boolean } 
                 }))}
             />
             <NovoNegocioButton />
-            <Select
-              value={pipelineId ?? data?.pipelineId ?? ""}
-              onValueChange={(v) => setPipelineId(v)}
-            >
-              <SelectTrigger className="h-8 w-52 text-xs">
-                <SelectValue placeholder="Funil" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="todos">Todos os funis de Vendas</SelectItem>
-                {funis.map((p) => (
-                  <SelectItem key={p.id} value={p.id}>
-                    {p.nome}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            <Select value={executivo} onValueChange={setExecutivo}>
-              <SelectTrigger className="h-8 w-44 text-xs">
-                <UserIcon className="mr-1 h-3.5 w-3.5 text-muted-foreground" />
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="todos">Todos os executivos</SelectItem>
-                {user?.id && <SelectItem value={user.id}>Só os meus</SelectItem>}
-                <SelectItem value="sem">Sem responsável</SelectItem>
-                {executivos.map((id) => (
-                  <SelectItem key={id} value={id}>
-                    {nomeDe.get(id) ?? id}
-                  </SelectItem>
-                ))}
-                {executivoForaDaLista && (
-                  <SelectItem value={executivo}>{nomeDe.get(executivo) ?? executivo}</SelectItem>
-                )}
-              </SelectContent>
-            </Select>
+            <MultiSelectPessoas
+              className="w-52"
+              aria-label="Funil"
+              todos="Todos os funis de Vendas"
+              plural="funis"
+              buscar="Buscar funil…"
+              opcoes={funis.map((p) => ({ id: p.id, nome: p.nome }))}
+              value={
+                funisSel ??
+                (data?.pipelineId && data.pipelineId !== "todos" ? [data.pipelineId] : [])
+              }
+              onChange={setFunisSel}
+            />
+            <MultiSelectPessoas
+              className="w-44"
+              aria-label="Executivo"
+              todos="Todos os executivos"
+              plural="executivos"
+              buscar="Buscar executivo…"
+              icone={<UserIcon className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />}
+              especiais={[
+                ...(user?.id ? [{ id: user.id, nome: "Só os meus" }] : []),
+                { id: "sem", nome: "Sem responsável" },
+              ]}
+              opcoes={executivos.map((id) => ({ id, nome: String(nomeDe.get(id) ?? id) }))}
+              nomeDe={(id) => nomeDe.get(id)}
+              value={executivosSel}
+              onChange={setExecutivosSel}
+            />
             <Button
               size="sm"
               variant={mostrarFechados ? "default" : "outline"}
@@ -660,7 +677,7 @@ export function PipelinePage({ meuPipeline = false }: { meuPipeline?: boolean } 
       <ChipsDosFiltros
         chips={chips}
         onRemover={(id) =>
-          aplicarEstado(removerChip({ filtros, executivoId: executivo, mostrarFechados }, id))
+          aplicarEstado(removerChip({ filtros, executivoIds: executivosSel, mostrarFechados }, id))
         }
         onLimpar={limparFiltros}
       />

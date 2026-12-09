@@ -1,4 +1,5 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { MultiSelectPessoas } from "@/components/crm/multi-select-pessoas";
 import { abrirOuNovaAba } from "@/lib/abrir-aba";
 import { useMemo, useState } from "react";
 import { FAIXAS_VENCIMENTO, faixaVencimento } from "@/lib/cs/vencimento";
@@ -182,7 +183,8 @@ function CadenceCard({
 function CsCadenciaPage() {
   const fetchCadence = useServerFn(getCsCadence);
   const [tipo, setTipo] = useState<"empresa" | "consultoria" | "all">("empresa");
-  const [ownerId, setOwnerId] = useState<string>("");
+  // Vários CS de uma vez; vazio = todos.
+  const [ownerId, setOwnerId] = useState<string[]>([]);
   const [urgency, setUrgency] = useState<string>("");
   const [color, setColor] = useState<string>("");
   const [onlyDue, setOnlyDue] = useState(true);
@@ -206,7 +208,7 @@ function CsCadenciaPage() {
     const all = data?.rows ?? [];
     const q = search.trim().toLowerCase();
     return all.filter((r) => {
-      if (ownerId && r.ownerId !== ownerId) return false;
+      if (ownerId.length > 0 && !(r.ownerId && ownerId.includes(r.ownerId))) return false;
       if (urgency && r.plan.urgency !== urgency) return false;
       if (color && r.plan.color !== color) return false;
       if (onlyDue && !r.plan.due) return false;
@@ -308,18 +310,16 @@ function CsCadenciaPage() {
             value={search}
             onChange={(e) => setSearch(e.target.value)}
           />
-          <select
-            className="h-9 rounded-md border border-input bg-background px-2 text-sm"
+          <MultiSelectPessoas
+            className="h-9 text-sm"
+            aria-label="CS"
+            todos="Todos os CS"
+            plural="CS"
+            buscar="Buscar CS…"
+            opcoes={(data?.owners ?? []).map((o) => ({ id: o.id, nome: o.name }))}
             value={ownerId}
-            onChange={(e) => setOwnerId(e.target.value)}
-          >
-            <option value="">Todos os CS</option>
-            {(data?.owners ?? []).map((o) => (
-              <option key={o.id} value={o.id}>
-                {o.name}
-              </option>
-            ))}
-          </select>
+            onChange={setOwnerId}
+          />
           <select
             className="h-9 rounded-md border border-input bg-background px-2 text-sm"
             value={color}

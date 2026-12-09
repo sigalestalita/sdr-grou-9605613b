@@ -4,7 +4,8 @@ import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { getDashboardStats } from "@/lib/settings.functions";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { MultiSelectPessoas } from "@/components/crm/multi-select-pessoas";
+import { chaveDaSelecao } from "@/lib/filtro-multiplo";
 import { BarChart, Bar, XAxis, YAxis, ResponsiveContainer, Tooltip, CartesianGrid } from "recharts";
 import {
   FiltroPeriodo,
@@ -21,30 +22,29 @@ export const Route = createFileRoute("/_app/dashboard")({
 function DashboardPage() {
   const fetchFn = useServerFn(getDashboardStats);
   const [periodo, setPeriodo] = useState<Periodo>(() => periodoDoAtalho("30d"));
-  const [assignedTo, setAssignedTo] = useState<string>("all");
+  // Várias SDRs de uma vez; vazio = todas.
+  const [sdrs, setSdrs] = useState<string[]>([]);
 
   const { from, to } = useMemo(() => periodoEmIso(periodo), [periodo]);
 
   const { data, isLoading } = useQuery({
-    queryKey: ["dashboard", periodo.de, periodo.ate, assignedTo],
-    queryFn: () => fetchFn({ data: { from, to, assignedTo: assignedTo === "all" ? undefined : assignedTo } }),
+    queryKey: ["dashboard", periodo.de, periodo.ate, chaveDaSelecao(sdrs)],
+    queryFn: () =>
+      fetchFn({ data: { from, to, ...(sdrs.length > 0 ? { assignedToIds: sdrs } : {}) } }),
   });
 
   const controls = (
     <div className="flex flex-wrap items-center gap-2">
-      <Select value={assignedTo} onValueChange={setAssignedTo}>
-        <SelectTrigger className="h-8 w-44 text-xs">
-          <SelectValue placeholder="Filtrar por SDR" />
-        </SelectTrigger>
-        <SelectContent>
-          <SelectItem value="all">Todos os SDRs</SelectItem>
-          {(data?.sdrOptions ?? []).map((sdr) => (
-            <SelectItem key={sdr.id} value={sdr.id}>
-              {sdr.name}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
+      <MultiSelectPessoas
+        className="w-44"
+        aria-label="Filtrar por SDR"
+        todos="Todos os SDRs"
+        plural="SDRs"
+        buscar="Buscar SDR…"
+        opcoes={(data?.sdrOptions ?? []).map((sdr) => ({ id: sdr.id, nome: sdr.name }))}
+        value={sdrs}
+        onChange={setSdrs}
+      />
       <FiltroPeriodo value={periodo} onChange={setPeriodo} />
     </div>
   );
@@ -93,7 +93,9 @@ function DashboardPage() {
   // Approx: count this stage + all later stages.
   const funnelCounts = funnelOrder.map((slug, i) => {
     const label = funnelLabels[slug];
-    const downstream = funnelOrder.slice(i).reduce((acc, s) => acc + (stagesByLabel[funnelLabels[s]] ?? 0), 0);
+    const downstream = funnelOrder
+      .slice(i)
+      .reduce((acc, s) => acc + (stagesByLabel[funnelLabels[s]] ?? 0), 0);
     return { slug, label, count: downstream };
   });
   const topCount = funnelCounts[0]?.count || 1;
@@ -104,7 +106,9 @@ function DashboardPage() {
         <div className="flex items-baseline gap-3">
           <h1 className="page-title">Visão geral</h1>
           <span className="text-xs text-muted-foreground">
-            {assignedTo === "all" ? "Toda a operação" : data.sdrOptions.find((s) => s.id === assignedTo)?.name}
+            {sdrs.length === 0
+              ? "Toda a operação"
+              : sdrs.map((id) => data.sdrOptions.find((s) => s.id === id)?.name ?? id).join(", ")}
           </span>
         </div>
         {controls}
@@ -136,19 +140,19 @@ function DashboardPage() {
       </div>
 
       <div className="space-y-4 p-4">
-        <Panel
-          title="Funil de evolução"
-          hint="Cada etapa inclui leads que avançaram além dela"
-        >
+        <Panel title="Funil de evolução" hint="Cada etapa inclui leads que avançaram além dela">
           <div className="space-y-1.5">
             {funnelCounts.map((step, i) => {
               const pctTotal = topCount ? Math.round((step.count / topCount) * 100) : 0;
               const prev = i > 0 ? funnelCounts[i - 1].count : null;
-              const pctPrev = prev != null && prev > 0 ? Math.round((step.count / prev) * 100) : null;
+              const pctPrev =
+                prev != null && prev > 0 ? Math.round((step.count / prev) * 100) : null;
               const widthPct = Math.max(8, pctTotal);
               return (
                 <div key={step.slug} className="flex items-center gap-3">
-                  <div className="w-36 shrink-0 text-[13px] text-muted-foreground">{step.label}</div>
+                  <div className="w-36 shrink-0 text-[13px] text-muted-foreground">
+                    {step.label}
+                  </div>
                   <div className="relative h-7 flex-1 overflow-hidden rounded bg-secondary">
                     <div
                       className="h-full bg-primary/70 transition-all"
@@ -156,7 +160,9 @@ function DashboardPage() {
                     />
                     <div className="absolute inset-0 flex items-center px-2.5 text-[11px]">
                       <span className="metric-value">{step.count}</span>
-                      <span className="ml-1.5 text-muted-foreground">leads · {pctTotal}% do topo</span>
+                      <span className="ml-1.5 text-muted-foreground">
+                        leads · {pctTotal}% do topo
+                      </span>
                     </div>
                   </div>
                   <div className="w-32 text-right text-[11px] text-muted-foreground tabular-nums">
@@ -173,28 +179,28 @@ function DashboardPage() {
         </Panel>
 
         <div className="grid gap-4 lg:grid-cols-2">
-        <Panel title="Por etapa">
-          <ResponsiveContainer width="100%" height={240}>
-            <BarChart data={data.byStage}>
-              <CartesianGrid strokeDasharray="3 3" opacity={0.3} />
-              <XAxis dataKey="name" fontSize={10} angle={-25} textAnchor="end" height={70} />
-              <YAxis fontSize={10} />
-              <Tooltip />
-              <Bar dataKey="count" fill="var(--primary)" radius={[3, 3, 0, 0]} />
-            </BarChart>
-          </ResponsiveContainer>
-        </Panel>
-        <Panel title="Por origem">
-          <ResponsiveContainer width="100%" height={240}>
-            <BarChart data={sourceData} layout="vertical">
-              <CartesianGrid strokeDasharray="3 3" opacity={0.3} />
-              <XAxis type="number" fontSize={10} />
-              <YAxis dataKey="name" type="category" fontSize={10} width={100} />
-              <Tooltip />
-              <Bar dataKey="count" fill="var(--chart-2)" radius={[0, 3, 3, 0]} />
-            </BarChart>
-          </ResponsiveContainer>
-        </Panel>
+          <Panel title="Por etapa">
+            <ResponsiveContainer width="100%" height={240}>
+              <BarChart data={data.byStage}>
+                <CartesianGrid strokeDasharray="3 3" opacity={0.3} />
+                <XAxis dataKey="name" fontSize={10} angle={-25} textAnchor="end" height={70} />
+                <YAxis fontSize={10} />
+                <Tooltip />
+                <Bar dataKey="count" fill="var(--primary)" radius={[3, 3, 0, 0]} />
+              </BarChart>
+            </ResponsiveContainer>
+          </Panel>
+          <Panel title="Por origem">
+            <ResponsiveContainer width="100%" height={240}>
+              <BarChart data={sourceData} layout="vertical">
+                <CartesianGrid strokeDasharray="3 3" opacity={0.3} />
+                <XAxis type="number" fontSize={10} />
+                <YAxis dataKey="name" type="category" fontSize={10} width={100} />
+                <Tooltip />
+                <Bar dataKey="count" fill="var(--chart-2)" radius={[0, 3, 3, 0]} />
+              </BarChart>
+            </ResponsiveContainer>
+          </Panel>
         </div>
 
         <Panel
@@ -205,8 +211,14 @@ function DashboardPage() {
             <Inline label="Leads tocados" value={management.summary.touchedLeads} />
             <Inline label="Cards abertos" value={management.summary.cardsOpened} />
             <Inline label="Mudanças de etapa" value={management.summary.stageMoves} />
-            <Inline label="Lead → abertura" value={formatDurationMinutes(management.summary.avgLeadToOpenMin)} />
-            <Inline label="Abertura → etapa" value={formatDurationMinutes(management.summary.avgOpenToStageMin)} />
+            <Inline
+              label="Lead → abertura"
+              value={formatDurationMinutes(management.summary.avgLeadToOpenMin)}
+            />
+            <Inline
+              label="Abertura → etapa"
+              value={formatDurationMinutes(management.summary.avgOpenToStageMin)}
+            />
           </div>
 
           {management.bySdr.length === 0 ? (
@@ -235,9 +247,15 @@ function DashboardPage() {
                       <td className="metric-value">{row.touchedLeads}</td>
                       <td className="metric-value">{row.cardsOpened}</td>
                       <td className="metric-value">{row.stageMoves}</td>
-                      <td className="text-muted-foreground">{formatDurationMinutes(row.avgLeadToOpenMin)}</td>
-                      <td className="text-muted-foreground">{formatDurationMinutes(row.avgOpenToStageMin)}</td>
-                      <td className="text-muted-foreground">{formatDurationMinutes(row.avgLeadToStageMin)}</td>
+                      <td className="text-muted-foreground">
+                        {formatDurationMinutes(row.avgLeadToOpenMin)}
+                      </td>
+                      <td className="text-muted-foreground">
+                        {formatDurationMinutes(row.avgOpenToStageMin)}
+                      </td>
+                      <td className="text-muted-foreground">
+                        {formatDurationMinutes(row.avgLeadToStageMin)}
+                      </td>
                     </tr>
                   ))}
                 </tbody>
@@ -251,7 +269,11 @@ function DashboardPage() {
             <Inline label="Alta" value={data.byPriority.alta} dot="var(--priority-alta)" />
             <Inline label="Média" value={data.byPriority.media} dot="var(--priority-media)" />
             <Inline label="Baixa" value={data.byPriority.baixa} dot="var(--priority-baixa)" />
-            <Inline label="Fora de ICP" value={data.byPriority.fora_icp} dot="var(--priority-fora)" />
+            <Inline
+              label="Fora de ICP"
+              value={data.byPriority.fora_icp}
+              dot="var(--priority-fora)"
+            />
             <Inline label="Pendente" value={data.byPriority.pendente} />
           </div>
         </Panel>
@@ -274,11 +296,17 @@ function Metric({
   to?: string;
 }) {
   const color =
-    tone === "success" ? "text-success" : tone === "danger" ? "text-destructive" : "text-foreground";
+    tone === "success"
+      ? "text-success"
+      : tone === "danger"
+        ? "text-destructive"
+        : "text-foreground";
   const body = (
     <div className="bg-background px-3 py-2.5 transition-colors hover:bg-secondary/40">
       <p className="truncate text-[11px] text-muted-foreground">{label}</p>
-      <p className={`metric-value mt-0.5 ${muted ? "text-lg text-foreground/80" : `text-xl ${color}`}`}>
+      <p
+        className={`metric-value mt-0.5 ${muted ? "text-lg text-foreground/80" : `text-xl ${color}`}`}
+      >
         {value}
       </p>
     </div>

@@ -1,4 +1,5 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { MultiSelectPessoas } from "@/components/crm/multi-select-pessoas";
 import { abrirOuNovaAba } from "@/lib/abrir-aba";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -297,7 +298,8 @@ function CsKanbanPage() {
   // Consultoria não entra no Kanban semanal (acompanhada só pela renovação, na
   // aba Consultorias): o quadro é sempre a carteira de empresas.
   const tipo = "all" as const;
-  const [ownerId, setOwnerId] = useState<string>("");
+  // Um ou vários analistas; vazio = minha carteira; "todos" (só gestão) = o time.
+  const [ownerIds, setOwnerIds] = useState<string[]>([]);
   const [search, setSearch] = useState("");
   const [hideDone, setHideDone] = useState(false);
   const navigate = useNavigate();
@@ -343,8 +345,19 @@ function CsKanbanPage() {
 
   const myOwnerId = user?.id ?? "";
   // "todos" só para a gestão: mostra a carteira do time inteiro num quadro só.
-  const verTodos = ownerId === "todos";
-  const effectiveOwner = verTodos ? "" : ownerId || myOwnerId;
+  const verTodos = ownerIds.includes("todos");
+  const effectiveOwners = useMemo(
+    () => (verTodos ? [] : ownerIds.length > 0 ? ownerIds : [myOwnerId]),
+    [verTodos, ownerIds, myOwnerId],
+  );
+  const effectiveOwner = effectiveOwners.length === 1 ? effectiveOwners[0] : "";
+  const escolherAnalistas = (proximo: string[]) => {
+    // "Todos os analistas" não se mistura com nomes: o último clique decide.
+    const marcouTodos = proximo.includes("todos") && !ownerIds.includes("todos");
+    setOwnerIds(
+      marcouTodos ? ["todos"] : proximo.filter((id) => id !== "todos" || proximo.length === 1),
+    );
+  };
 
   /*
    * A semana de cada analista: exatamente 8 atendimentos por dia
@@ -426,7 +439,12 @@ function CsKanbanPage() {
     for (const item of semana) {
       const row = porUid.get(item.clientUid);
       if (!row) continue;
-      if (!verTodos && effectiveOwner && item.ownerId !== effectiveOwner) continue;
+      if (
+        !verTodos &&
+        effectiveOwners.some(Boolean) &&
+        !(item.ownerId && effectiveOwners.includes(item.ownerId))
+      )
+        continue;
       if (
         q &&
         !row.clientName.toLowerCase().includes(q) &&
@@ -442,7 +460,7 @@ function CsKanbanPage() {
       });
     }
     return out;
-  }, [cadenceQ.data, tasksQ.data, semana, effectiveOwner, verTodos, search, hideDone]);
+  }, [cadenceQ.data, tasksQ.data, semana, effectiveOwners, verTodos, search, hideDone]);
 
   // Ocupação por analista e dia (sem filtros), para travar mover para dia cheio.
   const ocupacao = useMemo(() => {
@@ -487,7 +505,9 @@ function CsKanbanPage() {
   const owners = cadenceQ.data?.owners ?? [];
   const ownerName = verTodos
     ? "Todos os analistas"
-    : (owners.find((o) => o.id === effectiveOwner)?.name ?? "Minha carteira");
+    : effectiveOwners.length > 1
+      ? effectiveOwners.map((id) => owners.find((o) => o.id === id)?.name ?? id).join(", ")
+      : (owners.find((o) => o.id === effectiveOwner)?.name ?? "Minha carteira");
 
   function toggle(card: TaskCard, done: boolean) {
     mutation.mutate({
@@ -558,19 +578,19 @@ function CsKanbanPage() {
             value={search}
             onChange={(e) => setSearch(e.target.value)}
           />
-          <select
-            className="h-9 rounded-md border border-input bg-background px-2 text-sm"
-            value={ownerId}
-            onChange={(e) => setOwnerId(e.target.value)}
-          >
-            <option value="">Minha carteira</option>
-            {role.canAccessAll && <option value="todos">Todos os analistas</option>}
-            {owners.map((o) => (
-              <option key={o.id} value={o.id}>
-                {o.name}
-              </option>
-            ))}
-          </select>
+          <MultiSelectPessoas
+            className="h-9 text-sm"
+            aria-label="Analista"
+            todos="Minha carteira"
+            plural="analistas"
+            buscar="Buscar analista…"
+            especiais={
+              role.canAccessAll ? [{ id: "todos", nome: "Todos os analistas" }] : undefined
+            }
+            opcoes={owners.map((o) => ({ id: o.id, nome: o.name }))}
+            value={ownerIds}
+            onChange={escolherAnalistas}
+          />
           <Button variant={hideDone ? "default" : "outline"} onClick={() => setHideDone((v) => !v)}>
             {hideDone ? "Ocultando concluídos" : "Mostrando concluídos"}
           </Button>

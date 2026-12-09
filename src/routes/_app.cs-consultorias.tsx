@@ -9,13 +9,8 @@ import { listCsConsultorias } from "@/lib/cs.functions";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { FAIXAS_DA_CONSULTORIA, type FaixaDaConsultoria } from "@/lib/cs/consultorias";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+import { MultiSelectPessoas } from "@/components/crm/multi-select-pessoas";
+import { passaNaSelecao } from "@/lib/filtro-multiplo";
 
 export const Route = createFileRoute("/_app/cs-consultorias")({
   component: ConsultoriasPage,
@@ -59,6 +54,9 @@ type Filtro = "acao" | FaixaDaConsultoria | "todas";
  * src/lib/cs/consultorias.ts). Padrão: o que precisa de ação (venceu nos
  * últimos 90 dias ou vence em até 30).
  */
+/** Token de "sem CS" / "sem executivo" no filtro (a lista é por nome). */
+const SEM = "__sem";
+
 function ConsultoriasPage() {
   const fn = useServerFn(listCsConsultorias);
   const q = useQuery({
@@ -68,8 +66,9 @@ function ConsultoriasPage() {
   });
   const [filtro, setFiltro] = useState<Filtro>("acao");
   const [busca, setBusca] = useState("");
-  const [cs, setCs] = useState("todos");
-  const [executivo, setExecutivo] = useState("todos");
+  // Vários CS e executivos ao mesmo tempo; vazio = todos.
+  const [cs, setCs] = useState<string[]>([]);
+  const [executivo, setExecutivo] = useState<string[]>([]);
 
   const linhas = q.data?.linhas ?? [];
   const pessoas = (campo: "cs" | "executivo") =>
@@ -78,8 +77,8 @@ function ConsultoriasPage() {
     );
   const base = linhas.filter(
     (l) =>
-      (cs === "todos" || (cs === "sem" ? !l.cs : l.cs === cs)) &&
-      (executivo === "todos" || (executivo === "sem" ? !l.executivo : l.executivo === executivo)) &&
+      passaNaSelecao(l.cs, cs, SEM) &&
+      passaNaSelecao(l.executivo, executivo, SEM) &&
       (!busca.trim() || l.nome.toLowerCase().includes(busca.trim().toLowerCase())),
   );
   const conta = (f: Filtro) =>
@@ -160,34 +159,28 @@ function ConsultoriasPage() {
               onChange={(e) => setBusca(e.target.value)}
               className="h-9"
             />
-            <Select value={cs} onValueChange={setCs}>
-              <SelectTrigger className="h-9 text-xs">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="todos">Todos os CS</SelectItem>
-                <SelectItem value="sem">Sem CS</SelectItem>
-                {pessoas("cs").map((p) => (
-                  <SelectItem key={p} value={p}>
-                    CS: {p}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            <Select value={executivo} onValueChange={setExecutivo}>
-              <SelectTrigger className="h-9 text-xs">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="todos">Todos os executivos</SelectItem>
-                <SelectItem value="sem">Sem executivo</SelectItem>
-                {pessoas("executivo").map((p) => (
-                  <SelectItem key={p} value={p}>
-                    Executivo: {p}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            <MultiSelectPessoas
+              className="h-9"
+              aria-label="CS"
+              todos="Todos os CS"
+              plural="CS"
+              buscar="Buscar CS…"
+              especiais={[{ id: SEM, nome: "Sem CS" }]}
+              opcoes={pessoas("cs").map((p) => ({ id: p, nome: p }))}
+              value={cs}
+              onChange={setCs}
+            />
+            <MultiSelectPessoas
+              className="h-9"
+              aria-label="Executivo"
+              todos="Todos os executivos"
+              plural="executivos"
+              buscar="Buscar executivo…"
+              especiais={[{ id: SEM, nome: "Sem executivo" }]}
+              opcoes={pessoas("executivo").map((p) => ({ id: p, nome: p }))}
+              value={executivo}
+              onChange={setExecutivo}
+            />
           </div>
 
           {grupos.length === 0 ? (
