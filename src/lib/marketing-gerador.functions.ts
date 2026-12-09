@@ -23,7 +23,6 @@ import {
   cansacoDaBase,
   montarPublicacao,
   argumentoValido,
-  podeExcluirPlano,
   type Plano,
   type Checagem,
 } from "./marketing/modelo";
@@ -544,31 +543,3 @@ export const agendarDisparos = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d) => IdSchema.parse(d))
   .handler(({ context, data }) => agendarDisparosNucleo(context, data));
-
-/**
- * Exclui um plano em rascunho. A sessão autenticada não tem GRANT DELETE nem
- * política de DELETE em mkt_planos (só leitura, criação e edição); a exclusão
- * usa a chave do servidor e só ocorre se o status ainda for rascunho.
- * Comentários e revisão caem em cascata. Campanhas, segmentos, modelos e
- * automações só perdem o vínculo (ON DELETE SET NULL): status e agendamento
- * de envio não são alterados.
- */
-export async function excluirPlanoNucleo(ctx: CtxNucleo, data: z.infer<typeof IdSchema>) {
-  const plano = ok(
-    await ctx.supabase.from("mkt_planos").select("id,status").eq("id", data.id).maybeSingle(),
-  );
-  if (!podeExcluirPlano(plano.status)) throw new Error("Só rascunhos podem ser excluídos.");
-  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-  const { error, count } = await supabaseAdmin
-    .from("mkt_planos")
-    .delete({ count: "exact" })
-    .eq("id", data.id)
-    .eq("status", "rascunho");
-  if (error) throw new Error(error.message);
-  if (!count) throw new Error("Só rascunhos podem ser excluídos.");
-  return { ok: true as const };
-}
-export const excluirPlano = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
-  .inputValidator((d) => IdSchema.parse(d))
-  .handler(({ context, data }) => excluirPlanoNucleo(context, data));

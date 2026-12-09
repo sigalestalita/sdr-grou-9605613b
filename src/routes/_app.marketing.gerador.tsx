@@ -3,14 +3,9 @@ import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
-import { Wand2, Plus, ArrowRight, Loader2, Search, X, Trash2, LayoutGrid } from "lucide-react";
-import {
-  listarGerador,
-  salvarPlano,
-  gerarPlano,
-  excluirPlano,
-} from "@/lib/marketing-gerador.functions";
-import { planoVazio, briefingVazio, podeExcluirPlano } from "@/lib/marketing/modelo";
+import { Wand2, Plus, ArrowRight, Loader2, Search, X } from "lucide-react";
+import { listarGerador, salvarPlano, gerarPlano } from "@/lib/marketing-gerador.functions";
+import { planoVazio, briefingVazio } from "@/lib/marketing/modelo";
 import { CompararCampanhas } from "@/components/marketing/resultados";
 import { resumoDosPlanos } from "@/lib/marketing-resultados.functions";
 import { taxa } from "@/lib/marketing/resultados";
@@ -20,23 +15,6 @@ import { statusNome } from "@/components/marketing/campos";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
-import {
-  AlternarVistaDoQuadro,
-  TabelaDoQuadro,
-  useVistaDoQuadro,
-} from "@/components/quadros/vista-do-quadro";
-import { useAuth } from "@/lib/use-auth";
-import { abrirOuNovaAba } from "@/lib/abrir-aba";
 export const Route = createFileRoute("/_app/marketing/gerador")({
   component: GeradorPage,
   head: () => ({
@@ -62,34 +40,15 @@ function GeradorPage() {
   const gerar = useServerFn(gerarPlano);
   const qc = useQueryClient();
   const navigate = useNavigate();
-  const { user } = useAuth();
-  const [vista, setVista] = useVistaDoQuadro(
-    user?.id ? `marketing-gerador:${user.id}` : "marketing-gerador:aguardando",
-  );
   const { data, error, isLoading } = useQuery({
     queryKey: ["marketing-gerador"],
     queryFn: () => listar(),
   });
   const resumir = useServerFn(resumoDosPlanos);
-  const { data: resumo } = useQuery({
-    queryKey: ["marketing-gerador-resumo"],
-    queryFn: () => resumir(),
-  });
+  const { data: resumo } = useQuery({ queryKey: ["marketing-gerador-resumo"], queryFn: () => resumir() });
   const [busca, setBusca] = useState("");
   const [status, setStatus] = useState("");
-  const [alvo, setAlvo] = useState<{ id: string; nome: string } | null>(null);
   const [nova, setNova] = useState(false);
-  const excluirFn = useServerFn(excluirPlano);
-  const excluir = useMutation({
-    mutationFn: (id: string) => excluirFn({ data: { id } }),
-    onSuccess: () => {
-      toast.success("Rascunho excluído.");
-      setAlvo(null);
-      qc.invalidateQueries({ queryKey: ["marketing-gerador"] });
-      qc.invalidateQueries({ queryKey: ["marketing-gerador-resumo"] });
-    },
-    onError: (e) => toast.error(e.message),
-  });
   const [demanda, setDemanda] = useState(novaDemanda());
   const criar = useMutation({
     mutationFn: async (comIa: boolean) => {
@@ -138,12 +97,6 @@ function GeradorPage() {
     },
     onError: (e) => toast.error(e.message),
   });
-  const filtrados = (data?.planos ?? []).filter(
-    (p) =>
-      (!status || p.status === status) &&
-      `${p.nome} ${p.solicitante}`.toLowerCase().includes(busca.toLowerCase()),
-  );
-  const pedirExclusao = (plano: { id: string; nome: string }) => setAlvo(plano);
   return (
     <main className="mx-auto max-w-6xl space-y-7 p-4 sm:p-7">
       <header className="flex flex-wrap items-start justify-between gap-4">
@@ -213,8 +166,8 @@ function GeradorPage() {
           <TabsTrigger value="comparar">Comparar</TabsTrigger>
         </TabsList>
         <TabsContent value="planos" className="mt-5 space-y-5">
-          <div className="flex flex-wrap items-center gap-3">
-            <div className="relative min-w-48 flex-1">
+          <div className="flex flex-wrap gap-3">
+            <div className="relative flex-1">
               <Search className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
               <Input
                 aria-label="Buscar planos"
@@ -237,125 +190,55 @@ function GeradorPage() {
                 </option>
               ))}
             </select>
-            <AlternarVistaDoQuadro
-              valor={vista}
-              onChange={(proxima) => {
-                if (user?.id) setVista(proxima);
-              }}
-              rotuloKanban="Cartões"
-              iconeKanban={LayoutGrid}
-              ariaLabel="Formato dos planos"
-            />
           </div>
           {isLoading && <p className="py-8 text-muted-foreground">Carregando planos…</p>}
           {error && <p className="text-destructive">{error.message}</p>}
-          {data && filtrados.length === 0 && (
-            <p className="py-10 text-center text-muted-foreground">
-              {data.planos.length ? "Nenhum plano neste filtro." : "Nenhum plano ainda."}
-            </p>
-          )}
-          {data && filtrados.length > 0 && vista === "lista" && (
-            <TabelaDoQuadro
-              linhas={filtrados}
-              className="surface-panel overflow-auto"
-              vazio="Nenhum plano neste filtro."
-              onAbrir={(p, e) =>
-                abrirOuNovaAba(e, `/marketing/gerador/${p.id}`, () =>
-                  navigate({ to: "/marketing/gerador/$id", params: { id: p.id } }),
-                )
-              }
-              colunas={[
-                { id: "nome", titulo: "Plano", valor: (p) => p.nome },
-                {
-                  id: "status",
-                  titulo: "Status",
-                  valor: (p) => statusNome[p.status] ?? p.status,
-                },
-                {
-                  id: "solicitante",
-                  titulo: "Solicitante",
-                  valor: (p) => p.solicitante || "Demanda própria",
-                },
-                { id: "origem", titulo: "Origem", valor: (p) => p.origem.toUpperCase() },
-                {
-                  id: "periodo",
-                  titulo: "Período",
-                  valor: (p) => periodoDoPlano(p.inicio, p.fim),
-                },
-                {
-                  id: "enviados",
-                  titulo: "Enviados",
-                  valor: (p) => resumo?.find((x) => x.plano_id === p.id)?.enviados ?? null,
-                  render: (p) => {
-                    const n = resumo?.find((x) => x.plano_id === p.id)?.enviados;
-                    return n == null ? "—" : n.toLocaleString("pt-BR");
-                  },
-                },
-                {
-                  id: "acoes",
-                  titulo: "Ações",
-                  valor: () => "",
-                  render: (p) =>
-                    podeExcluirPlano(p.status) ? (
-                      <BotaoExcluirRascunho
-                        nome={p.nome}
-                        pendente={excluir.isPending && excluir.variables === p.id}
-                        onExcluir={() => pedirExclusao(p)}
-                      />
-                    ) : null,
-                },
-              ]}
-            />
-          )}
-          {data && filtrados.length > 0 && vista !== "lista" && (
-            <div className="divide-y border-y">
-              {filtrados.map((p) => (
-                <div key={p.id} className="flex items-center gap-4 py-5 hover:bg-muted/40">
-                  <Link
-                    to="/marketing/gerador/$id"
-                    params={{ id: p.id }}
-                    className="flex min-w-0 flex-1 items-center gap-4"
+          <div className="divide-y border-y">
+            {data?.planos
+              .filter(
+                (p) =>
+                  (!status || p.status === status) &&
+                  `${p.nome} ${p.solicitante}`.toLowerCase().includes(busca.toLowerCase()),
+              )
+              .map((p) => (
+                <Link
+                  key={p.id}
+                  to="/marketing/gerador/$id"
+                  params={{ id: p.id }}
+                  className="flex items-center gap-4 py-5 hover:bg-muted/40"
+                >
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <h2 className="break-words font-semibold">{p.nome}</h2>
+                    <p className="text-sm text-muted-foreground">
+                      {p.origem.toUpperCase()} · {p.solicitante || "Demanda própria"}
+                    </p>
+                    <p className="text-xs text-muted-foreground">
+                      {p.inicio ?? "Período a definir"}
+                      {p.fim ? ` a ${p.fim}` : ""}
+                    </p>
+                    {(() => {
+                      const r = resumo?.find((x) => x.plano_id === p.id);
+                      if (!r) return null;
+                      const pc = (v: number) => `${(taxa(v, r.enviados) * 100).toFixed(1).replace(".", ",")}%`;
+                      return (
+                        <p className="text-xs">
+                          {r.enviados.toLocaleString("pt-BR")} enviados · abertura {pc(r.aberturas)} · clique{" "}
+                          {pc(r.cliques)} · {r.respostas} respostas · {r.negocios} negócios influenciados
+                        </p>
+                      );
+                    })()}
+                  </div>
+                  <span
+                    className={`text-xs font-semibold ${p.status === "publicado" ? "text-primary" : "text-muted-foreground"}`}
                   >
-                    <div className="min-w-0 flex-1 space-y-1">
-                      <h2 className="break-words font-semibold">{p.nome}</h2>
-                      <p className="text-sm text-muted-foreground">
-                        {p.origem.toUpperCase()} · {p.solicitante || "Demanda própria"}
-                      </p>
-                      <p className="text-xs text-muted-foreground">
-                        {p.inicio ?? "Período a definir"}
-                        {p.fim ? ` a ${p.fim}` : ""}
-                      </p>
-                      {(() => {
-                        const r = resumo?.find((x) => x.plano_id === p.id);
-                        if (!r) return null;
-                        const pc = (v: number) =>
-                          `${(taxa(v, r.enviados) * 100).toFixed(1).replace(".", ",")}%`;
-                        return (
-                          <p className="text-xs">
-                            {r.enviados.toLocaleString("pt-BR")} enviados · abertura{" "}
-                            {pc(r.aberturas)} · clique {pc(r.cliques)} · {r.respostas} respostas ·{" "}
-                            {r.negocios} negócios influenciados
-                          </p>
-                        );
-                      })()}
-                    </div>
-                    <span
-                      className={`text-xs font-semibold ${p.status === "publicado" ? "text-primary" : "text-muted-foreground"}`}
-                    >
-                      {statusNome[p.status]}
-                    </span>
-                    <ArrowRight className="h-4 w-4 shrink-0" />
-                  </Link>
-                  {podeExcluirPlano(p.status) && (
-                    <BotaoExcluirRascunho
-                      nome={p.nome}
-                      pendente={excluir.isPending && excluir.variables === p.id}
-                      onExcluir={() => pedirExclusao(p)}
-                    />
-                  )}
-                </div>
+                    {statusNome[p.status]}
+                  </span>
+                  <ArrowRight className="h-4 w-4 shrink-0" />
+                </Link>
               ))}
-            </div>
+          </div>
+          {data && !data.planos.length && (
+            <p className="py-10 text-center text-muted-foreground">Nenhum plano ainda.</p>
           )}
         </TabsContent>
         <TabsContent value="comparar" className="mt-5">
@@ -365,81 +248,6 @@ function GeradorPage() {
           {data && <Biblioteca dados={data} />}
         </TabsContent>
       </Tabs>
-      <AlertDialog
-        open={alvo != null}
-        onOpenChange={(aberto) => {
-          if (!aberto && !excluir.isPending) setAlvo(null);
-        }}
-      >
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Excluir rascunho?</AlertDialogTitle>
-            <AlertDialogDescription>
-              O plano “{alvo?.nome}” será excluído. Essa ação não pode ser desfeita.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel disabled={excluir.isPending}>Cancelar</AlertDialogCancel>
-            <AlertDialogAction
-              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-              disabled={excluir.isPending}
-              onClick={(e) => {
-                e.preventDefault();
-                if (alvo) excluir.mutate(alvo.id);
-              }}
-            >
-              {excluir.isPending && <Loader2 className="h-4 w-4 animate-spin" />}
-              Excluir
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
     </main>
-  );
-}
-
-function dataBr(iso: string | null) {
-  if (!iso) return null;
-  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso);
-  return m ? `${m[3]}/${m[2]}/${m[1]}` : iso;
-}
-
-function periodoDoPlano(inicio: string | null, fim: string | null) {
-  const a = dataBr(inicio);
-  const b = dataBr(fim);
-  if (!a) return "Período a definir";
-  return b ? `${a} a ${b}` : a;
-}
-
-function BotaoExcluirRascunho({
-  nome,
-  pendente,
-  onExcluir,
-}: {
-  nome: string;
-  pendente: boolean;
-  onExcluir: () => void;
-}) {
-  return (
-    <Button
-      type="button"
-      size="icon"
-      variant="ghost"
-      className="h-8 w-8 shrink-0 text-destructive hover:text-destructive"
-      aria-label={`Excluir rascunho ${nome}`}
-      title="Excluir rascunho"
-      onMouseDown={(e) => e.stopPropagation()}
-      onClick={(e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        if (!pendente) onExcluir();
-      }}
-      onAuxClick={(e) => {
-        e.preventDefault();
-        e.stopPropagation();
-      }}
-    >
-      {pendente ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />}
-    </Button>
   );
 }
