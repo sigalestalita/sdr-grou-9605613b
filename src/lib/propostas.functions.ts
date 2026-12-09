@@ -438,6 +438,14 @@ export const GerarPropostaSchema = z.object({
   creditosItens: z.array(CreditoEditadoSchema.nullable()).max(200).optional(),
   /** Proposta de opções: o cliente escolhe um item depois; não mostra o total. */
   semTotal: z.boolean().optional(),
+  /** O cliente vê só os slides; o documento fica recolhido ("ver detalhes"). */
+  soApresentacao: z.boolean().optional(),
+  /**
+   * Proposta alternativa: as outras do negócio continuam valendo (ex.: uma de
+   * Licença PDA e outra de Assessment para o mesmo cliente). Sem isso, a nova
+   * versão substitui as que ainda não foram respondidas.
+   */
+  manterAnteriores: z.boolean().optional(),
 });
 export type GerarPropostaInput = z.infer<typeof GerarPropostaSchema>;
 
@@ -513,6 +521,7 @@ async function construirConteudo(db: SupabaseClient, userId: string, data: Gerar
   });
   // Bruto de cada item pela regra fiscal dele (licença e treinamento retêm diferente).
   const conteudo = aplicarBrutosDoCalculo(montado, d.impostos_calculo);
+  if (data.soApresentacao) conteudo.soApresentacao = true;
 
   return { conteudo, d, escolhidos };
 }
@@ -576,13 +585,15 @@ export async function gerarPropostaNucleo(
     author_id: userId,
     occurred_at: new Date().toISOString(),
   });
-  // A versão nova substitui as anteriores que ainda não foram respondidas.
-  await db
-    .from("propostas")
-    .update({ status: "substituida", updated_at: new Date().toISOString() })
-    .eq("deal_id", data.dealId)
-    .lt("versao", versao)
-    .in("status", ["rascunho", "enviada", "visualizada"]);
+  // A versão nova substitui as anteriores que ainda não foram respondidas
+  // (menos quando é uma proposta alternativa: aí as outras continuam valendo).
+  if (!data.manterAnteriores)
+    await db
+      .from("propostas")
+      .update({ status: "substituida", updated_at: new Date().toISOString() })
+      .eq("deal_id", data.dealId)
+      .lt("versao", versao)
+      .in("status", ["rascunho", "enviada", "visualizada"]);
   return criada;
 }
 

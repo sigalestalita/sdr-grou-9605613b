@@ -71,6 +71,8 @@ function PropostaPublica() {
   const ver = useServerFn(verPropostaPublica);
   const [d, setD] = useState<Dados | null>(null);
   const [erro, setErro] = useState<string | null>(null);
+  // "Só a apresentação": o documento começa recolhido.
+  const [verDetalhes, setVerDetalhes] = useState(false);
   const jaImprimiu = useRef(false);
   // null = ainda verificando se é alguém do Compass.
   const [emPrevia, setEmPrevia] = useState<boolean | null>(previa || imprimir ? true : null);
@@ -168,9 +170,36 @@ function PropostaPublica() {
         </div>
       )}
 
-      <div className="mx-auto mt-4 max-w-[820px] overflow-hidden rounded-xl shadow-sm print:mt-0 print:rounded-none print:shadow-none">
-        <DocumentoProposta c={d.conteudo} numero={d.numero} versao={d.versao} />
-      </div>
+      {d.conteudo.soApresentacao && slides.length > 0 && !verDetalhes ? (
+        <div className="mx-auto mt-4 flex max-w-[820px] flex-wrap items-center justify-between gap-3 rounded-xl bg-white px-5 py-4 shadow-sm print:hidden">
+          <div>
+            <p className="text-[12px] uppercase tracking-wide text-[#666]">Investimento</p>
+            <p className="text-[18px] font-semibold text-[#05104c]">
+              {valorDaProposta(d.conteudo)}
+            </p>
+            {d.conteudo.validadeAte && (
+              <p className="text-[12px] text-[#666]">Válida até {dataBr(d.conteudo.validadeAte)}</p>
+            )}
+          </div>
+          <button
+            type="button"
+            onClick={() => setVerDetalhes(true)}
+            className="rounded-full border border-[#05104c]/20 px-4 py-1.5 text-[13px] font-medium text-[#05104c] hover:bg-[#05104c]/5"
+          >
+            Ver detalhes da proposta
+          </button>
+        </div>
+      ) : null}
+      {d.conteudo.soApresentacao && slides.length > 0 && !verDetalhes ? (
+        // Recolhido na tela, mas o "Baixar PDF" imprime o documento.
+        <div className="hidden print:block">
+          <DocumentoProposta c={d.conteudo} numero={d.numero} versao={d.versao} />
+        </div>
+      ) : (
+        <div className="mx-auto mt-4 max-w-[820px] overflow-hidden rounded-xl shadow-sm print:mt-0 print:rounded-none print:shadow-none">
+          <DocumentoProposta c={d.conteudo} numero={d.numero} versao={d.versao} />
+        </div>
+      )}
 
       {!fora && !previa && (
         <div className="mx-auto mt-6 max-w-[820px] print:hidden">

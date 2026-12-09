@@ -814,6 +814,8 @@ function GerarPropostaDialog({
   const [validade, setValidade] = useState(10);
   const [obs, setObs] = useState("");
   const [semTotal, setSemTotal] = useState(false);
+  const [soApresentacao, setSoApresentacao] = useState(false);
+  const [manterAnteriores, setManterAnteriores] = useState(false);
   // Texto próprio desta proposta (vazio = o do modelo principal).
   const [introTexto, setIntroTexto] = useState("");
   const [condTexto, setCondTexto] = useState("");
@@ -864,6 +866,7 @@ function GerarPropostaDialog({
       setValidade(Number.isFinite(dias) && dias > 0 ? dias : data.validadeDias);
       setObs(editar.conteudo.observacoes ?? "");
       setSemTotal(!!editar.conteudo.semTotal);
+      setSoApresentacao(!!editar.conteudo.soApresentacao);
       setIntroTexto(editar.conteudo.textoEditado?.introducao ?? "");
       setCondTexto(editar.conteudo.textoEditado?.condicoes ?? "");
       setCreditosItens(
@@ -901,6 +904,7 @@ function GerarPropostaDialog({
         introducao: introTexto,
         condicoes: condTexto,
         semTotal,
+        soApresentacao,
         creditosItens: alinharCreditos(
           itens.linhas.map((l) => l.nome),
           creditosItens.filter((c): c is CreditoEditado => !!c),
@@ -910,7 +914,7 @@ function GerarPropostaDialog({
         await editarFn({ data: { id: editar.id, ...comum } });
         return { id: editar.id, token: editar.token, numero: editar.numero };
       }
-      return gerarFn({ data: { dealId, ...comum } });
+      return gerarFn({ data: { dealId, ...comum, manterAnteriores } });
     },
     onSuccess: async (r) => {
       qc.invalidateQueries({ queryKey: ["propostas", dealId] });
@@ -1023,6 +1027,39 @@ function GerarPropostaDialog({
                   <span className="block text-[11px] text-muted-foreground">
                     Para quando o cliente vai escolher um dos itens. A proposta mostra o valor de
                     cada opção (bruto e líquido), sem somar.
+                  </span>
+                </span>
+              </label>
+            )}
+            <label className="flex items-start gap-2 rounded-md border border-dashed px-3 py-2 text-[13px]">
+              <input
+                type="checkbox"
+                className="mt-0.5"
+                checked={soApresentacao}
+                onChange={(e) => setSoApresentacao(e.target.checked)}
+              />
+              <span>
+                Só a apresentação em slides
+                <span className="block text-[11px] text-muted-foreground">
+                  O cliente abre o link e vê os slides com o valor e o aceite; o documento da
+                  proposta fica recolhido em “Ver detalhes”. Escolha a apresentação abaixo.
+                </span>
+              </span>
+            </label>
+            {!editar && (basear.data?.length ?? 0) > 0 && (
+              <label className="flex items-start gap-2 rounded-md border border-dashed px-3 py-2 text-[13px]">
+                <input
+                  type="checkbox"
+                  className="mt-0.5"
+                  checked={manterAnteriores}
+                  onChange={(e) => setManterAnteriores(e.target.checked)}
+                />
+                <span>
+                  Proposta alternativa: manter as outras deste negócio valendo
+                  <span className="block text-[11px] text-muted-foreground">
+                    Para mandar duas propostas separadas ao mesmo cliente (ex.: uma de Licença PDA e
+                    outra de Assessment). Sem marcar, esta substitui as que ainda não foram
+                    respondidas.
                   </span>
                 </span>
               </label>
