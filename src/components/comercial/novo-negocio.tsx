@@ -363,31 +363,45 @@ export function NovoNegocioDialog({
             ) : null}
             {empresa && (agendasAbertas?.length ?? 0) > 0 && (
               <div className="mt-2 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-[12px]">
-                <p className="font-medium">Esta empresa tem agenda aberta</p>
-                <p className="mt-0.5 text-muted-foreground">
-                  Se a reunião virou oportunidade, registre o resultado na própria agenda: ela vira
-                  o negócio, com o histórico da SDR. Criar outro aqui duplica.
-                </p>
+                {agendasAbertas!.some((a) => a.agenda) ? (
+                  <>
+                    <p className="font-medium">
+                      Esta empresa já tem o negócio que a SDR abriu (agenda)
+                    </p>
+                    <p className="mt-0.5 text-muted-foreground">
+                      Siga nele: lá está a anotação da SDR, e é lá que você registra a reunião e
+                      cria a proposta. Criar outro negócio aqui duplica.
+                    </p>
+                  </>
+                ) : (
+                  <>
+                    <p className="font-medium">Esta empresa já tem negócio aberto</p>
+                    <p className="mt-0.5 text-muted-foreground">
+                      Se é a mesma oportunidade, abra o que já existe e crie a proposta nele.
+                    </p>
+                  </>
+                )}
                 <div className="mt-1.5 flex flex-wrap gap-1.5">
-                  {agendasAbertas!.map((a) => (
-                    <Button
-                      key={a.id}
-                      type="button"
-                      size="sm"
-                      variant="outline"
-                      className="h-7 text-xs"
-                      onClick={() => {
-                        onClose();
-                        void navigate({ to: "/negocio/$id", params: { id: a.id } });
-                      }}
-                    >
-                      Abrir agenda
-                      {a.reuniaoEm
-                        ? ` de ${new Date(a.reuniaoEm).toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" })}`
-                        : ""}
-                      {a.nome ? ` · ${a.nome}` : ""}
-                    </Button>
-                  ))}
+                  {[...agendasAbertas!]
+                    .sort((x, y) => Number(y.agenda) - Number(x.agenda))
+                    .map((a) => (
+                      <Button
+                        key={a.id}
+                        type="button"
+                        size="sm"
+                        variant={a.agenda ? "default" : "outline"}
+                        className="h-7 text-xs"
+                        onClick={() => {
+                          onClose();
+                          void navigate({ to: "/negocio/$id", params: { id: a.id } });
+                        }}
+                      >
+                        Abrir “{a.nome ?? "negócio"}”{a.etapa ? ` · ${a.etapa}` : ""}
+                        {a.agenda && a.reuniaoEm
+                          ? ` de ${new Date(a.reuniaoEm).toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" })}`
+                          : ""}
+                      </Button>
+                    ))}
                 </div>
               </div>
             )}
