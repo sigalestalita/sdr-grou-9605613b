@@ -1,4 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
+import { ordenarPorParecenca } from "@/lib/email-marketing/parecenca";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 
@@ -83,13 +84,15 @@ export const buscarEmpresasSegmento = createServerFn({ method: "POST" })
       .select("id, nome, cidade, estado")
       .ilike("nome", `%${termo}%`)
       .order("nome")
-      .limit(25);
+      .limit(300);
     if (error) throw new Error(error.message);
-    return ((r ?? []) as Row[]).map((e) => ({
-      id: String(e.id),
-      nome: String(e.nome),
-      local: [e.cidade, e.estado].filter(Boolean).join(" / ") || null,
-    }));
+    return ordenarPorParecenca((r ?? []) as Row[], termo)
+      .slice(0, 40)
+      .map((e) => ({
+        id: String(e.id),
+        nome: String(e.nome),
+        local: [e.cidade, e.estado].filter(Boolean).join(" / ") || null,
+      }));
   });
 
 // ---------------------------------------------------------- segmentações
@@ -303,7 +306,10 @@ const CampanhaSchema = z.object({
   imagem_topo: z
     .union([
       z.literal("sem-topo"),
-      z.string().url().regex(/^https:\/\//i, "A imagem precisa de um endereço https"),
+      z
+        .string()
+        .url()
+        .regex(/^https:\/\//i, "A imagem precisa de um endereço https"),
     ])
     .nullable()
     .optional(),
