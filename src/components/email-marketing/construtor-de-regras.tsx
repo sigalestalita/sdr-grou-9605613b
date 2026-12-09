@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { Plus, Search, X } from "lucide-react";
+import { Copy, Plus, Search, X } from "lucide-react";
 import { buscarEmpresasSegmento, opcoesDeSegmentacao } from "@/lib/email-marketing.functions";
 import {
   gruposDasRegras,
@@ -162,17 +162,40 @@ export function ConstrutorDeRegras({
                   · todas precisam valer (E)
                 </span>
               </p>
-              {varios && (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  type="button"
-                  className="h-7 text-[11px] text-muted-foreground hover:text-destructive"
-                  onClick={() => grava(grupos.filter((_, j) => j !== i))}
-                >
-                  Tirar grupo
-                </Button>
-              )}
+              <div className="flex items-center gap-1">
+                {grupos.length < 10 && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    type="button"
+                    className="h-7 text-[11px] text-muted-foreground"
+                    title="Copiar este grupo como um novo grupo (OU), para trocar só o que muda"
+                    onClick={() =>
+                      grava([
+                        ...grupos.slice(0, i + 1),
+                        {
+                          grupo: { ...e.grupo, condicoes: [...(e.grupo.condicoes ?? [])] },
+                          caixas: [...e.caixas],
+                        },
+                        ...grupos.slice(i + 1),
+                      ])
+                    }
+                  >
+                    <Copy className="mr-1 h-3 w-3" /> Duplicar grupo
+                  </Button>
+                )}
+                {varios && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    type="button"
+                    className="h-7 text-[11px] text-muted-foreground hover:text-destructive"
+                    onClick={() => grava(grupos.filter((_, j) => j !== i))}
+                  >
+                    Tirar grupo
+                  </Button>
+                )}
+              </div>
             </div>
             <RegrasDoGrupo estado={e} opcoes={opcoes} onChange={(n) => mudaGrupo(i, n)} />
           </div>
@@ -307,6 +330,9 @@ function RegrasDoGrupo({
           seletor={seletor(`campo:${c.campo}`, (v) => trocar({ cond: i }, v))}
           muda={(p) => setG({ condicoes: conds.map((x, j) => (j === i ? { ...x, ...p } : x)) })}
           tirar={() => setG({ condicoes: conds.filter((_, j) => j !== i) })}
+          duplicar={() =>
+            setG({ condicoes: [...conds.slice(0, i + 1), { ...c }, ...conds.slice(i + 1)] })
+          }
         />
       ))}
       {caixas.length + conds.length < 30 && (

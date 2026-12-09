@@ -6,7 +6,7 @@ const CondicoesSchema = z
     z.object({
       campo: z.enum(IDS_CAMPOS),
       operador: z.enum(IDS_OPERADORES),
-      valor: z.string().max(200).default(""),
+      valor: z.string().max(2000).default(""),
     }),
   )
   .max(20);
