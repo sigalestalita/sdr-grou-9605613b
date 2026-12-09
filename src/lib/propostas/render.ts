@@ -150,7 +150,13 @@ const centavos = (v: number) => Math.round(v * 100) / 100;
 const CONFORME_OPCAO = "conforme a opção escolhida";
 
 /** Valor da proposta para cabeçalhos e avisos: o líquido, ou "opções" quando não há total. */
-export function valorDaProposta(c: Pick<ConteudoProposta, "semTotal" | "totais">): string {
+export function valorDaProposta(
+  c: Pick<ConteudoProposta, "semTotal" | "totais"> & {
+    soApresentacao?: boolean;
+    itens?: unknown[];
+  },
+): string {
+  if (c.soApresentacao && !(c.itens ?? []).length) return "valores na apresentação";
   return c.semTotal ? "opções para escolha" : moedaBr(c.totais.final);
 }
 

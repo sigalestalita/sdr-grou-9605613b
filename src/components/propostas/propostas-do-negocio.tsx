@@ -891,10 +891,12 @@ function GerarPropostaDialog({
 
   const gerar = useMutation({
     mutationFn: async () => {
-      if (!itens.linhas.some((l) => l.nome.trim())) {
+      const temItens = itens.linhas.some((l) => l.nome.trim());
+      if (!temItens && !soApresentacao) {
         throw new Error("Adicione ao menos um item do catálogo");
       }
-      if (itens.sujo || impostosMudaram) await itens.salvar(impostosDaConta());
+      // Sem itens (só slides), os itens do negócio ficam como estão.
+      if (temItens && (itens.sujo || impostosMudaram)) await itens.salvar(impostosDaConta());
       const comum = {
         modeloIds: modelos,
         contactId: contato || null,
@@ -962,6 +964,14 @@ function GerarPropostaDialog({
     },
     onError: (e) => toast.error(e instanceof Error ? e.message : "Erro"),
   });
+
+  // Por que o botão não gera (aparece ao lado dele).
+  const faltaParaGerar =
+    !itens.linhas.some((l) => l.nome.trim()) && !soApresentacao
+      ? "Adicione um item ou marque “Só a apresentação em slides”"
+      : modelos.length === 0
+        ? "Escolha ao menos um modelo de proposta"
+        : null;
 
   const alterna = (id: string) =>
     setModelos((m) => (m.includes(id) ? m.filter((x) => x !== id) : [...m, id]));
@@ -1283,14 +1293,18 @@ function GerarPropostaDialog({
             )}
           </div>
         )}
-        <DialogFooter>
+        <DialogFooter className="items-center">
+          {faltaParaGerar && (
+            <span className="mr-auto text-[12px] text-amber-700 dark:text-amber-400">
+              {faltaParaGerar}
+            </span>
+          )}
           <Button variant="ghost" onClick={onClose}>
             Fechar
           </Button>
           <Button
-            disabled={
-              !itens.linhas.some((l) => l.nome.trim()) || modelos.length === 0 || gerar.isPending
-            }
+            disabled={!!faltaParaGerar || gerar.isPending}
+            title={faltaParaGerar ?? undefined}
             onClick={() => gerar.mutate()}
           >
             {gerar.isPending || progresso
