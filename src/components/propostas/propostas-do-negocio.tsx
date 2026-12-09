@@ -1,4 +1,5 @@
 import { useEffect, useState, useRef } from "react";
+import { NomeEditavel } from "@/components/crm/nome-editavel";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
@@ -23,6 +24,7 @@ import {
   cancelarProposta,
   dadosParaProposta,
   editarProposta,
+  renomearProposta,
   enviarPropostaPorEmail,
   excluirProposta,
   gerarProposta,
@@ -267,7 +269,7 @@ function LinhaProposta({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="min-w-0">
           <p className="text-[13px] font-medium">
-            {p.titulo}{" "}
+            <NomeDaProposta p={p} onSalvo={atualizar} />{" "}
             <span className={`ml-1 rounded-full px-2 py-0.5 text-[10.5px] font-semibold ${st.tom}`}>
               {st.rotulo}
             </span>
@@ -1425,5 +1427,38 @@ function TextoDaProposta({
         </div>
       ))}
     </div>
+  );
+}
+
+/** Nome da proposta com lápis para renomear (vazio volta ao nome dos itens). */
+export function NomeDaProposta({
+  p,
+  onSalvo,
+}: {
+  p: Pick<PropostaLista, "id" | "titulo" | "nomeAutomatico">;
+  onSalvo: () => void;
+}) {
+  const renomear = useServerFn(renomearProposta);
+  const m = useMutation({
+    mutationFn: (nome: string) => renomear({ data: { id: p.id, nome } }),
+    onSuccess: (_r, nome) => {
+      toast.success(nome ? "Nome da proposta salvo" : "Voltou ao nome automático");
+      onSalvo();
+    },
+    onError: (e) => toast.error(e instanceof Error ? e.message : "Não foi possível renomear"),
+  });
+  return (
+    <NomeEditavel
+      valor={p.titulo}
+      vazioPermitido
+      max={160}
+      dica={
+        p.nomeAutomatico
+          ? "Renomear a proposta (hoje o nome vem dos itens)"
+          : "Renomear a proposta (apague para voltar ao nome dos itens)"
+      }
+      salvando={m.isPending}
+      onSalvar={(nome) => m.mutateAsync(nome)}
+    />
   );
 }

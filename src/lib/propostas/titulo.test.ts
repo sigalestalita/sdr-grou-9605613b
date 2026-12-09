@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { desfechoDaProposta, tituloDaProposta } from "./titulo";
+import { desfechoDaProposta, nomeDeExibicao, tituloDaProposta } from "./titulo";
 
 describe("tituloDaProposta", () => {
   it("junta os itens e deixa legível o que vem em caixa alta", () => {
@@ -37,5 +37,14 @@ describe("desfechoDaProposta", () => {
     expect(desfechoDaProposta("substituida", { status: "won" })).toBe(null);
     expect(desfechoDaProposta("cancelada", { status: "lost" })).toBe(null);
     expect(desfechoDaProposta("enviada", { status: "open" })).toBe(null);
+  });
+});
+
+describe("nomeDeExibicao", () => {
+  it("usa o nome dado à mão e ignora vazio", () => {
+    expect(nomeDeExibicao({ nome_exibicao: "  Licença 30 Essor  " })).toBe("Licença 30 Essor");
+    expect(nomeDeExibicao({ nome_exibicao: "  " })).toBeNull();
+    expect(nomeDeExibicao({})).toBeNull();
+    expect(nomeDeExibicao(null)).toBeNull();
   });
 });

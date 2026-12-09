@@ -1,4 +1,5 @@
 import { createFileRoute, Link, useNavigate, useParams } from "@tanstack/react-router";
+import { NomeEditavel } from "@/components/crm/nome-editavel";
 import { Voltar, useVoltar } from "@/components/voltar";
 import { ReunioesDoNegocio } from "@/components/reunioes-analisadas";
 import { AgendaDoNegocio } from "@/components/comercial/agenda-do-negocio";
@@ -261,7 +262,14 @@ function NegocioPage() {
 
         <header className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
-            <h1 className="text-2xl font-semibold">{String(n.nome ?? "Negócio")}</h1>
+            <h1 className="text-2xl font-semibold">
+              <NomeEditavel
+                valor={String(n.nome ?? "Negócio")}
+                dica="Editar o nome do negócio"
+                salvando={salvarCampo.isPending}
+                onSalvar={(nome) => salvarCampo.mutateAsync({ nome })}
+              />
+            </h1>
             <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-muted-foreground">
               {empresa?.nome &&
                 (n.company_id ? (

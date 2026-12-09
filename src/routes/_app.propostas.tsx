@@ -30,7 +30,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { SeloDesfecho } from "@/components/propostas/propostas-do-negocio";
+import { NomeDaProposta, SeloDesfecho } from "@/components/propostas/propostas-do-negocio";
 
 export const Route = createFileRoute("/_app/propostas")({
   validateSearch: (
@@ -196,6 +196,7 @@ function NovaProposta() {
 }
 
 function ListaPropostas() {
+  const qcLista = useQueryClient();
   const fn = useServerFn(listarPropostas);
   const [status, setStatus] = useState("");
   const { data, isLoading } = useQuery({
@@ -302,7 +303,12 @@ function ListaPropostas() {
                       <span className="block text-[11px] text-muted-foreground">{p.negocio}</span>
                     </td>
                     <td className="px-3 py-2 text-[12px]">
-                      <span className="font-medium text-foreground">{p.titulo}</span>
+                      <span className="font-medium text-foreground">
+                        <NomeDaProposta
+                          p={p}
+                          onSalvo={() => qcLista.invalidateQueries({ queryKey: ["propostas"] })}
+                        />
+                      </span>
                       <SeloDesfecho d={p.desfecho} />
                       {p.desfecho?.tipo === "perdida" && (
                         <span className="block text-[11px] text-red-600 dark:text-red-400">

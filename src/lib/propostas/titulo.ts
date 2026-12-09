@@ -58,3 +58,9 @@ export function desfechoDaProposta(
     return { tipo: "perdida", motivo: negocio.lost_reason?.trim() || null };
   return null;
 }
+
+/** Nome dado à mão (conteudo.nome_exibicao); sem ele, o nome sai dos itens. */
+export function nomeDeExibicao(conteudo: unknown): string | null {
+  const n = (conteudo as { nome_exibicao?: unknown } | null)?.nome_exibicao;
+  return typeof n === "string" && n.trim() ? n.trim() : null;
+}
