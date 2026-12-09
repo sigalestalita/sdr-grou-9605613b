@@ -628,6 +628,13 @@ export async function sendMeetingInvite(opts: {
   ).rpc("passar_lead_para_executivo", { _lead: lead.id, _executivo: executivo.id });
   if (dealErr) console.error("[passar_lead_para_executivo]", dealErr.message);
   else dealId = deal;
+  // Remarcação depois de no-show: a mesma agenda volta para a fase Agenda.
+  try {
+    const { reabrirAgendaDoNoShow } = await import("@/lib/comercial/agenda.functions");
+    await reabrirAgendaDoNoShow(supabaseAdmin as never, lead.id);
+  } catch (e) {
+    console.error("[reabrir agenda do no-show]", e instanceof Error ? e.message : e);
+  }
 
   return {
     ok: true,

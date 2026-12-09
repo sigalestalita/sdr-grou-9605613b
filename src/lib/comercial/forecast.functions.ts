@@ -1,4 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
+import { ehFaseAgenda } from "@/lib/comercial/agenda";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
@@ -258,6 +259,7 @@ export const getPrevisao = createServerFn({ method: "GET" })
         congelado: d.status === "open" && !!d.congelado_ate,
         consultoria,
         exemplo: false,
+        agenda: ehFaseAgenda(etapa?.slug),
       });
     }
 

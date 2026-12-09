@@ -137,6 +137,8 @@ export type NegocioDoForecast = {
   congelado: boolean;
   consultoria: boolean;
   exemplo: boolean;
+  /** Fase Agenda (reunião marcada pela SDR): ainda não é oportunidade. */
+  agenda?: boolean;
 };
 
 /** Recorte da previsão por tipo de cliente (seletor da tela). */
@@ -161,6 +163,8 @@ export function negociosDoTipo(
 /** Aberto congelado, consultoria, exemplo e perdido não entram na previsão. */
 export function entraNoForecast(n: NegocioDoForecast): boolean {
   if (n.exemplo || n.consultoria) return false;
+  // Agenda ainda não é oportunidade: entra quando o executivo registra o resultado.
+  if (n.status === "open" && n.agenda) return false;
   if (n.status === "lost") return false;
   if (n.status === "open" && n.congelado) return false;
   return n.status === "open" || n.status === "won";

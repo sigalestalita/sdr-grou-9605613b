@@ -25,8 +25,12 @@ import {
  */
 
 type Db = {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   from: (t: string) => any;
-  rpc: (fn: string, args?: Record<string, unknown>) => PromiseLike<{
+  rpc: (
+    fn: string,
+    args?: Record<string, unknown>,
+  ) => PromiseLike<{
     data: unknown;
     error: { message: string } | null;
   }>;
@@ -69,7 +73,7 @@ function exigirGestor(gestor: boolean) {
   if (!gestor) throw new Error("Só a gestão configura as metas da SDR");
 }
 
-async function temperaturasDe(db: Db): Promise<TemperaturaConfig[]> {
+export async function temperaturasDe(db: Db): Promise<TemperaturaConfig[]> {
   const { data, error } = await db
     .from("sdr_temperaturas")
     .select("slug, rotulo, ordem, qualifica, ativa")
@@ -87,7 +91,12 @@ async function temperaturasDe(db: Db): Promise<TemperaturaConfig[]> {
   }));
 }
 
-async function paginaDeLeads(db: Db, coluna: "meeting_booked_at" | "meeting_at", de: string, ate: string) {
+async function paginaDeLeads(
+  db: Db,
+  coluna: "meeting_booked_at" | "meeting_at",
+  de: string,
+  ate: string,
+) {
   const linhas: Array<Record<string, unknown>> = [];
   for (let page = 0; page < 8; page++) {
     const { data, error } = await db
@@ -177,7 +186,10 @@ export const getPainelSdrMetas = createServerFn({ method: "GET" })
       ...leads.map((l) => l.sdrId).filter((id): id is string => !!id),
     ]);
     const { data: perfis } = ids.size
-      ? await db.from("profiles").select("id, full_name, email").in("id", [...ids])
+      ? await db
+          .from("profiles")
+          .select("id, full_name, email")
+          .in("id", [...ids])
       : { data: [] };
     const pessoas: { id: string; nome: string }[] = (perfis ?? []).map(
       (p: { id: string; full_name: string | null; email: string | null }) => ({
@@ -347,7 +359,10 @@ async function contextoDoLead(db: Db, leadId: string, userId: string): Promise<C
     temperaturasDe(db),
     ehGestor(db, userId),
   ]);
-  if (error) throw new Error(tabelaAusente(error.message) ? "A migration das metas ainda não foi aplicada" : error.message);
+  if (error)
+    throw new Error(
+      tabelaAusente(error.message) ? "A migration das metas ainda não foi aplicada" : error.message,
+    );
   if (!lead?.meeting_at) throw new Error("Esse lead não tem reunião marcada");
   const resultado = RESULTADOS.includes(lead.meeting_resultado) ? lead.meeting_resultado : null;
   const base = {
@@ -413,10 +428,13 @@ export const registrarResultadoReuniao = createServerFn({ method: "POST" })
     const db = context.supabase as unknown as Db;
     const ctx = await contextoDoLead(db, data.leadId, context.userId);
     const temps = await temperaturasDe(db);
-    const erro = erroDoResultado(data.resultado, data.temperatura, temps.filter((t) => t.ativa));
+    const erro = erroDoResultado(
+      data.resultado,
+      data.temperatura,
+      temps.filter((t) => t.ativa),
+    );
     if (erro) throw new Error(erro);
-    const permitido =
-      data.resultado === "realizada" ? ctx.podeRealizada : ctx.podeOutros;
+    const permitido = data.resultado === "realizada" ? ctx.podeRealizada : ctx.podeOutros;
     if (!permitido) {
       throw new Error(
         data.resultado === "realizada"
@@ -445,7 +463,11 @@ export const registrarResultadoReuniao = createServerFn({ method: "POST" })
         : data.resultado === "no_show"
           ? "no-show"
           : "cancelada";
-    const { data: lead } = await db.from("leads").select("deal_id").eq("id", data.leadId).maybeSingle();
+    const { data: lead } = await db
+      .from("leads")
+      .select("deal_id")
+      .eq("id", data.leadId)
+      .maybeSingle();
     if (lead?.deal_id) {
       await db.from("deal_activities").insert({
         deal_id: lead.deal_id,
