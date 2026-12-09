@@ -24,6 +24,7 @@ import {
   duplicarCampanha,
   enviarTesteCampanha,
   listarSegmentos,
+  preverResponderPara,
   salvarCampanha,
   verCampanha,
   type CampanhaCompleta,
@@ -127,6 +128,7 @@ function formDe(c: CampanhaCompleta): Form {
     remetente_nome: c.remetente_nome || "Grou",
     remetente_email: c.remetente_email || "marketing@grougp.com.br",
     responder_para: c.responder_para ?? null,
+    responder_para_modo: c.responder_para_modo === "executivo" ? "executivo" : "fixo",
     imagem_topo: c.imagem_topo ?? null,
     origem_campanha_id: c.origem_campanha_id ?? null,
     reengajar: c.reengajar ?? null,
@@ -218,6 +220,8 @@ function Editor({ campanha }: { campanha: CampanhaCompleta }) {
     form.imagem_topo,
     form.remetente_nome,
     form.remetente_email,
+    form.responder_para,
+    form.responder_para_modo,
   ]);
   const [testadoEm, setTestadoEm] = useState<string | null>(null);
   const testadoAtual = testadoEm === versaoConteudo;
@@ -253,6 +257,28 @@ function Editor({ campanha }: { campanha: CampanhaCompleta }) {
     form.reengajar_ate,
   );
   const temDestino = reengajando ? !!form.origem_campanha_id : !!form.segmento_id;
+  const preverFn = useServerFn(preverResponderPara);
+  const prever = useQuery({
+    queryKey: [
+      "email-mkt",
+      "responder-para",
+      form.segmento_id,
+      form.origem_campanha_id,
+      form.reengajar,
+      form.reengajar_ate,
+    ],
+    queryFn: () =>
+      preverFn({
+        data: {
+          segmento_id: form.segmento_id,
+          origem_campanha_id: form.origem_campanha_id,
+          reengajar: form.reengajar,
+          reengajar_ate: form.reengajar_ate,
+        },
+      }),
+    enabled: form.responder_para_modo === "executivo" && temDestino,
+    staleTime: 60_000,
+  });
 
   const atualizar = () => {
     qc.invalidateQueries({ queryKey: ["email-mkt", "campanha", id] });
@@ -313,13 +339,22 @@ function Editor({ campanha }: { campanha: CampanhaCompleta }) {
       if (destinosTeste.length > 5) throw new Error("Até 5 e-mails por teste");
       exigeConteudo();
       await salvarAgora();
-      for (const para of destinosTeste) await testeFn({ data: { id, para } });
+      const respostas: string[] = [];
+      for (const para of destinosTeste) {
+        const r = await testeFn({ data: { id, para } });
+        if (r.responder_para) respostas.push(r.responder_para);
+      }
+      return [...new Set(respostas)];
     },
-    onSuccess: () => {
+    onSuccess: (respostas) => {
+      const paraQuem =
+        form.responder_para_modo === "executivo" && respostas.length
+          ? ` A resposta vai para ${respostas.join(", ")}.`
+          : "";
       toast.success(
-        destinosTeste.length === 1
+        (destinosTeste.length === 1
           ? `Teste enviado para ${destinosTeste[0]}`
-          : `Teste enviado para ${destinosTeste.length} e-mails`,
+          : `Teste enviado para ${destinosTeste.length} e-mails`) + paraQuem,
       );
       setTestadoEm(versaoConteudo);
       setTesteAberto(false);
@@ -517,7 +552,38 @@ function Editor({ campanha }: { campanha: CampanhaCompleta }) {
               />
             </Campo>
           </div>
-          <Campo rotulo="Responder para (opcional)">
+          <fieldset className="space-y-2">
+            <legend className="text-[12px] font-medium text-muted-foreground">
+              Respostas vão para
+            </legend>
+            <div className="flex flex-wrap gap-4 text-[13px]">
+              <label className="flex items-center gap-2">
+                <input
+                  type="radio"
+                  name={`responder-${id}`}
+                  checked={form.responder_para_modo !== "executivo"}
+                  onChange={() => set("responder_para_modo", "fixo")}
+                />
+                Fixo
+              </label>
+              <label className="flex items-center gap-2">
+                <input
+                  type="radio"
+                  name={`responder-${id}`}
+                  checked={form.responder_para_modo === "executivo"}
+                  onChange={() => set("responder_para_modo", "executivo")}
+                />
+                Executivo dono do cliente
+              </label>
+            </div>
+          </fieldset>
+          <Campo
+            rotulo={
+              form.responder_para_modo === "executivo"
+                ? "Se não achar o executivo (opcional)"
+                : "Responder para (opcional)"
+            }
+          >
             <Input
               type="email"
               value={form.responder_para ?? ""}
@@ -526,6 +592,36 @@ function Editor({ campanha }: { campanha: CampanhaCompleta }) {
               className="text-[13px]"
             />
           </Campo>
+          {form.responder_para_modo === "executivo" && (
+            <p className="text-[12px] text-muted-foreground">
+              Na hora do envio, cada pessoa responde para o e-mail de quem é dono da empresa dela no
+              Compass. Sem dono ou sem e-mail, a resposta cai no endereço fixo. O remetente não
+              muda.
+              {!temDestino ? (
+                " Escolha a segmentação para ver a contagem."
+              ) : prever.isLoading ? (
+                " Contando… uma segmentação grande pode levar alguns segundos."
+              ) : prever.isError ? (
+                " Não deu para contar agora. O envio usa a mesma regra na hora."
+              ) : prever.data ? (
+                <>
+                  {" "}
+                  <span className="font-medium text-foreground">
+                    {prever.data.comExecutivo.toLocaleString("pt-BR")}
+                  </span>{" "}
+                  respondem para o executivo e{" "}
+                  <span className="font-medium text-foreground">
+                    {prever.data.fallback.toLocaleString("pt-BR")}
+                  </span>{" "}
+                  caem no endereço fixo
+                  {prever.data.total
+                    ? ` (${prever.data.total.toLocaleString("pt-BR")} no total)`
+                    : ""}
+                  .
+                </>
+              ) : null}
+            </p>
+          )}
         </Secao>
 
         {/* 3. Conteúdo */}
@@ -553,6 +649,13 @@ function Editor({ campanha }: { campanha: CampanhaCompleta }) {
             </Item>
             <Item ok={REMETENTE_OK.test(form.remetente_email.trim())}>
               De: {form.remetente_nome} &lt;{form.remetente_email}&gt;
+            </Item>
+            <Item ok>
+              {form.responder_para_modo === "executivo"
+                ? `Respostas: executivo dono do cliente${form.responder_para ? ` (senão ${form.responder_para})` : " (senão o remetente)"}`
+                : form.responder_para
+                  ? `Responder para: ${form.responder_para}`
+                  : "Responder para: o remetente"}
             </Item>
             <Item ok={testadoAtual}>
               {testadoAtual
@@ -767,6 +870,9 @@ function Editor({ campanha }: { campanha: CampanhaCompleta }) {
             <DialogDescription>
               O teste usa seus dados nas variáveis e não conta nas métricas. Para mandar a mais de
               uma pessoa, separe os e-mails por vírgula (até 5).
+              {form.responder_para_modo === "executivo"
+                ? " A resposta do teste vai para o dono da empresa desse e-mail, se ele for um contato do Compass; senão, para o endereço fixo."
+                : ""}
             </DialogDescription>
           </DialogHeader>
           <Input

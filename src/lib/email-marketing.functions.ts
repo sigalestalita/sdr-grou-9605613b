@@ -303,6 +303,8 @@ const CampanhaSchema = z.object({
     .string()
     .regex(/^[^@\s]+@grougp\.com\.br$/i, "O remetente precisa ser um e-mail @grougp.com.br"),
   responder_para: z.string().email().nullable(),
+  /** "fixo" = o endereço acima. "executivo" = dono da empresa de cada destinatário. */
+  responder_para_modo: z.enum(["fixo", "executivo"]).default("fixo"),
   imagem_topo: z
     .union([
       z.literal("sem-topo"),
@@ -491,7 +493,13 @@ export const salvarCampanha = createServerFn({ method: "POST" })
           .single()
       : t(context.supabase, "email_campanhas").insert(campos).select("id").single();
     const { data: r, error } = await q;
-    if (error) throw new Error(error.message);
+    if (error) {
+      if (/responder_para_modo/.test(error.message))
+        throw new Error(
+          "Falta aplicar a migração do “responder para” (coluna responder_para_modo). Nada foi salvo.",
+        );
+      throw new Error(error.message);
+    }
     return { id: String((r as Row).id) };
   });
 
@@ -499,12 +507,19 @@ export const duplicarCampanha = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d) => z.object({ id: z.string().uuid() }).parse(d))
   .handler(async ({ data, context }) => {
-    const { data: c } = await t(context.supabase, "email_campanhas")
+    const { data: c, error: erroLeitura } = await t(context.supabase, "email_campanhas")
       .select(
-        "nome, segmento_id, assunto, preheader, corpo, formato, remetente_nome, remetente_email, responder_para, imagem_topo, origem_campanha_id, reengajar, reengajar_ate",
+        "nome, segmento_id, assunto, preheader, corpo, formato, remetente_nome, remetente_email, responder_para, responder_para_modo, imagem_topo, origem_campanha_id, reengajar, reengajar_ate",
       )
       .eq("id", data.id)
       .single();
+    if (erroLeitura) {
+      if (/responder_para_modo/.test(erroLeitura.message))
+        throw new Error(
+          "Falta aplicar a migração do “responder para” (coluna responder_para_modo). Nada foi copiado.",
+        );
+      throw new Error(erroLeitura.message);
+    }
     if (!c) throw new Error("Campanha não encontrada");
     const { data: r, error } = await t(context.supabase, "email_campanhas")
       .insert({ ...(c as Row), nome: `${(c as Row).nome} (cópia)` })
@@ -525,6 +540,24 @@ export const enviarTesteCampanha = createServerFn({ method: "POST" })
       .maybeSingle();
     const { enviarTeste } = await import("@/lib/email-marketing/envio.server");
     return enviarTeste(data.id, data.para, (p as { full_name?: string } | null)?.full_name);
+  });
+
+/** Quantos destinatários responderiam ao executivo dono da empresa. */
+export const preverResponderPara = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) =>
+    z
+      .object({
+        segmento_id: z.string().uuid().nullable(),
+        origem_campanha_id: z.string().uuid().nullable().optional(),
+        reengajar: z.enum(["nao_abriu", "nao_clicou"]).nullable().optional(),
+        reengajar_ate: dataHora.nullable().optional(),
+      })
+      .parse(d),
+  )
+  .handler(async ({ data }) => {
+    const { contarResponderPara } = await import("@/lib/email-marketing/envio.server");
+    return contarResponderPara(data);
   });
 
 /** Enviar agora, agendar, pausar, retomar ou cancelar. */
