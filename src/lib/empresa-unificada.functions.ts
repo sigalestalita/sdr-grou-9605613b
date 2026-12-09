@@ -109,7 +109,7 @@ async function tudoDaEmpresaHandler(
       sb
         .from("propostas")
         .select(
-          "id, numero, versao, deal_id, status, valor_final, enviada_em, aceita_em, created_at, rd_public_url, itens:conteudo->itens, deals:deal_id(nome, status, lost_reason)",
+          "id, numero, versao, deal_id, status, valor_final, enviada_em, aceita_em, created_at, rd_public_url, itens:conteudo->itens, nome_exibicao:conteudo->>nome_exibicao, deals:deal_id(nome, status, lost_reason)",
         )
         .eq("company_id", companyId)
         .order("created_at", { ascending: false })
@@ -268,11 +268,13 @@ async function tudoDaEmpresaHandler(
         created_at: string;
         rd_public_url: string | null;
         itens: Array<{ nome: string; quantidade?: number }> | null;
+        nome_exibicao: string | null;
         deals: { nome: string | null; status: string | null; lost_reason: string | null } | null;
       }>
     ).map((p) => ({
       ...p,
-      titulo: tituloDaProposta(p.itens, `Proposta ${p.numero ?? ""}`.trim()),
+      titulo:
+        p.nome_exibicao?.trim() || tituloDaProposta(p.itens, `Proposta ${p.numero ?? ""}`.trim()),
       negocio: p.deals?.nome ?? null,
       desfecho: desfechoDaProposta(p.status, p.deals),
     })) as Array<{

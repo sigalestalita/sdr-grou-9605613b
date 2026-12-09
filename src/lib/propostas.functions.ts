@@ -25,7 +25,12 @@ import { valoresDosSlidesZ } from "@/lib/propostas/campo-valor-z";
 import { remetenteDaProposta } from "@/lib/propostas/remetente";
 import type { EtapaDoFunil } from "@/lib/comercial/etapa-proposta";
 import { notaDePropostaGerada } from "@/lib/comercial/notas-de-valor";
-import { desfechoDaProposta, tituloDaProposta, type Desfecho } from "@/lib/propostas/titulo";
+import {
+  desfechoDaProposta,
+  nomeDeExibicao,
+  tituloDaProposta,
+  type Desfecho,
+} from "@/lib/propostas/titulo";
 import {
   diasDeValidade,
   executivoDaProposta,
@@ -777,6 +782,49 @@ export const editarProposta = createServerFn({ method: "POST" })
     return { ok: true, id };
   });
 
+/**
+ * Renomeia a proposta. O nome fica em conteudo.nome_exibicao (só para as
+ * listas; o documento e o aceite não mudam). Vazio volta ao nome automático,
+ * feito dos itens. Vale para qualquer proposta, aceita inclusive.
+ */
+export const renomearProposta = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) =>
+    z.object({ id: z.string().uuid(), nome: z.string().trim().max(160) }).parse(d),
+  )
+  .handler(async ({ data, context }) => {
+    const db = solto(context.supabase);
+    const { data: atual } = await db
+      .from("propostas")
+      .select("id, deal_id, numero, conteudo")
+      .eq("id", data.id)
+      .maybeSingle();
+    const p = atual as {
+      id: string;
+      deal_id: string;
+      numero: number;
+      conteudo: Record<string, unknown> | null;
+    } | null;
+    if (!p) throw new Error("Proposta não encontrada");
+    const conteudo = { ...(p.conteudo ?? {}) };
+    if (data.nome) conteudo.nome_exibicao = data.nome;
+    else delete conteudo.nome_exibicao;
+    const { error } = await db
+      .from("propostas")
+      .update({ conteudo, updated_at: new Date().toISOString() })
+      .eq("id", data.id);
+    if (error) throw new Error(error.message);
+    await db.from("deal_activities").insert({
+      deal_id: p.deal_id,
+      tipo: "nota",
+      descricao: data.nome
+        ? `Proposta nº ${p.numero} renomeada para “${data.nome}”`
+        : `Proposta nº ${p.numero} voltou ao nome automático`,
+      author_id: context.userId,
+    });
+    return { ok: true };
+  });
+
 /** Exclui uma proposta (criada ou enviada). Aceita não se exclui: é o registro do aceite. */
 export const excluirProposta = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
@@ -843,6 +891,8 @@ export type PropostaLista = {
   modelos: string[];
   /** O que foi proposto (os itens): o nome da proposta nas listas. */
   titulo: string;
+  /** Sem nome dado à mão (o título sai dos itens). */
+  nomeAutomatico: boolean;
   /** Ganha/perdida (a versão que valia quando o negócio fechou) e o motivo da perda. */
   desfecho: Desfecho;
   conteudo: ConteudoProposta;
@@ -965,10 +1015,13 @@ export const listarPropostas = createServerFn({ method: "GET" })
         criadaEm: String(r.created_at),
         autor: nome.get(r.created_by as string) ?? null,
         modelos: (conteudo?.modelos ?? []).map((m) => m.nome),
-        titulo: tituloDaProposta(
-          conteudo?.itens,
-          (conteudo?.modelos ?? []).map((m) => m.nome).join(" + ") || "Proposta",
-        ),
+        titulo:
+          nomeDeExibicao(conteudo) ??
+          tituloDaProposta(
+            conteudo?.itens,
+            (conteudo?.modelos ?? []).map((m) => m.nome).join(" + ") || "Proposta",
+          ),
+        nomeAutomatico: !nomeDeExibicao(conteudo),
         desfecho: desfechoDaProposta(String(r.status), deal),
         conteudo,
         rdProposalId:
