@@ -1,11 +1,86 @@
+import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { Plus, X } from "lucide-react";
 import { valoresDoCampo } from "@/lib/email-marketing.functions";
-import type { Regras } from "@/lib/email-marketing/regras";
+import { gruposDasRegras, regrasComGrupos, type Regras } from "@/lib/email-marketing/regras";
 import { CAMPOS_SEGMENTO, OPERADORES } from "@/lib/email-marketing/campos";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+
+/**
+ * Condições em grupos ligados por OU (como no RD): dentro do grupo todas
+ * precisam valer; entre grupos, basta um.
+ */
+export function GruposDeCondicoes({
+  regras,
+  onChange,
+}: {
+  regras: Pick<Regras, "condicoes" | "grupos">;
+  onChange: (v: Pick<Regras, "condicoes" | "grupos">) => void;
+}) {
+  // Grupo recém-criado ainda vazio fica só na tela até ganhar a 1ª condição.
+  const [rascunho, setRascunho] = useState<number>(0);
+  const salvos = gruposDasRegras(regras);
+  const grupos = [...salvos, ...Array.from({ length: rascunho }, () => [])];
+  const grava = (novos: Regras["condicoes"][]) => {
+    const vazios = novos.length - novos.filter((g) => g.length > 0).length;
+    const ultimoVazio = novos.length > 1 && novos[novos.length - 1].length === 0;
+    setRascunho(ultimoVazio ? Math.min(vazios, 1) : 0);
+    onChange(regrasComGrupos(novos));
+  };
+  const varios = grupos.length > 1;
+  return (
+    <div className="space-y-2">
+      {grupos.map((g, i) => (
+        <div key={i}>
+          {i > 0 && (
+            <div className="my-2 flex items-center gap-2">
+              <div className="h-px flex-1 bg-border" />
+              <span className="rounded-full bg-primary px-2.5 py-0.5 text-[11px] font-semibold text-primary-foreground">
+                OU
+              </span>
+              <div className="h-px flex-1 bg-border" />
+            </div>
+          )}
+          <div className={varios ? "space-y-2 rounded-md border border-dashed p-2" : ""}>
+            {varios && (
+              <div className="flex items-center justify-between">
+                <p className="text-[11px] font-medium text-muted-foreground">
+                  Grupo {i + 1} · todas as condições do grupo precisam valer
+                </p>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  type="button"
+                  className="h-7 text-[11px] text-muted-foreground hover:text-destructive"
+                  onClick={() => grava(grupos.filter((_, j) => j !== i))}
+                >
+                  Tirar grupo
+                </Button>
+              </div>
+            )}
+            <CondicoesPorCampo
+              valor={g}
+              onChange={(v) => grava(grupos.map((x, j) => (j === i ? v : x)))}
+            />
+          </div>
+        </div>
+      ))}
+      {grupos.length < 10 && grupos[grupos.length - 1].length > 0 && (
+        <Button
+          size="sm"
+          variant="ghost"
+          type="button"
+          className="text-primary"
+          onClick={() => setRascunho((n) => n + 1)}
+        >
+          <Plus className="mr-1 h-3.5 w-3.5" /> Adicionar grupo (OU)
+        </Button>
+      )}
+    </div>
+  );
+}
 
 export function CondicoesPorCampo({
   valor,
