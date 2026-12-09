@@ -23,6 +23,22 @@ const dataHora = (iso: string) =>
     minute: "2-digit",
   });
 
+/** Reunião vinda do RD só com o dia: meia-noite em Brasília = horário não informado. */
+const quandoDaReuniao = (iso: string) => {
+  const hora = new Date(iso).toLocaleTimeString("pt-BR", {
+    timeZone: "America/Sao_Paulo",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+  if (hora !== "00:00") return dataHora(iso);
+  const dia = new Date(iso).toLocaleDateString("pt-BR", {
+    timeZone: "America/Sao_Paulo",
+    day: "2-digit",
+    month: "2-digit",
+  });
+  return `${dia} (horário não informado)`;
+};
+
 /**
  * Fase Agenda na página do negócio (ver lib/comercial/agenda.ts): o resultado
  * da reunião em três opções e a qualificação da SDR que levou à agenda. Fora
@@ -76,7 +92,7 @@ export function AgendaDoNegocio({ dealId, onMudou }: { dealId: string; onMudou: 
         <div className="space-y-2 rounded-md border border-sky-500/40 bg-sky-500/5 p-3">
           <p className="flex items-center gap-1.5 text-[13px] font-medium">
             <CalendarCheck className="h-4 w-4 text-sky-600" />
-            Agenda{data.reuniaoEm ? ` · ${dataHora(data.reuniaoEm)}` : ""}
+            Agenda{data.reuniaoEm ? ` · ${quandoDaReuniao(data.reuniaoEm)}` : ""}
           </p>
           <p className="text-[11px] text-muted-foreground">
             Reunião marcada pela SDR. Depois dela, registre o resultado aqui: este registro vira o

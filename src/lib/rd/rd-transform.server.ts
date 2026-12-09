@@ -1334,6 +1334,12 @@ export async function transformRdToObjects(opts?: {
       const cf = customFields(raw);
       const proj = project(MAP.deal, cf);
       const dealProj = { ...(proj.deals ?? {}) };
+      // "[SDR] Data da Reunião" e "Data do Agendamento" vêm só com o dia
+      // (08/12/2026). Gravado como está, o banco lia meia-noite UTC, que em
+      // Brasília vira 21h do dia anterior (agenda da Lupeon "07/12 às 21h").
+      for (const k of ["reuniao_em", "agendado_em"] as const)
+        if (typeof dealProj[k] === "string" && /^\d{4}-\d{2}-\d{2}$/.test(dealProj[k] as string))
+          dealProj[k] = `${dealProj[k]}T00:00:00-03:00`;
       // O mapa manda [backup] Valor para deals.amount. A escolha real fica
       // em valorDoNegocioRd, depois dos itens — senão o spread recoloca o
       // inteiro sem vírgula por cima do valor nativo.
