@@ -539,7 +539,7 @@ const Destino = z.union([z.enum(DESTINOS), z.string().uuid()]);
 /** Id curto do passo: é por ele que um "se abriu o e-mail" aponta para o e-mail certo. */
 const Id = z.string().min(1).max(40).optional();
 
-const PassoSimplesSchema = z.discriminatedUnion("tipo", [
+export const PassoSimplesSchema = z.discriminatedUnion("tipo", [
   z.object({
     id: Id,
     tipo: z.literal("esperar"),
