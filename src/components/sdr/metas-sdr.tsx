@@ -78,17 +78,19 @@ export function FaixaMetasSdr({ userId }: { userId?: string }) {
       </div>
       <Barra rotulo="Agendas marcadas" realizado={linha.marcadas} meta={linha.metaAgendas} />
       <Barra rotulo="Qualificadas" realizado={linha.qualificadas} meta={linha.metaQualificadas} />
+      {(linha.remarcadas ?? 0) > 0 && (
+        <p
+          className="text-[11px] text-muted-foreground"
+          title="Remarcar não soma em agendas marcadas: a agenda conta uma vez, no mês da primeira marcação."
+        >
+          {linha.remarcadas} remarcada{linha.remarcadas === 1 ? "" : "s"} no mês
+        </p>
+      )}
     </Link>
   );
 }
 
-export function TabelaMetasSdr({
-  periodo,
-  linhas,
-}: {
-  periodo: string;
-  linhas: LinhaDoPainel[];
-}) {
+export function TabelaMetasSdr({ periodo, linhas }: { periodo: string; linhas: LinhaDoPainel[] }) {
   if (linhas.length === 0) {
     return (
       <p className="text-[13px] text-muted-foreground">
@@ -104,6 +106,12 @@ export function TabelaMetasSdr({
             <th className="py-1.5 pr-3 font-medium">Pessoa</th>
             <th className="py-1.5 pr-3 font-medium">Agendas marcadas</th>
             <th className="py-1.5 pr-3 font-medium">Qualificadas</th>
+            <th
+              className="py-1.5 pr-3 font-medium"
+              title="Remarcações no mês. Não somam em agendas marcadas."
+            >
+              Remarcações
+            </th>
             <th className="py-1.5 font-medium">Por temperatura</th>
           </tr>
         </thead>
@@ -117,6 +125,7 @@ export function TabelaMetasSdr({
               <td className="py-2 pr-3">
                 <Barra rotulo="" realizado={l.qualificadas} meta={l.metaQualificadas} />
               </td>
+              <td className="py-2 pr-3 tabular-nums">{l.remarcadas ?? 0}</td>
               <td className="py-2 text-[12px] text-muted-foreground">{temperaturasDaLinha(l)}</td>
             </tr>
           ))}

@@ -199,13 +199,35 @@ export const getPainelSdrMetas = createServerFn({ method: "GET" })
     );
     const nomeDe = new Map<string, string>(pessoas.map((p) => [p.id, p.nome]));
 
+    // Remarcações do mês (histórico "remarcacao" do lead), pela SDR do lead.
+    const remarcadasDe = new Map<string, number>();
+    {
+      const { data: rem } = await db
+        .from("lead_interactions")
+        .select("lead_id, leads:lead_id(assigned_to, lead_type)")
+        .eq("type", "remarcacao")
+        .gte("created_at", de)
+        .lt("created_at", ate)
+        .limit(5000);
+      for (const r of (rem ?? []) as Array<{
+        leads: { assigned_to: string | null; lead_type: string | null } | null;
+      }>) {
+        const sdr = r.leads?.assigned_to;
+        if (!sdr || r.leads?.lead_type === "consultoria") continue;
+        remarcadasDe.set(sdr, (remarcadasDe.get(sdr) ?? 0) + 1);
+      }
+    }
+
     return {
       migrationPendente: false,
       periodo,
       podeEditar: gestor,
       eu: context.userId,
       temperaturas: temps,
-      linhas: montarPainel({ leads, metas, temperaturas: temps, pessoas, periodo }),
+      linhas: montarPainel({ leads, metas, temperaturas: temps, pessoas, periodo }).map((l) => ({
+        ...l,
+        remarcadas: remarcadasDe.get(l.userId) ?? 0,
+      })),
       metas,
       sdrs: [...ids]
         .map((id) => ({ id, nome: nomeDe.get(id) ?? "SDR" }))
