@@ -907,9 +907,14 @@ function GerarPropostaDialog({
         throw new Error("Adicione ao menos um item do catálogo");
       }
       // Sem itens (só slides), os itens do negócio ficam como estão.
-      if (temItens && (itens.sujo || impostosMudaram)) await itens.salvar(impostosDaConta());
+      if (temItens && !soApresentacao && (itens.sujo || impostosMudaram))
+        await itens.salvar(impostosDaConta());
       const comum = {
-        modeloIds: modelos,
+        // Só slides: o documento não aparece, mas a proposta guarda um modelo (o primeiro serve).
+        modeloIds:
+          modelos.length || !soApresentacao
+            ? modelos
+            : [data?.sugeridos[0] ?? data?.modelos[0]?.id].filter((x): x is string => !!x),
         contactId: contato || null,
         pagamento,
         validadeDias: validade,
@@ -980,7 +985,7 @@ function GerarPropostaDialog({
   const faltaParaGerar =
     !itens.linhas.some((l) => l.nome.trim()) && !soApresentacao
       ? "Adicione um item ou marque “Só a apresentação em slides”"
-      : modelos.length === 0
+      : modelos.length === 0 && !soApresentacao
         ? "Escolha ao menos um modelo de proposta"
         : null;
 
@@ -1006,53 +1011,7 @@ function GerarPropostaDialog({
           <p className="text-[13px] text-muted-foreground">Carregando…</p>
         ) : (
           <div className="space-y-4">
-            <EditorDeItens
-              linhas={itens.linhas}
-              onChange={itens.editar}
-              editavel
-              podeAlterarPreco={itens.podeAlterarPreco}
-              mostrarAvisoPreco={!itens.podeAlterarPreco}
-              produtos={itens.produtos}
-              valorAvulso={itens.linhas.length === 0 ? itens.valor : 0}
-            />
-            {itens.linhas.length > 0 && (
-              <ContaDaProposta
-                itens={itens}
-                impostos={impostos}
-                onImpostos={setImpostos}
-                editavel
-                textoCalcular={
-                  itens.sujo || impostosMudaram
-                    ? "Salvar itens e calcular impostos"
-                    : "Calculadora de impostos"
-                }
-                onCalcular={() => {
-                  if (!itens.sujo && !impostosMudaram) return setCalculando(true);
-                  itens
-                    .salvar(impostosDaConta())
-                    .then(() => setCalculando(true))
-                    .catch((e) => toast.error(e instanceof Error ? e.message : "Erro"));
-                }}
-              />
-            )}
-            {itens.linhas.length > 1 && (
-              <label className="flex items-start gap-2 rounded-md border border-dashed px-3 py-2 text-[13px]">
-                <input
-                  type="checkbox"
-                  className="mt-0.5"
-                  checked={semTotal}
-                  onChange={(e) => setSemTotal(e.target.checked)}
-                />
-                <span>
-                  Proposta de opções: não mostrar o total
-                  <span className="block text-[11px] text-muted-foreground">
-                    Para quando o cliente vai escolher um dos itens. A proposta mostra o valor de
-                    cada opção (bruto e líquido), sem somar.
-                  </span>
-                </span>
-              </label>
-            )}
-            <label className="flex items-start gap-2 rounded-md border border-dashed px-3 py-2 text-[13px]">
+            <label className="flex items-start gap-2 rounded-md border border-primary/30 bg-primary/5 px-3 py-2 text-[13px]">
               <input
                 type="checkbox"
                 className="mt-0.5"
@@ -1062,11 +1021,61 @@ function GerarPropostaDialog({
               <span>
                 Só a apresentação em slides
                 <span className="block text-[11px] text-muted-foreground">
-                  O cliente abre o link e vê os slides com o valor e o aceite; o documento da
-                  proposta fica recolhido em “Ver detalhes”. Escolha a apresentação abaixo.
+                  O cliente abre o link e vê só os slides, com o aceite embaixo: sem itens, sem
+                  valor separado e sem o documento da proposta. Os valores vão nos slides.
                 </span>
               </span>
             </label>
+            {!soApresentacao && (
+              <>
+                <EditorDeItens
+                  linhas={itens.linhas}
+                  onChange={itens.editar}
+                  editavel
+                  podeAlterarPreco={itens.podeAlterarPreco}
+                  mostrarAvisoPreco={!itens.podeAlterarPreco}
+                  produtos={itens.produtos}
+                  valorAvulso={itens.linhas.length === 0 ? itens.valor : 0}
+                />
+                {itens.linhas.length > 0 && (
+                  <ContaDaProposta
+                    itens={itens}
+                    impostos={impostos}
+                    onImpostos={setImpostos}
+                    editavel
+                    textoCalcular={
+                      itens.sujo || impostosMudaram
+                        ? "Salvar itens e calcular impostos"
+                        : "Calculadora de impostos"
+                    }
+                    onCalcular={() => {
+                      if (!itens.sujo && !impostosMudaram) return setCalculando(true);
+                      itens
+                        .salvar(impostosDaConta())
+                        .then(() => setCalculando(true))
+                        .catch((e) => toast.error(e instanceof Error ? e.message : "Erro"));
+                    }}
+                  />
+                )}
+                {itens.linhas.length > 1 && (
+                  <label className="flex items-start gap-2 rounded-md border border-dashed px-3 py-2 text-[13px]">
+                    <input
+                      type="checkbox"
+                      className="mt-0.5"
+                      checked={semTotal}
+                      onChange={(e) => setSemTotal(e.target.checked)}
+                    />
+                    <span>
+                      Proposta de opções: não mostrar o total
+                      <span className="block text-[11px] text-muted-foreground">
+                        Para quando o cliente vai escolher um dos itens. A proposta mostra o valor
+                        de cada opção (bruto e líquido), sem somar.
+                      </span>
+                    </span>
+                  </label>
+                )}
+              </>
+            )}
             {!editar && (basear.data?.length ?? 0) > 0 && (
               <label className="flex items-start gap-2 rounded-md border border-dashed px-3 py-2 text-[13px]">
                 <input
@@ -1137,7 +1146,7 @@ function GerarPropostaDialog({
                 Pagamento e validade herdados da v{data.versaoAnterior}.
               </p>
             )}
-            <div className="space-y-1.5">
+            <div className={`space-y-1.5 ${soApresentacao ? "hidden" : ""}`}>
               <Label className="text-[11px]">
                 Modelo (o primeiro dá o cabeçalho; os outros somam seções)
               </Label>
