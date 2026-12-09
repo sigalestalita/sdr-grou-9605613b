@@ -464,6 +464,12 @@ export async function fecharNegocioNucleo(
     author_id: userId,
   } as never);
 
+  // Venda ganha: e-mail para o faturamento (no lugar do e-mail do RD), com quem registrou em cópia.
+  if (data.resultado === "ganho") {
+    const { enviarEmailDeVenda } = await import("@/lib/faturamento/email-venda.server");
+    await enviarEmailDeVenda(data.dealId, userId);
+  }
+
   return { ok: true };
 }
 
