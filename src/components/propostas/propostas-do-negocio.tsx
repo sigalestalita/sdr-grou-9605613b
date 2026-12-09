@@ -826,6 +826,9 @@ function GerarPropostaDialog({
   const [obs, setObs] = useState("");
   const [semTotal, setSemTotal] = useState(false);
   const [soApresentacao, setSoApresentacao] = useState(false);
+  // Só slides: mostrar os valores dos itens no fim, depois dos slides.
+  const [valoresNoFim, setValoresNoFim] = useState(false);
+  const comItens = !soApresentacao || valoresNoFim;
   const [manterAnteriores, setManterAnteriores] = useState(false);
   // Texto próprio desta proposta (vazio = o do modelo principal).
   const [introTexto, setIntroTexto] = useState("");
@@ -878,6 +881,7 @@ function GerarPropostaDialog({
       setObs(editar.conteudo.observacoes ?? "");
       setSemTotal(!!editar.conteudo.semTotal);
       setSoApresentacao(!!editar.conteudo.soApresentacao);
+      setValoresNoFim(!!editar.conteudo.soApresentacao && (editar.conteudo.itens ?? []).length > 0);
       setIntroTexto(editar.conteudo.textoEditado?.introducao ?? "");
       setCondTexto(editar.conteudo.textoEditado?.condicoes ?? "");
       setCreditosItens(
@@ -903,11 +907,11 @@ function GerarPropostaDialog({
   const gerar = useMutation({
     mutationFn: async () => {
       const temItens = itens.linhas.some((l) => l.nome.trim());
-      if (!temItens && !soApresentacao) {
+      if (!temItens && comItens) {
         throw new Error("Adicione ao menos um item do catálogo");
       }
       // Sem itens (só slides), os itens do negócio ficam como estão.
-      if (temItens && !soApresentacao && (itens.sujo || impostosMudaram))
+      if (temItens && comItens && (itens.sujo || impostosMudaram))
         await itens.salvar(impostosDaConta());
       const comum = {
         // Só slides: o documento não aparece, mas a proposta guarda um modelo (o primeiro serve).
@@ -923,6 +927,7 @@ function GerarPropostaDialog({
         condicoes: condTexto,
         semTotal,
         soApresentacao,
+        valoresNoFim: soApresentacao && valoresNoFim,
         creditosItens: alinharCreditos(
           itens.linhas.map((l) => l.nome),
           creditosItens.filter((c): c is CreditoEditado => !!c),
@@ -983,11 +988,17 @@ function GerarPropostaDialog({
 
   // Por que o botão não gera (aparece ao lado dele).
   const faltaParaGerar =
-    !itens.linhas.some((l) => l.nome.trim()) && !soApresentacao
-      ? "Adicione um item ou marque “Só a apresentação em slides”"
+    !itens.linhas.some((l) => l.nome.trim()) && comItens
+      ? soApresentacao
+        ? "Adicione os itens ou desmarque “Mostrar os valores no fim”"
+        : "Adicione um item ou marque “Só a apresentação em slides”"
       : modelos.length === 0 && !soApresentacao
         ? "Escolha ao menos um modelo de proposta"
-        : null;
+        : soApresentacao &&
+            !editar?.conteudo.apresentacao &&
+            (modoAp === "acervo" ? !apAcervo : !pdf)
+          ? "Escolha os slides da apresentação (e clique em “Usar estes slides”)"
+          : null;
 
   const alterna = (id: string) =>
     setModelos((m) => (m.includes(id) ? m.filter((x) => x !== id) : [...m, id]));
@@ -1021,12 +1032,29 @@ function GerarPropostaDialog({
               <span>
                 Só a apresentação em slides
                 <span className="block text-[11px] text-muted-foreground">
-                  O cliente abre o link e vê só os slides, com o aceite embaixo: sem itens, sem
-                  valor separado e sem o documento da proposta. Os valores vão nos slides.
+                  O cliente abre o link e vê só os slides que você escolher, com o aceite embaixo.
+                  Não precisa de modelo de proposta: o documento padrão não aparece.
                 </span>
               </span>
             </label>
-            {!soApresentacao && (
+            {soApresentacao && (
+              <label className="-mt-2 ml-6 flex items-start gap-2 text-[13px]">
+                <input
+                  type="checkbox"
+                  className="mt-0.5"
+                  checked={valoresNoFim}
+                  onChange={(e) => setValoresNoFim(e.target.checked)}
+                />
+                <span>
+                  Mostrar os valores no fim, depois dos slides
+                  <span className="block text-[11px] text-muted-foreground">
+                    Marcado: escolha os itens abaixo e o cliente vê a tabela de valores depois do
+                    último slide. Desmarcado: só os slides (os valores, se houver, estão neles).
+                  </span>
+                </span>
+              </label>
+            )}
+            {comItens && (
               <>
                 <EditorDeItens
                   linhas={itens.linhas}
@@ -1189,10 +1217,12 @@ function GerarPropostaDialog({
                 ))}
               </select>
             </div>
-            <div className="space-y-1">
-              <Label className="text-[11px]">Forma de pagamento</Label>
-              <Input value={pagamento} onChange={(e) => setPagamento(e.target.value)} />
-            </div>
+            {comItens && (
+              <div className="space-y-1">
+                <Label className="text-[11px]">Forma de pagamento</Label>
+                <Input value={pagamento} onChange={(e) => setPagamento(e.target.value)} />
+              </div>
+            )}
             <div className="space-y-1">
               <Label className="text-[11px]">Validade (dias)</Label>
               <Input
@@ -1204,22 +1234,26 @@ function GerarPropostaDialog({
                 onChange={(e) => setValidade(Number(e.target.value) || 1)}
               />
             </div>
-            <div className="space-y-1">
-              <Label className="text-[11px]">Observações (aparecem na proposta)</Label>
-              <Textarea rows={3} value={obs} onChange={(e) => setObs(e.target.value)} />
-            </div>
-            <CreditosDosItens
-              linhas={itens.linhas}
-              valor={creditosItens}
-              onChange={setCreditosItens}
-            />
-            <TextoDaProposta
-              modelo={data.modelos.find((m) => m.id === modelos[0]) ?? null}
-              intro={introTexto}
-              cond={condTexto}
-              setIntro={setIntroTexto}
-              setCond={setCondTexto}
-            />
+            {!soApresentacao && (
+              <>
+                <div className="space-y-1">
+                  <Label className="text-[11px]">Observações (aparecem na proposta)</Label>
+                  <Textarea rows={3} value={obs} onChange={(e) => setObs(e.target.value)} />
+                </div>
+                <CreditosDosItens
+                  linhas={itens.linhas}
+                  valor={creditosItens}
+                  onChange={setCreditosItens}
+                />
+                <TextoDaProposta
+                  modelo={data.modelos.find((m) => m.id === modelos[0]) ?? null}
+                  intro={introTexto}
+                  cond={condTexto}
+                  setIntro={setIntroTexto}
+                  setCond={setCondTexto}
+                />
+              </>
+            )}
             {(!editar || editar.status === "rascunho") && (
               <div className="space-y-2">
                 <Label className="text-[11px]">

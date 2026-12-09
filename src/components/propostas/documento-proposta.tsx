@@ -26,9 +26,6 @@ export function DocumentoProposta({
   numero?: number;
   versao?: number;
 }) {
-  const valores = valoresDosItens(c);
-  // Desde 08/12/2026 os impostos somam aos serviços; as anteriores descontavam.
-  const somados = !!c.totais.impostosSomados;
   return (
     <article className="proposta-doc mx-auto w-full max-w-[820px] bg-white px-6 py-8 text-[13px] leading-relaxed text-[#333] sm:px-12 sm:py-10">
       <div className="h-1 w-full rounded-full" style={{ background: c.cor }} />
@@ -56,6 +53,36 @@ export function DocumentoProposta({
       <Texto texto={c.introducao} className="mt-4" />
       <Texto texto={c.condicoes} className="mt-2" />
 
+      <ValoresDaProposta c={c} />
+
+      {c.secoes.map((s, i) => (
+        <section key={i} className="mt-8 break-inside-avoid-page">
+          <h2 className="text-[15px] font-bold text-[#1a1a1a]">{s.titulo}</h2>
+          <Texto texto={s.corpo} className="mt-3" />
+        </section>
+      ))}
+
+      {c.observacoes && (
+        <section className="mt-8">
+          <h2 className="text-[15px] font-bold text-[#1a1a1a]">Observações</h2>
+          <Texto texto={c.observacoes} className="mt-2" />
+        </section>
+      )}
+
+      {c.rodape && <Texto texto={c.rodape} className="mt-10 text-[12px]" />}
+
+      <div className="mt-10 h-1 w-full rounded-full opacity-40" style={{ background: c.cor }} />
+    </article>
+  );
+}
+
+/** Tabela de itens e totais da proposta (no documento e no fim da "só slides"). */
+export function ValoresDaProposta({ c }: { c: ConteudoProposta }) {
+  const valores = valoresDosItens(c);
+  // Desde 08/12/2026 os impostos somam aos serviços; as anteriores descontavam.
+  const somados = !!c.totais.impostosSomados;
+  return (
+    <>
       <div className="mt-6 overflow-x-auto">
         <table className="w-full min-w-[560px] border-collapse text-[12px]">
           <thead>
@@ -140,25 +167,7 @@ export function DocumentoProposta({
           </div>
         </div>
       )}
-
-      {c.secoes.map((s, i) => (
-        <section key={i} className="mt-8 break-inside-avoid-page">
-          <h2 className="text-[15px] font-bold text-[#1a1a1a]">{s.titulo}</h2>
-          <Texto texto={s.corpo} className="mt-3" />
-        </section>
-      ))}
-
-      {c.observacoes && (
-        <section className="mt-8">
-          <h2 className="text-[15px] font-bold text-[#1a1a1a]">Observações</h2>
-          <Texto texto={c.observacoes} className="mt-2" />
-        </section>
-      )}
-
-      {c.rodape && <Texto texto={c.rodape} className="mt-10 text-[12px]" />}
-
-      <div className="mt-10 h-1 w-full rounded-full opacity-40" style={{ background: c.cor }} />
-    </article>
+    </>
   );
 }
 
