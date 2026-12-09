@@ -7,6 +7,7 @@ import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { conferirGanho, resolverPolitica, soDigitos } from "@/lib/faturamento/politica";
 import { carregarPolitica, type Db } from "@/lib/faturamento/politica.server";
 import { notificar } from "@/lib/notificacoes.server";
+import { avisarFaturamentoDaVenda } from "@/lib/faturamento/email-venda.server";
 import { notaDeValor } from "@/lib/comercial/notas-de-valor";
 import { nomeDoNovoNegocio } from "@/lib/comercial/fluxo-proposta";
 import { totalItens } from "@/lib/catalogo/itens";
@@ -463,6 +464,16 @@ export async function fecharNegocioNucleo(
         : `Negócio perdido — ${data.motivo}`,
     author_id: userId,
   } as never);
+
+  // Venda ganha: o faturamento recebe o e-mail com os dados para emitir a nota.
+  // Falha aqui nunca derruba o ganho, que já está gravado.
+  if (data.resultado === "ganho") {
+    try {
+      await avisarFaturamentoDaVenda(context, data.dealId);
+    } catch (err) {
+      console.error("[email-venda]", err);
+    }
+  }
 
   return { ok: true };
 }

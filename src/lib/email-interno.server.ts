@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
+import { esc } from "@/lib/esc-html";
 
 /*
  * E-mail interno do Compass para o time (executivo, ADM): complemento da
@@ -11,8 +12,7 @@ const GATEWAY = "https://connector-gateway.lovable.dev/resend/emails";
 const FROM = "Compass Grou <sdr@grougp.com.br>";
 export const APP_URL = process.env.APP_PUBLIC_URL || "https://sdr-grou.lovable.app";
 
-export const esc = (s: string) =>
-  s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+export { esc };
 
 /** E-mails dos usuários (profiles), sem repetir e sem vazios. */
 export async function emailsDosUsuarios(ids: Array<string | null | undefined>) {
@@ -37,6 +37,10 @@ export async function enviarEmailInterno(e: {
   corpoHtml: string;
   link?: string | null;
   botao?: string;
+  /** Cópia (opcional). */
+  cc?: string[];
+  /** Responder para (opcional). */
+  replyTo?: string;
 }): Promise<boolean> {
   const LOVABLE_API_KEY = process.env.LOVABLE_API_KEY;
   const RESEND_API_KEY = process.env.RESEND_API_KEY;
@@ -61,7 +65,14 @@ export async function enviarEmailInterno(e: {
         Authorization: `Bearer ${LOVABLE_API_KEY}`,
         "X-Connection-Api-Key": RESEND_API_KEY,
       },
-      body: JSON.stringify({ from: FROM, to: e.para, subject: e.assunto.slice(0, 200), html }),
+      body: JSON.stringify({
+        from: FROM,
+        to: e.para,
+        subject: e.assunto.slice(0, 200),
+        html,
+        ...(e.cc && e.cc.length > 0 ? { cc: e.cc } : {}),
+        ...(e.replyTo ? { reply_to: e.replyTo } : {}),
+      }),
     });
     if (!res.ok) console.error("[email-interno]", res.status, (await res.text()).slice(0, 300));
     return res.ok;
