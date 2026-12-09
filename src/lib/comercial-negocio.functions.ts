@@ -348,6 +348,8 @@ export const fecharNegocioSchema = z.discriminatedUnion("resultado", [
     formaPagamento: z.string().trim().max(60).optional(),
     parcelas: z.number().int().min(1).max(24).optional(),
     contatoFaturamentoId: z.string().uuid().optional(),
+    /** Cortesia: ganho sem cobrança (R$ 0); não passa pelas regras de faturamento. */
+    cortesia: z.boolean().optional(),
   }),
   z.object({
     resultado: z.literal("perdido"),
@@ -388,6 +390,7 @@ export async function fecharNegocioNucleo(
         valor: data.amount ?? Number((negocio as { amount?: number } | null)?.amount ?? 0),
         contatoFaturamento: true,
         clienteNovo: false,
+        cortesia: data.cortesia ?? false,
       },
       pol?.efetiva ?? resolverPolitica(null),
     ).filter((p) => p.bloqueia);
@@ -414,8 +417,16 @@ export async function fecharNegocioNucleo(
           contato_faturamento_id: data.contatoFaturamentoId ?? null,
           contrato_assinado_em: data.contratoAssinadoEm ?? null,
           closed_at: data.ordemCompraEm,
-          ...(data.amount !== undefined ? { amount: data.amount } : {}),
-          ...(data.observacaoAdm ? { observacao_adm: data.observacaoAdm } : {}),
+          ...(data.cortesia
+            ? {
+                cortesia: true,
+                amount: 0,
+                observacao_adm: `CORTESIA — sem cobrança, não emitir nota.${data.observacaoAdm ? `\n${data.observacaoAdm}` : ""}`,
+              }
+            : {
+                ...(data.amount !== undefined ? { amount: data.amount } : {}),
+                ...(data.observacaoAdm ? { observacao_adm: data.observacaoAdm } : {}),
+              }),
           proximo_passo: null,
           proximo_passo_em: null,
         }
@@ -440,13 +451,15 @@ export async function fecharNegocioNucleo(
     tipo: "nota",
     descricao:
       data.resultado === "ganho"
-        ? `Venda ganha — ${
-            data.ocSituacao === "nao_tem"
-              ? "cliente não emite ordem de compra"
-              : data.ocSituacao === "anexo"
-                ? "ordem de compra anexada"
-                : `ordem de compra ${data.ordemCompraNumero}`
-          }. Segue para o ADM.`
+        ? data.cortesia
+          ? "Venda ganha como cortesia (sem cobrança, R$ 0)."
+          : `Venda ganha — ${
+              data.ocSituacao === "nao_tem"
+                ? "cliente não emite ordem de compra"
+                : data.ocSituacao === "anexo"
+                  ? "ordem de compra anexada"
+                  : `ordem de compra ${data.ordemCompraNumero}`
+            }. Segue para o ADM.`
         : `Negócio perdido — ${data.motivo}`,
     author_id: userId,
   } as never);

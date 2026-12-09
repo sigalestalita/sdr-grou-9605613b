@@ -171,3 +171,26 @@ describe("conferência do ganho", () => {
     expect(p.map((x) => x.campo)).toEqual(["ficha"]);
   });
 });
+
+describe("cortesia", () => {
+  it("ganho de cortesia (R$ 0, sem OC nem CNPJ) não tem pendência de faturamento", () => {
+    const exige = resolverPolitica({ exige_oc: true } as never);
+    expect(
+      conferirGanho(
+        {
+          ...GANHO_OK,
+          valor: 0,
+          ocSituacao: "nao_tem",
+          ocNumero: null,
+          cnpjFaturamento: null,
+          cortesia: true,
+        },
+        exige,
+      ),
+    ).toEqual([]);
+  });
+  it("sem marcar cortesia, valor zero continua bloqueando", () => {
+    const p = conferirGanho({ ...GANHO_OK, valor: 0 }, resolverPolitica(null));
+    expect(p.some((x) => x.campo === "valor" && x.bloqueia)).toBe(true);
+  });
+});

@@ -311,6 +311,8 @@ export type DadosGanho = {
   contatoFaturamento: boolean;
   /** Primeira compra pede a ficha cadastral; recompra basta o CNPJ. */
   clienteNovo: boolean;
+  /** Cortesia: venda sem cobrança (R$ 0, sem nota): nada a conferir de faturamento. */
+  cortesia?: boolean;
 };
 
 export type Pendencia = {
@@ -325,6 +327,7 @@ export type Pendencia = {
  * comercial vê antes de salvar) e na fila do ADM (o que conferir).
  */
 export function conferirGanho(g: DadosGanho, p: PoliticaEfetiva): Pendencia[] {
+  if (g.cortesia) return [];
   const out: Pendencia[] = [];
   const temOc =
     (g.ocSituacao === "numero" && !!g.ocNumero?.trim()) ||
