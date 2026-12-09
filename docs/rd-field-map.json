@@ -727,14 +727,16 @@
       "fill": 55.3,
       "action": "column",
       "target": "contacts.cargo",
-      "note": "15 opções (Gerente/Coordenador, Analista, Consultor independente, CEO…). Preferir sobre o title nativo, preenchido em só 4,9%."
+      "note": "15 opções (Gerente/Coordenador, Analista, Consultor independente, CEO…). Preferir sobre o title nativo, preenchido em só 4,9%.",
+      "rd_id": "69177c42e84cc40013e695d8"
     },
     {
       "rd": "Data de criação - backup",
       "type": "text",
       "fill": 50.6,
       "action": "history",
-      "target": "contacts.created_at_original"
+      "target": "contacts.created_at_original",
+      "rd_id": "69176b52f8075e00164c5593"
     },
     {
       "rd": "Fonte original de tráfego - backup",
@@ -742,27 +744,31 @@
       "fill": 50.6,
       "action": "merge",
       "target": "contacts.fonte_original",
-      "note": "Fallback de [Grou] Fonte original."
+      "note": "Fallback de [Grou] Fonte original.",
+      "rd_id": "69174a29f5e275001de88355"
     },
     {
       "rd": "Fonte de tráfego mais recente -  backup",
       "type": "text",
       "fill": 50.6,
       "action": "history",
-      "target": "contacts.fonte_recente_original"
+      "target": "contacts.fonte_recente_original",
+      "rd_id": "69174a31aec13d001668a049"
     },
     {
       "rd": "Lead Scoring - backup",
       "type": "text",
       "fill": 50.6,
       "action": "drop",
-      "note": "Score do HubSpot; o app tem o próprio."
+      "note": "Score do HubSpot; o app tem o próprio.",
+      "rd_id": "69174a39a818500013734252"
     },
     {
       "rd": "Limite de LEAD SCORING backup",
       "type": "text",
       "fill": 50.6,
-      "action": "drop"
+      "action": "drop",
+      "rd_id": "6940ba3e9fd960001d15a9a9"
     },
     {
       "rd": "[Grou] Fase do Ciclo de Vida",
@@ -771,14 +777,24 @@
       "action": "column",
       "target": "contacts.lifecycle",
       "merge_with": ["Ciclo de vida"],
-      "note": "Fase do contato, distinta da fase da empresa. Limpar U+200B."
+      "note": "Fase do contato, distinta da fase da empresa. Limpar U+200B.",
+      "rd_id": "69176b9472a3d9002556dc6a",
+      "values": {
+        "Suspect": "suspect",
+        "Lead": "lead",
+        "Prospect": "prospect",
+        "Qualificado": "qualificado",
+        "Cliente": "cliente",
+        "Cliente Inativo": "cliente_inativo"
+      }
     },
     {
       "rd": "[Grou] Fonte original",
       "type": "option",
       "fill": 47,
       "action": "column",
-      "target": "contacts.fonte_original"
+      "target": "contacts.fonte_original",
+      "rd_id": "6917959d38bd110019f5767e"
     },
     {
       "rd": "[Grou] Departamento",
@@ -786,7 +802,8 @@
       "fill": 46,
       "action": "column",
       "target": "contacts.departamento",
-      "note": "12 opções; RH é 60% dos preenchidos."
+      "note": "12 opções; RH é 60% dos preenchidos.",
+      "rd_id": "69177c919db0fd0013e65d56"
     },
     {
       "rd": "Data da última atividade",
@@ -794,7 +811,8 @@
       "fill": 27,
       "action": "history",
       "target": "contacts.last_activity_original",
-      "merge_with": ["Data da última atividade backup"]
+      "merge_with": ["Data da última atividade backup"],
+      "rd_id": "6940bd087a19b1001d3aa4d4"
     },
     {
       "rd": "[MKT] Área de atuação",
@@ -808,14 +826,16 @@
         "Tenho interesse pessoal": "pessoal",
         "Atuo em uma consultoria": "consultoria"
       },
-      "note": "Deriva tipo_lead da empresa quando ela não tem."
+      "note": "Deriva tipo_lead da empresa quando ela não tem.",
+      "rd_id": "691775404519f50015d12561"
     },
     {
       "rd": "Cidade",
       "type": "text",
       "fill": 16.5,
       "action": "column",
-      "target": "contacts.cidade"
+      "target": "contacts.cidade",
+      "rd_id": "691749d18facb60013a6cb1c"
     },
     {
       "rd": "[Grou] Atendimento Sucesso do Cliente",
@@ -823,30 +843,43 @@
       "fill": 10.3,
       "action": "history",
       "target": "contacts.cs_owner_original",
-      "note": "Nomes de ex-integrantes do CS (Isabela, Sandra, Sofia). Não mapear para usuários."
+      "note": "Nomes de ex-integrantes do CS (Isabela, Sandra, Sofia). Não mapear para usuários.",
+      "rd_id": "69176bb569154e001a3a65e6"
     },
     {
       "rd": "[Grou] SDR",
       "type": "option",
       "fill": 7.5,
-      "action": "column",
-      "target": "contacts.sdr_user_id"
+      "action": "history",
+      "target": "contacts.sdr_original",
+      "rd_id": "69177510db2b680013e335d8",
+      "note": "SDR antiga do RD: só o nome, como histórico (não vira responsável)."
     },
     {
       "rd": "Ciclo de vida",
       "type": "text",
       "fill": 6.4,
       "action": "merge",
-      "target": "contacts.lifecycle"
+      "target": "contacts.lifecycle",
+      "rd_id": "698600ffaf0529001b214ef7",
+      "values": {
+        "Suspect": "suspect",
+        "Lead": "lead",
+        "Prospect": "prospect",
+        "Qualificado": "qualificado",
+        "Cliente": "cliente",
+        "Cliente Inativo": "cliente_inativo"
+      }
     },
     {
       "rd": "É analista PDA?",
       "type": "option",
       "fill": 3.3,
-      "action": "column",
-      "target": "cs_contacts.analista_pda",
+      "action": "history",
+      "target": null,
       "merge_with": ["Analista PDA?", "Analista PDA GROU Academy"],
-      "note": "Seed direto do campo da onda 1. ~880 analistas projetados na base."
+      "note": "Desatualizado no RD; o Compass usa a importação de Analistas PDA. Fica só nos dados do RD.",
+      "rd_id": "69177bf8dfd1ff001323ab9c"
     },
     {
       "rd": "Tipo de lead",
@@ -854,7 +887,8 @@
       "fill": 2.6,
       "action": "merge",
       "target": "companies.tipo_lead",
-      "note": "Quando o contato tem empresa e ela está sem tipo."
+      "note": "Quando o contato tem empresa e ela está sem tipo.",
+      "rd_id": "691796718fc6a70016703b92"
     },
     {
       "rd": "País/Região",
@@ -862,21 +896,24 @@
       "fill": 1.5,
       "action": "column",
       "target": "contacts.estado",
-      "note": "Apesar do nome, guarda UF (SP, PR, GO…)."
+      "note": "Apesar do nome, guarda UF (SP, PR, GO…).",
+      "rd_id": "69176b4888f2f6001392ab58"
     },
     {
       "rd": "[Grou] Dor/interesse do lead",
       "type": "option",
       "fill": 0.3,
       "action": "column",
-      "target": "contacts.dor_interesse"
+      "target": "contacts.dor_interesse",
+      "rd_id": "691794aa4315ef0017f2abbc"
     },
     {
       "rd": "Linkedin",
       "type": "text",
       "fill": 0.3,
       "action": "column",
-      "target": "contacts.linkedin_url"
+      "target": "contacts.linkedin_url",
+      "rd_id": "69174a5d9db0fd0019e63c2d"
     },
     {
       "rd": "Número de telefone whatsapp",
@@ -884,7 +921,8 @@
       "fill": 0,
       "action": "merge",
       "target": "contacts.phones",
-      "note": "Vazio na amostra; os telefones nativos do RD cobrem."
+      "note": "Vazio na amostra; os telefones nativos do RD cobrem.",
+      "rd_id": "69174a121269290023ccba63"
     },
     {
       "rd": "Estado",
@@ -904,7 +942,8 @@
       "rd": "Instagram",
       "type": "text",
       "fill": 0,
-      "action": "drop"
+      "action": "drop",
+      "rd_id": "69174a43b75a6900131a455f"
     },
     {
       "rd": "Facebook",
@@ -1010,5 +1049,6 @@
       "fill": 0,
       "action": "drop"
     }
-  ]
+  ],
+  "$comment_rd_id": "rd_id: o RD devolve os campos customizados de contato só com custom_field_id (sem rótulo). Códigos identificados pelos valores em 09/12/2026."
 }

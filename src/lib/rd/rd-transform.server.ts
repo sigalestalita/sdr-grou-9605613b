@@ -52,9 +52,17 @@ type MapEntry = {
   values?: Record<string, string>;
   merge_with?: string[];
   note?: string;
+  /** Código do campo no RD. Contatos chegam só com custom_field_id, sem rótulo. */
+  rd_id?: string;
 };
 type FieldMap = { organization: MapEntry[]; contact: MapEntry[]; deal: MapEntry[] };
 const MAP = fieldMap as unknown as FieldMap;
+/** custom_field_id → rótulo, para os campos que o RD devolve sem rótulo. */
+const ROTULO_POR_ID = new Map(
+  [...MAP.organization, ...MAP.contact, ...MAP.deal]
+    .filter((e) => e.rd_id)
+    .map((e) => [e.rd_id as string, e.rd]),
+);
 
 export interface RdTransformResult {
   companies: {
@@ -217,7 +225,7 @@ export const toNumber = (s: unknown): number | null => {
 };
 
 /** {label: valor} dos campos customizados de um registro cru do RD. */
-function customFields(raw: Json): Record<string, string> {
+export function customFields(raw: Json): Record<string, string> {
   const list = [
     ...((raw.custom_fields as RdCustomField[] | undefined) ?? []),
     ...((raw.organization_custom_fields as RdCustomField[] | undefined) ?? []),
@@ -226,7 +234,8 @@ function customFields(raw: Json): Record<string, string> {
   ];
   const out: Record<string, string> = {};
   for (const f of list) {
-    const label = clean(f.custom_field?.label ?? f.label ?? "");
+    const id = f.custom_field_id ?? f.custom_field?._id ?? f._id ?? "";
+    const label = clean(f.custom_field?.label ?? f.label ?? ROTULO_POR_ID.get(id) ?? "");
     let v: unknown = f.value;
     if (v == null) v = "";
     else if (Array.isArray(v))
