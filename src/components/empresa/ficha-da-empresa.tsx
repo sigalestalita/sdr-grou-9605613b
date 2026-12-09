@@ -465,6 +465,18 @@ export function FichaDaEmpresa({ companyId }: { companyId: string }) {
                 registro={{ id: e.id, nome: e.nome }}
                 ocultar={e.tipo_lead === "consultoria"}
               />
+              <Button
+                size="sm"
+                variant="outline"
+                className="h-8"
+                title="Cadastrar uma pessoa desta empresa (dá para fazer antes de criar negócio)"
+                onClick={() => {
+                  setAba("contatos");
+                  setCriandoContato(true);
+                }}
+              >
+                <UserPlus className="mr-1.5 h-3.5 w-3.5" /> Contato
+              </Button>
               <BotaoNovaTarefa className="h-8" empresa={{ id: e.id, nome: e.nome }} />
               <NovoNegocioButton
                 variant="outline"

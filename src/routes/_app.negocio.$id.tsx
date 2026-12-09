@@ -18,6 +18,7 @@ import {
   Mail,
   MessageCircle,
   Phone,
+  RotateCcw,
   StickyNote,
   Users,
   Snowflake,
@@ -31,6 +32,7 @@ import {
   moverEtapa,
   registrarAtividade,
   salvarNegocio,
+  reabrirNegocio,
   TIPOS_ATIVIDADE,
 } from "@/lib/comercial-negocio.functions";
 import { centavosDeNumero } from "@/lib/moeda-br";
@@ -225,6 +227,16 @@ function NegocioPage() {
     refetchOnWindowFocus: false,
   });
 
+  const reabrirFn = useServerFn(reabrirNegocio);
+  const reabrir = useMutation({
+    mutationFn: () => reabrirFn({ data: { dealId: id } }),
+    onSuccess: () => {
+      toast.success("Negócio reaberto: voltou para o funil.");
+      recarrega();
+    },
+    onError: (e) => toast.error(e instanceof Error ? e.message : "Não foi possível reabrir"),
+  });
+
   const salvarCampo = useMutation({
     mutationFn: (campos: Record<string, unknown>) => salvarFn({ data: { id, ...campos } as never }),
     onSuccess: () => {
@@ -306,6 +318,24 @@ function NegocioPage() {
               >
                 {n.status === "won" ? "Venda ganha" : "Perdido"}
               </Badge>
+            )}
+            {n.status === "lost" && (
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={reabrir.isPending}
+                onClick={() => {
+                  if (
+                    confirm(
+                      "Reabrir este negócio? Ele volta para a etapa em que estava antes da perda, e o motivo da perda fica no histórico.",
+                    )
+                  )
+                    reabrir.mutate();
+                }}
+                title="Converter a perda: o negócio volta ao funil"
+              >
+                <RotateCcw className="mr-1 h-3.5 w-3.5" /> Reabrir negócio
+              </Button>
             )}
             {aberto &&
               (minimal ? (

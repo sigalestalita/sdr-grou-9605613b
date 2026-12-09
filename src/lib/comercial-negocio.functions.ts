@@ -460,6 +460,72 @@ export const fecharNegocio = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => fecharNegocioNucleo(context, data));
 
 /**
+ * Reabre um negócio perdido (no RD: "converter a perda"). Volta para a etapa
+ * em que estava antes da perda (pelo histórico de etapas) ou, sem histórico,
+ * para a primeira etapa aberta do funil. O motivo da perda fica no histórico.
+ */
+export const reabrirNegocio = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => z.object({ dealId: z.string().uuid() }).parse(d))
+  .handler(async ({ data, context }) => {
+    const { supabase, userId } = context;
+    const { data: n } = await supabase
+      .from("deals")
+      .select("id, status, pipeline_id, lost_reason, lost_note")
+      .eq("id", data.dealId)
+      .maybeSingle();
+    const negocio = n as {
+      status: string;
+      pipeline_id: string | null;
+      lost_reason: string | null;
+      lost_note: string | null;
+    } | null;
+    if (!negocio) throw new Error("Negócio não encontrado");
+    if (negocio.status !== "lost") throw new Error("Só negócio perdido pode ser reaberto");
+
+    const { data: etapas } = await supabase
+      .from("pipeline_stages")
+      .select("id, kind, ordem")
+      .eq("pipeline_id", negocio.pipeline_id ?? "")
+      .order("ordem");
+    const abertas = ((etapas ?? []) as Array<{ id: string; kind: string }>).filter(
+      (e) => e.kind === "open",
+    );
+    const { data: ultimas } = await supabase
+      .from("deal_activities")
+      .select("de_stage_id, occurred_at")
+      .eq("deal_id", data.dealId)
+      .eq("tipo", "etapa")
+      .not("de_stage_id", "is", null)
+      .order("occurred_at", { ascending: false })
+      .limit(10);
+    const antes = ((ultimas ?? []) as Array<{ de_stage_id: string }>)
+      .map((a) => a.de_stage_id)
+      .find((id) => abertas.some((e) => e.id === id));
+    const etapa = antes ?? abertas[0]?.id ?? null;
+
+    const { error } = await supabase
+      .from("deals")
+      .update({
+        status: "open",
+        closed_at: null,
+        lost_reason: null,
+        lost_note: null,
+        ...(etapa ? { stage_id: etapa } : {}),
+        updated_at: new Date().toISOString(),
+      } as never)
+      .eq("id", data.dealId);
+    if (error) throw new Error(error.message);
+    await supabase.from("deal_activities").insert({
+      deal_id: data.dealId,
+      tipo: "nota",
+      descricao: `Negócio reaberto (estava perdido${negocio.lost_reason ? ` — ${negocio.lost_reason}` : ""}${negocio.lost_note ? `: ${negocio.lost_note}` : ""})`,
+      author_id: userId,
+    } as never);
+    return { ok: true };
+  });
+
+/**
  * A fila do executivo: o que ele combinou de fazer e ainda não fez, atrasado
  * primeiro. É a tela que substitui a planilha pessoal.
  */
