@@ -8379,6 +8379,73 @@ export type Database = {
         }
         Relationships: []
       }
+      tarefas: {
+        Row: {
+          company_id: string | null
+          contact_id: string | null
+          created_at: string
+          created_by: string | null
+          feita_em: string | null
+          feita_por: string | null
+          id: string
+          notas: string | null
+          owner_id: string
+          status: string
+          tipo: string
+          titulo: string
+          updated_at: string
+          vence_em: string
+        }
+        ComputedFields: never
+        Insert: {
+          company_id?: string | null
+          contact_id?: string | null
+          created_at?: string
+          created_by?: string | null
+          feita_em?: string | null
+          feita_por?: string | null
+          id?: string
+          notas?: string | null
+          owner_id: string
+          status?: string
+          tipo?: string
+          titulo: string
+          updated_at?: string
+          vence_em: string
+        }
+        Update: {
+          company_id?: string | null
+          contact_id?: string | null
+          created_at?: string
+          created_by?: string | null
+          feita_em?: string | null
+          feita_por?: string | null
+          id?: string
+          notas?: string | null
+          owner_id?: string
+          status?: string
+          tipo?: string
+          titulo?: string
+          updated_at?: string
+          vence_em?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "tarefas_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "tarefas_contact_id_fkey"
+            columns: ["contact_id"]
+            isOneToOne: false
+            referencedRelation: "contacts"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       teams: {
         Row: {
           ativo: boolean
