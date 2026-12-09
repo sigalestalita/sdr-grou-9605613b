@@ -316,6 +316,13 @@
       "when": 1796781839946,
       "tag": "0044_leads_meeting_remarcacoes",
       "breakpoints": true
+    },
+    {
+      "idx": 45,
+      "version": "7",
+      "when": 1796792911491,
+      "tag": "0045_email_segmento_base_grupos_ou",
+      "breakpoints": true
     }
   ]
 }
