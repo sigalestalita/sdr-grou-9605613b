@@ -103,6 +103,7 @@ import {
   Pencil,
   PhoneCall,
   Users,
+  UserPlus,
 } from "lucide-react";
 
 const ABAS = ["resumo", "contatos", "negocios", "atividades", "vendas", "cs"] as const;
@@ -642,6 +643,18 @@ export function FichaDoCliente({ clientUid }: { clientUid: string }) {
                   Não é cliente
                 </Button>
               )}
+              <Button
+                size="sm"
+                variant="outline"
+                className="h-8"
+                title="Cadastrar uma pessoa desta empresa (dá para fazer antes de criar negócio)"
+                onClick={() => {
+                  setAba("contatos");
+                  setAbrirNovo((n) => n + 1);
+                }}
+              >
+                <UserPlus className="mr-1.5 h-3.5 w-3.5" /> Contato
+              </Button>
               <BotaoNovaTarefa
                 className="h-8"
                 empresa={companyId ? { id: companyId, nome: client.nome_empresa } : null}
