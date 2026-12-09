@@ -1,4 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { MultiSelectPessoas } from "@/components/crm/multi-select-pessoas";
+import { passaNaSelecao } from "@/lib/filtro-multiplo";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
@@ -153,7 +155,8 @@ function KanbanPage() {
   const [dateFrom, setDateFrom] = useState<string>("");
   const [dateTo, setDateTo] = useState<string>("");
   const [companySize, setCompanySize] = useState<string>("all");
-  const [assigned, setAssigned] = useState<string>("all");
+  // Vários responsáveis de uma vez ("none" = sem responsável); vazio = todos.
+  const [assigned, setAssigned] = useState<string[]>([]);
   const [demoFree, setDemoFree] = useState<string>("all");
   const [leadTypeFilter, setLeadTypeFilter] = useState<string>("all");
   const [funnel, setFunnel] = useState<Funnel>("comercial");
@@ -167,7 +170,7 @@ function KanbanPage() {
     [
       priority,
       companySize,
-      assigned,
+      assigned.length ? "assigned" : "all",
       demoFree,
       leadTypeFilter,
       certificationFilter,
@@ -425,8 +428,7 @@ function KanbanPage() {
     }
     if (priority !== "all" && l.priority !== priority) return false;
     if (companySize !== "all" && (l.company_size ?? "") !== companySize) return false;
-    if (assigned === "none" && l.assigned_to) return false;
-    if (assigned !== "all" && assigned !== "none" && l.assigned_to !== assigned) return false;
+    if (!passaNaSelecao(l.assigned_to, assigned, "none")) return false;
     if (demoFree !== "all") {
       const df = resolveDemoFree(l);
       if (demoFree === "nd" ? df != null : df !== demoFree) return false;
@@ -763,7 +765,7 @@ function KanbanPage() {
               onClick={() => {
                 setPriority("all");
                 setCompanySize("all");
-                setAssigned("all");
+                setAssigned([]);
                 setDemoFree("all");
                 setLeadTypeFilter("all");
                 setCertificationFilter("all");
@@ -804,20 +806,17 @@ function KanbanPage() {
                 </option>
               ))}
             </select>
-            <select
+            <MultiSelectPessoas
+              className="h-9 w-full text-sm"
+              aria-label="Responsável"
+              todos="Todos responsáveis"
+              plural="responsáveis"
+              buscar="Buscar responsável…"
+              especiais={[{ id: "none", nome: "Sem responsável" }]}
+              opcoes={assigneeOptions.map((p) => ({ id: p.id, nome: p.label }))}
               value={assigned}
-              onChange={(e) => setAssigned(e.target.value)}
-              className="h-9 w-full rounded-md border bg-background px-2 text-sm"
-              title="Responsável"
-            >
-              <option value="all">Todos responsáveis</option>
-              <option value="none">Sem responsável</option>
-              {assigneeOptions.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.label}
-                </option>
-              ))}
-            </select>
+              onChange={setAssigned}
+            />
             <select
               value={demoFree}
               onChange={(e) => setDemoFree(e.target.value)}

@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { MultiSelectPessoas } from "@/components/crm/multi-select-pessoas";
 import { Link } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -57,12 +58,17 @@ export function CsEscalationsPanel({
     onError: (e) => toast.error(e instanceof Error ? e.message : "Erro"),
   });
   const qc = useQueryClient();
-  const [owner, setOwner] = useState("");
+  // Vários CS de uma vez; vazio = todo o time. Um só filtra no servidor, como
+  // antes; vários pedem tudo e a lista filtra aqui.
+  const [owner, setOwner] = useState<string[]>([]);
   const [showAck, setShowAck] = useState(false);
 
   const q = useQuery({
-    queryKey: ["cs-escalations", owner, showAck],
-    queryFn: () => listFn({ data: { ownerId: owner || null, includeAcknowledged: showAck } }),
+    queryKey: ["cs-escalations", owner.length === 1 ? owner[0] : "", showAck],
+    queryFn: () =>
+      listFn({
+        data: { ownerId: owner.length === 1 ? owner[0] : null, includeAcknowledged: showAck },
+      }),
   });
   const refresh = () => {
     qc.invalidateQueries({ queryKey: ["cs-escalations"] });
@@ -92,7 +98,9 @@ export function CsEscalationsPanel({
     onError: (e) => toast.error(e instanceof Error ? e.message : "Erro"),
   });
 
-  const items = q.data?.items ?? [];
+  const items = (q.data?.items ?? []).filter(
+    (i) => owner.length < 2 || (!!i.ownerId && owner.includes(i.ownerId)),
+  );
   const list = compact ? items.slice(0, 6) : items;
   const uidOf = (e: CsEscalation) => (e.kind === "reuniao" || e.kind === "alerta" ? null : e.refId);
 
@@ -109,18 +117,16 @@ export function CsEscalationsPanel({
         </h2>
         {!compact && (
           <div className="flex flex-wrap items-center gap-2">
-            <select
+            <MultiSelectPessoas
+              className="w-40"
+              aria-label="CS"
+              todos="Todo o time"
+              plural="pessoas"
+              buscar="Buscar pessoa…"
+              opcoes={owners.map((o) => ({ id: o.id, nome: o.name }))}
               value={owner}
-              onChange={(e) => setOwner(e.target.value)}
-              className="h-8 rounded-md border bg-background px-2 text-xs"
-            >
-              <option value="">Todo o time</option>
-              {owners.map((o) => (
-                <option key={o.id} value={o.id}>
-                  {o.name}
-                </option>
-              ))}
-            </select>
+              onChange={setOwner}
+            />
             <label className="flex items-center gap-1 text-xs text-muted-foreground">
               <input
                 type="checkbox"

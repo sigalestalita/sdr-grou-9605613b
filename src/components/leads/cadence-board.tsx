@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { MultiSelectPessoas } from "@/components/crm/multi-select-pessoas";
 import { Link } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -48,7 +49,8 @@ export function CadenceBoard() {
   const doneFn = useServerFn(completeCadenceStep);
   const qc = useQueryClient();
   const [weekStart, setWeekStart] = useState(() => startOfWeek(new Date()));
-  const [owner, setOwner] = useState("me");
+  // "me" (a minha), uma ou várias SDRs; vazio = todas.
+  const [owner, setOwner] = useState<string[]>(["me"]);
 
   const from = weekStart.toISOString();
   const to = addDays(weekStart, 7).toISOString();
@@ -69,10 +71,11 @@ export function CadenceBoard() {
     onError: (e) => toast.error(e instanceof Error ? e.message : "Erro"),
   });
 
-  const assignedTo =
-    owner === "all" ? null : owner === "me" ? (data?.currentUserId ?? null) : owner;
+  const donos = owner
+    .map((id) => (id === "me" ? (data?.currentUserId ?? null) : id))
+    .filter((id): id is string => !!id);
   const filter = (rows: CadenceBoardItem[]) =>
-    assignedTo ? rows.filter((r) => r.assignedTo === assignedTo) : rows;
+    owner.length > 0 ? rows.filter((r) => !!r.assignedTo && donos.includes(r.assignedTo)) : rows;
 
   const overdue = filter(data?.overdue ?? []);
   const scheduled = filter(data?.scheduled ?? []);
@@ -105,19 +108,20 @@ export function CadenceBoard() {
           </p>
         </div>
         <div className="flex items-center gap-2">
-          <select
+          <MultiSelectPessoas
+            className="h-9 w-48 text-sm"
+            aria-label="De quem é a cadência"
+            todos="Todos os SDRs"
+            plural="SDRs"
+            buscar="Buscar SDR…"
+            especiais={[{ id: "me", nome: "Minha cadência" }]}
+            opcoes={(data?.profiles ?? []).map((p) => ({
+              id: p.id,
+              nome: p.full_name || p.email || p.id,
+            }))}
             value={owner}
-            onChange={(e) => setOwner(e.target.value)}
-            className="h-9 rounded-md border bg-background px-2 text-sm"
-          >
-            <option value="me">Minha cadência</option>
-            <option value="all">Todos os SDRs</option>
-            {(data?.profiles ?? []).map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.full_name || p.email}
-              </option>
-            ))}
-          </select>
+            onChange={setOwner}
+          />
           <Button variant="outline" size="sm" onClick={() => setWeekStart((w) => addDays(w, -7))}>
             <ChevronLeft className="h-4 w-4" />
           </Button>

@@ -17,6 +17,8 @@ import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { MultiSelectPessoas } from "@/components/crm/multi-select-pessoas";
+import { chaveDaSelecao } from "@/lib/filtro-multiplo";
 import { getComercialAgenda } from "@/lib/comercial-agenda.functions";
 import { RegistrarResultadoReuniao } from "@/components/sdr/registrar-resultado";
 import { connectCsGoogleCalendar, syncCsCalendly } from "@/lib/cs-integrations.functions";
@@ -69,7 +71,8 @@ function ComercialAgendaPage() {
 
   const [view, setView] = useState<ViewMode>("week");
   const [offset, setOffset] = useState(0);
-  const [executivo, setExecutivo] = useState("");
+  // Vários executivos de uma vez; vazio = todos.
+  const [executivos, setExecutivos] = useState<string[]>([]);
   const [icsUrl, setIcsUrl] = useState("");
 
   const { from, to, days, label } = useMemo(() => {
@@ -121,8 +124,11 @@ function ComercialAgendaPage() {
   }, [view, offset]);
 
   const { data, isLoading, error } = useQuery({
-    queryKey: ["comercial-agenda", from, to, executivo],
-    queryFn: () => agendaFn({ data: { from, to, executivoId: executivo || undefined } }),
+    queryKey: ["comercial-agenda", from, to, chaveDaSelecao(executivos)],
+    queryFn: () =>
+      agendaFn({
+        data: { from, to, ...(executivos.length > 0 ? { executivoIds: executivos } : {}) },
+      }),
   });
 
   const nomeDe = useMemo(() => {
@@ -202,19 +208,19 @@ function ComercialAgendaPage() {
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {data?.isManager && (
-            <select
-              value={executivo}
-              onChange={(e) => setExecutivo(e.target.value)}
-              className="h-9 rounded-md border bg-background px-2 text-sm"
-            >
-              <option value="">Todos os executivos</option>
-              {(data?.executivos ?? []).map((e) => (
-                <option key={e.userId} value={e.userId}>
-                  {e.name}
-                  {e.conectado ? "" : " (sem agenda)"}
-                </option>
-              ))}
-            </select>
+            <MultiSelectPessoas
+              className="h-9 w-52 text-sm"
+              aria-label="Executivo"
+              todos="Todos os executivos"
+              plural="executivos"
+              buscar="Buscar executivo…"
+              opcoes={(data?.executivos ?? []).map((e) => ({
+                id: e.userId,
+                nome: `${e.name}${e.conectado ? "" : " (sem agenda)"}`,
+              }))}
+              value={executivos}
+              onChange={setExecutivos}
+            />
           )}
           <Button
             size="sm"

@@ -215,7 +215,7 @@ describe("filtrarNegocios", () => {
 describe("linguagem natural", () => {
   it("lê o exemplo da barra: pessoa, mês, valor e temperatura", () => {
     const r = ler("negócios da Mariana criados em novembro acima de 10 mil quentes");
-    expect(r.cabecalho.executivoId).toBe("mariana");
+    expect(r.cabecalho.executivoIds).toEqual(["mariana"]);
     expect(r.filtros.criadoDe).toBe("2026-11-01");
     expect(r.filtros.criadoAte).toBe("2026-11-30");
     expect(r.filtros.valorMin).toBe(10000);
@@ -298,7 +298,7 @@ describe("linguagem natural", () => {
     expect(ler("na etapa Fazer proposta").filtros.etapas).toEqual(["e-prop"]);
     expect(ler("na etapa Validação com o decisor").filtros.etapas).toEqual(["e-val"]);
     const ganhos = ler("ganhos da Tais");
-    expect(ganhos.cabecalho).toMatchObject({ executivoId: "tais", mostrarFechados: true });
+    expect(ganhos.cabecalho).toMatchObject({ executivoIds: ["tais"], mostrarFechados: true });
     expect(ganhos.filtros.etapas).toEqual(["e-ganho"]);
     expect(ler("mostrar fechados").cabecalho.mostrarFechados).toBe(true);
     expect(ler("só abertos").cabecalho.mostrarFechados).toBe(false);
@@ -310,18 +310,28 @@ describe("linguagem natural", () => {
   });
 
   it("não chuta quando dois executivos têm o mesmo nome", () => {
-    expect(ler("negócios da Maria").cabecalho.executivoId).toBeUndefined();
-    expect(ler("Maria Alves quentes").cabecalho.executivoId).toBe("maria-a");
+    expect(ler("negócios da Maria").cabecalho.executivoIds).toBeUndefined();
+    expect(ler("Maria Alves quentes").cabecalho.executivoIds).toEqual(["maria-a"]);
     const maicon = ler("negócios do Maicon em maio");
-    expect(maicon.cabecalho.executivoId).toBe("maicon");
+    expect(maicon.cabecalho.executivoIds).toEqual(["maicon"]);
     expect(maicon.filtros.criadoDe).toBe("2026-05-01");
   });
 
   it("meus e sem responsável", () => {
-    expect(ler("os meus mornos").cabecalho.executivoId).toBe("eu");
+    expect(ler("os meus mornos").cabecalho.executivoIds).toEqual(["eu"]);
     expect(ler("os meus mornos").filtros.temperaturas).toEqual(["morno"]);
-    expect(ler("sem responsável").cabecalho.executivoId).toBe("sem");
+    expect(ler("sem responsável").cabecalho.executivoIds).toEqual(["sem"]);
     expect(interpretacaoVazia(ler("olá, tudo bem?"))).toBe(true);
+  });
+
+  it("lê mais de um executivo na mesma frase", () => {
+    const dois = ler("negócios do Maicon e da Tais");
+    expect(dois.cabecalho.executivoIds).toEqual(["maicon", "tais"]);
+    expect(dois.explicacao).toContain("Executivo: Maicon Pellizzaro, Tais Oliani");
+    expect(ler("quentes da Mariana e os meus").cabecalho.executivoIds).toEqual(["mariana", "eu"]);
+    expect(ler("da Tais e sem responsável").cabecalho.executivoIds).toEqual(["tais", "sem"]);
+    // A Maria ambígua fica de fora, o Maicon continua.
+    expect(ler("do Maicon e da Maria").cabecalho.executivoIds).toEqual(["maicon"]);
   });
 
   it("esta semana começa na segunda", () => {
@@ -343,7 +353,7 @@ describe("chips", () => {
     };
     const estado = {
       filtros,
-      executivoId: "mariana",
+      executivoIds: ["mariana"],
       mostrarFechados: true,
       etapas: CTX.etapas,
       nomeExecutivo: (id: string) => CTX.executivos.find((p) => p.id === id)?.nome ?? id,
@@ -361,11 +371,30 @@ describe("chips", () => {
     const semQuente = removerChip(estado, chips.find((c) => c.rotulo === "Quente")!.id);
     expect(semQuente.filtros.temperaturas).toEqual(["morno"]);
     expect(semQuente.filtros.valorMin).toBe(10000);
-    expect(semQuente.executivoId).toBe("mariana");
+    expect(semQuente.executivoIds).toEqual(["mariana"]);
     const limpo = removerChip(semQuente, "executivo");
-    expect(limpo.executivoId).toBe("todos");
+    expect(limpo.executivoIds).toEqual([]);
     expect(removerChip(limpo, "fechados").mostrarFechados).toBe(false);
     expect(removerChip(limpo, "periodo").filtros.criadoDe).toBeNull();
+  });
+});
+
+describe("chips com vários executivos", () => {
+  it("mostra os nomes juntos e remover limpa todos", () => {
+    const estado = {
+      filtros: filtrosVazios(),
+      executivoIds: ["maicon", "tais"],
+      mostrarFechados: false,
+      etapas: CTX.etapas,
+      nomeExecutivo: (id: string) => CTX.executivos.find((p) => p.id === id)?.nome ?? id,
+    };
+    expect(chipsDoEstado(estado).map((c) => c.rotulo)).toEqual([
+      "Executivo: Maicon Pellizzaro, Tais Oliani",
+    ]);
+    expect(chipsDoEstado({ ...estado, executivoIds: ["sem"] }).map((c) => c.rotulo)).toEqual([
+      "Sem responsável",
+    ]);
+    expect(removerChip(estado, "executivo").executivoIds).toEqual([]);
   });
 });
 
@@ -402,7 +431,7 @@ describe("IA com fallback", () => {
     expect(r.filtros.temperaturas).toEqual(["quente"]);
     expect(r.filtros.valorMin).toBe(10000);
     expect(r.filtros.busca).toBe("Sicredi");
-    expect(r.cabecalho.executivoId).toBeUndefined();
+    expect(r.cabecalho.executivoIds).toBeUndefined();
   });
 
   it("normaliza a resposta e troca a faixa invertida", () => {
@@ -424,13 +453,22 @@ describe("IA com fallback", () => {
       valorMin: 10,
       valorMax: 50,
       temperaturas: ["quente"],
-      executivoId: "mariana",
+      executivoIds: ["mariana"],
       etapas: ["e-prop"],
       fontes: ["Carteira ativa"],
       criadoAte: "2026-11-01",
       mostrarFechados: false,
     });
     expect(n?.criadoDe).toBeUndefined();
+  });
+
+  it("a IA pode mandar vários executivos; id inventado sai", () => {
+    expect(
+      normalizarRespostaIa({ executivoIds: ["maicon", "inventado", "sem", "maicon"] }, CTX)
+        ?.executivoIds,
+    ).toEqual(["maicon", "sem"]);
+    expect(normalizarRespostaIa({ executivoIds: [] }, CTX)?.executivoIds).toEqual([]);
+    expect(normalizarRespostaIa({ executivoId: "todos" }, CTX)?.executivoIds).toEqual([]);
   });
 
   it("combina etapa fechada da IA com mostrar fechados", () => {

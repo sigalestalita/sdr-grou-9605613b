@@ -9,7 +9,6 @@ import { listarRenovacoes } from "@/lib/cs-renovacoes.functions";
 import {
   PERIODOS_DIAS,
   selecionarRenovacoes,
-  type FiltroPessoa,
   type LinhaRenovacao,
   type OrdemRenovacao,
   type PeriodoRenovacao,
@@ -17,13 +16,7 @@ import {
 import { CS_SIGNAL_CLASS, CS_SIGNAL_LABEL, healthLabel } from "@/lib/cs-types";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+import { MultiSelectPessoas } from "@/components/crm/multi-select-pessoas";
 
 export const Route = createFileRoute("/_app/renovacoes")({
   component: RenovacoesPage,
@@ -56,8 +49,9 @@ function RenovacoesPage() {
   });
   const [periodo, setPeriodo] = useState<PeriodoRenovacao>(90);
   const [ordem, setOrdem] = useState<OrdemRenovacao>("data");
-  const [cs, setCs] = useState<FiltroPessoa>("todos");
-  const [responsavel, setResponsavel] = useState<FiltroPessoa>("todos");
+  // Vários CS e executivos ao mesmo tempo; vazio = todos.
+  const [cs, setCs] = useState<string[]>([]);
+  const [responsavel, setResponsavel] = useState<string[]>([]);
   const [busca, setBusca] = useState("");
 
   const linhas = q.data?.linhas ?? [];
@@ -170,7 +164,7 @@ function RenovacoesPage() {
               aoMudar={setCs}
               todos="Todos os CS"
               sem="Sem CS"
-              prefixo="CS"
+              plural="CS"
               opcoes={pessoas("csId", "csNome")}
             />
             <FiltroPessoaSelect
@@ -178,7 +172,7 @@ function RenovacoesPage() {
               aoMudar={setResponsavel}
               todos="Todos os executivos"
               sem="Sem executivo"
-              prefixo="Executivo"
+              plural="executivos"
               opcoes={pessoas("executivoId", "executivoNome")}
             />
           </div>
@@ -219,31 +213,26 @@ function FiltroPessoaSelect({
   aoMudar,
   todos,
   sem,
-  prefixo,
+  plural,
   opcoes,
 }: {
-  valor: FiltroPessoa;
-  aoMudar: (v: FiltroPessoa) => void;
+  valor: string[];
+  aoMudar: (v: string[]) => void;
   todos: string;
   sem: string;
-  prefixo: string;
+  plural: string;
   opcoes: Array<[string, string]>;
 }) {
   return (
-    <Select value={valor} onValueChange={aoMudar}>
-      <SelectTrigger className="h-9 text-xs">
-        <SelectValue />
-      </SelectTrigger>
-      <SelectContent>
-        <SelectItem value="todos">{todos}</SelectItem>
-        <SelectItem value="sem">{sem}</SelectItem>
-        {opcoes.map(([id, nome]) => (
-          <SelectItem key={id} value={id}>
-            {prefixo}: {nome}
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
+    <MultiSelectPessoas
+      className="h-9"
+      todos={todos}
+      plural={plural}
+      especiais={[{ id: "sem", nome: sem }]}
+      opcoes={opcoes.map(([id, nome]) => ({ id, nome }))}
+      value={valor}
+      onChange={aoMudar}
+    />
   );
 }
 

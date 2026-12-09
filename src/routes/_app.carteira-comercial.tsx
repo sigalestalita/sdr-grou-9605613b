@@ -6,6 +6,8 @@ import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import { toast } from "sonner";
 import { Building2, User as UserIcon } from "lucide-react";
+import { MultiSelectPessoas } from "@/components/crm/multi-select-pessoas";
+import { passaNaSelecao } from "@/lib/filtro-multiplo";
 import { definirDonoDaConta, getCarteira, moverNaCarteira } from "@/lib/carteira.functions";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -41,7 +43,8 @@ function CarteiraPage() {
   const fn = useServerFn(getCarteira);
   const moverFn = useServerFn(moverNaCarteira);
   const donoFn = useServerFn(definirDonoDaConta);
-  const [dono, setDono] = useState<string>("todos");
+  // Vários donos ao mesmo tempo; vazio = todos.
+  const [donos, setDonos] = useState<string[]>([]);
   // Renovação (licença PDA): janela escolhida em dias, "vencidas" ou todas.
   const [renovacao, setRenovacao] = useState<string>("todas");
 
@@ -71,7 +74,7 @@ function CarteiraPage() {
   const limiteRenovacao = (dias: number) =>
     new Date(Date.now() + dias * 86400_000).toISOString().slice(0, 10);
   const cards = (data?.cards ?? [])
-    .filter((c) => (dono === "todos" ? true : dono === SEM_DONO ? !c.ownerId : c.ownerId === dono))
+    .filter((c) => passaNaSelecao(c.ownerId, donos, SEM_DONO))
     .filter((c) => {
       if (renovacao === "todas") return true;
       if (!c.licencaVenceEm) return false;
@@ -96,21 +99,18 @@ function CarteiraPage() {
             {semDono > 0 && ` · ${semDono} esperando a gestão definir o dono`}
           </p>
         </div>
-        <Select value={dono} onValueChange={setDono}>
-          <SelectTrigger className="h-8 w-52 text-xs">
-            <UserIcon className="mr-1 h-3.5 w-3.5 text-muted-foreground" />
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="todos">Todos os donos</SelectItem>
-            <SelectItem value={SEM_DONO}>Sem dono</SelectItem>
-            {(data?.executivos ?? []).map((p) => (
-              <SelectItem key={p.id} value={p.id}>
-                {p.nome}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+        <MultiSelectPessoas
+          className="w-52"
+          aria-label="Dono"
+          todos="Todos os donos"
+          plural="donos"
+          buscar="Buscar dono…"
+          icone={<UserIcon className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />}
+          especiais={[{ id: SEM_DONO, nome: "Sem dono" }]}
+          opcoes={(data?.executivos ?? []).map((p) => ({ id: p.id, nome: p.nome }))}
+          value={donos}
+          onChange={setDonos}
+        />
         <Select value={renovacao} onValueChange={setRenovacao}>
           <SelectTrigger className="h-8 w-52 text-xs">
             <SelectValue />

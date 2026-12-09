@@ -133,6 +133,8 @@ export const getComercialDashboard = createServerFn({ method: "GET" })
         to: z.string().datetime(),
         pipelineId: z.string().uuid().optional(),
         executivoId: z.string().uuid().optional(),
+        // Vários executivos de uma vez (filtro da gestão). Vazio = todos.
+        executivoIds: z.array(z.string().uuid()).max(100).optional(),
       })
       .parse(d),
   )
@@ -179,14 +181,21 @@ export const getComercialDashboard = createServerFn({ method: "GET" })
       ]),
     );
 
-    // Quem não é gestão enxerga o próprio funil.
-    const focoExecutivo = isManager ? (data.executivoId ?? null) : userId;
+    // Quem não é gestão enxerga o próprio funil. A gestão pode escolher um ou
+    // vários executivos.
+    const escolhidos = [
+      ...new Set([...(data.executivoIds ?? []), ...(data.executivoId ? [data.executivoId] : [])]),
+    ];
+    const focoIds = isManager ? escolhidos : [userId];
+    const focoExecutivo = focoIds.length === 1 ? focoIds[0] : null;
+    const noFoco = new Set(focoIds);
 
     let negocios = await todosOsNegocios(supabase, { de, ate });
     if (data.pipelineId) negocios = negocios.filter((d) => d.pipeline_id === data.pipelineId);
-    const doFoco = focoExecutivo
-      ? negocios.filter((d) => d.executivo_user_id === focoExecutivo)
-      : negocios;
+    const doFoco =
+      noFoco.size > 0
+        ? negocios.filter((d) => !!d.executivo_user_id && noFoco.has(d.executivo_user_id))
+        : negocios;
 
     // ---- funil por etapa (só o que está aberto) ----
     const stageById = new Map(stages.map((s) => [s.id, s]));
@@ -332,6 +341,8 @@ export const getComercialDashboard = createServerFn({ method: "GET" })
     return {
       isManager: !!isManager,
       foco: focoExecutivo ? { id: focoExecutivo, nome: nomeDe.get(focoExecutivo) ?? "" } : null,
+      /** Nomes dos executivos escolhidos quando são vários. */
+      focoNomes: focoIds.length > 1 ? focoIds.map((id) => nomeDe.get(id) ?? id) : [],
       pipelines,
       resumo: {
         abertos: abertosFoco.length,
@@ -716,6 +727,8 @@ export const getComercialAnalise = createServerFn({ method: "GET" })
         meses: z.number().int().min(3).max(24).default(12),
         pipelineId: z.string().uuid().optional(),
         executivoId: z.string().uuid().optional(),
+        // Vários executivos de uma vez (filtro da gestão). Vazio = todos.
+        executivoIds: z.array(z.string().uuid()).max(100).optional(),
       })
       .parse(d ?? {}),
   )
@@ -745,8 +758,12 @@ export const getComercialAnalise = createServerFn({ method: "GET" })
 
     const { linhas, temColunasNovas } = await negociosParaAnalise(supabase, desde);
 
-    // Quem não é gestão analisa a própria carteira.
-    const foco = isManager ? (data.executivoId ?? null) : userId;
+    // Quem não é gestão analisa a própria carteira. A gestão escolhe um ou vários.
+    const foco = new Set(
+      isManager
+        ? [...(data.executivoIds ?? []), ...(data.executivoId ? [data.executivoId] : [])]
+        : [userId],
+    );
 
     let negocios: NegocioAnalise[] = linhas.map((r) => ({
       id: String(r.id),
@@ -775,7 +792,8 @@ export const getComercialAnalise = createServerFn({ method: "GET" })
     );
     if (data.pipelineId)
       negocios = negocios.filter((n) => pipelineDe.get(n.id) === data.pipelineId);
-    if (foco) negocios = negocios.filter((n) => n.executivo_user_id === foco);
+    if (foco.size > 0)
+      negocios = negocios.filter((n) => !!n.executivo_user_id && foco.has(n.executivo_user_id));
     // Agenda fechada (sem oportunidade ou no-show) não é negócio perdido.
     {
       const { ehFechamentoDeAgenda } = await import("@/lib/comercial/agenda");

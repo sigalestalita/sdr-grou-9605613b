@@ -286,6 +286,20 @@ describe("quem entra na central", () => {
         (l) => l.clientUid,
       ),
     ).toEqual(["c"]);
+    // Vários ao mesmo tempo (e "sem" junto com pessoas); lista vazia = todos.
+    expect(selecionarRenovacoes(linhas, { periodo: 90, ordem: "data", cs: [] }).length).toBe(
+      selecionarRenovacoes(linhas, { periodo: 90, ordem: "data" }).length,
+    );
+    const variosCs = selecionarRenovacoes(linhas, {
+      periodo: 90,
+      ordem: "data",
+      cs: ["cs-2", "sem"],
+    });
+    expect(variosCs.every((l) => l.csId === "cs-2" || !l.csId)).toBe(true);
+    expect(variosCs.length).toBe(
+      selecionarRenovacoes(linhas, { periodo: 90, ordem: "data", cs: "cs-2" }).length +
+        selecionarRenovacoes(linhas, { periodo: 90, ordem: "data", cs: "sem" }).length,
+    );
   });
 
   it("valor da ficha vence; negócio aberto cobre aporte vazio", () => {

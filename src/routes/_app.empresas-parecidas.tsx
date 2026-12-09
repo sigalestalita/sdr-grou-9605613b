@@ -1,4 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { MultiSelectPessoas } from "@/components/crm/multi-select-pessoas";
+import { passaNaSelecao } from "@/lib/filtro-multiplo";
 import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -87,7 +89,8 @@ function EmpresasParecidasPage() {
     "" | "Mesmo CNPJ" | "Mesmo domínio" | "Nome parecido" | "Nome contido" | "Possíveis filiais"
   >("");
   const [busca, setBusca] = useState("");
-  const [executivo, setExecutivo] = useState(""); // "" = todos · "sem" = sem dono
+  // Vários executivos de uma vez; vazio = todos · "sem" = sem dono.
+  const [executivo, setExecutivo] = useState<string[]>([]);
   const [mostrar, setMostrar] = useState(POR_PAGINA);
   const { data, isLoading, error } = useQuery({
     queryKey: ["empresas-parecidas"],
@@ -111,8 +114,8 @@ function EmpresasParecidasPage() {
               )
             : g.motivo === motivo)) &&
         (!q || g.empresas.some((e) => e.nome.toLowerCase().includes(q))) &&
-        (!executivo ||
-          g.empresas.some((e) => (executivo === "sem" ? !e.donoId : e.donoId === executivo))),
+        (executivo.length === 0 ||
+          g.empresas.some((e) => passaNaSelecao(e.donoId, executivo, "sem"))),
     );
   }, [data, motivo, busca, executivo]);
   const executivos = useMemo(() => {
@@ -217,23 +220,20 @@ function EmpresasParecidasPage() {
                 {m || "Todos"} {data ? `(${m ? contagem(m) : data.length})` : ""}
               </Button>
             ))}
-            <select
+            <MultiSelectPessoas
+              className="ml-auto w-48 text-[13px]"
+              aria-label="Filtrar por executivo"
+              todos="Todos os executivos"
+              plural="executivos"
+              buscar="Buscar executivo…"
+              especiais={[{ id: "sem", nome: "Sem dono" }]}
+              opcoes={executivos.map(([id, nome]) => ({ id, nome }))}
               value={executivo}
-              onChange={(e) => {
-                setExecutivo(e.target.value);
+              onChange={(v) => {
+                setExecutivo(v);
                 setMostrar(POR_PAGINA);
               }}
-              aria-label="Filtrar por executivo"
-              className="ml-auto h-8 rounded-md border bg-background px-2 text-[13px]"
-            >
-              <option value="">Todos os executivos</option>
-              {executivos.map(([id, nome]) => (
-                <option key={id} value={id}>
-                  {nome}
-                </option>
-              ))}
-              <option value="sem">Sem dono</option>
-            </select>
+            />
             <div className="relative">
               <Search className="absolute left-2 top-2 h-4 w-4 text-muted-foreground" />
               <Input

@@ -27,8 +27,11 @@ export type ContextoFiltro = {
 };
 
 export type CabecalhoFiltro = {
-  /** Só quando a frase cita alguém, "sem responsável" ou "todos". */
-  executivoId?: string;
+  /**
+   * Só quando a frase cita alguém (uma ou mais pessoas), "sem responsável" ou
+   * "todos" (lista vazia). "Negócios do Maicon e da Tais" traz os dois.
+   */
+  executivoIds?: string[];
   /** Só quando a frase fala de abertos, fechados, ganhos ou perdidos. */
   mostrarFechados?: boolean;
 };
@@ -53,7 +56,7 @@ export type ParcialFiltro = {
   paradosDias?: number | null;
   proximoPassoVencido?: boolean;
   etapas?: string[];
-  executivoId?: string;
+  executivoIds?: string[];
   mostrarFechados?: boolean;
   explicacao?: string;
 };
@@ -425,62 +428,88 @@ function aplicarFontes(texto: string, f: FiltrosPipeline, fontes: string[]): str
   return texto;
 }
 
-function acharExecutivo(texto: string, pessoas: PessoaFiltro[]): string | undefined {
-  const hits: Array<{ id: string; peso: number }> = [];
-  for (const p of pessoas) {
-    const full = norm(p.nome);
-    if (!full) continue;
-    if (full.length >= 5 && new RegExp(`\\b${escapeRe(full)}\\b`).test(texto)) {
-      hits.push({ id: p.id, peso: 100 + full.length });
-      continue;
-    }
-    const partes = full.split(/\s+/).filter((x) => x.length >= 3 && !STOP.has(x));
-    for (const parte of partes) {
-      if (new RegExp(`\\b${escapeRe(parte)}\\b`).test(texto)) {
-        hits.push({ id: p.id, peso: parte.length });
-        break;
+type AchadoPessoa = { id: string; peso: number; termo: string };
+
+/**
+ * Acha as pessoas citadas, da mais certa para a menos. Nome completo pesa mais
+ * que um pedaço. Um pedaço que serve para duas pessoas (duas "Maria") não
+ * escolhe ninguém, mas não impede de achar as outras pessoas da frase.
+ */
+function acharExecutivos(texto: string, pessoas: PessoaFiltro[]): string[] {
+  const ids: string[] = [];
+  const ambiguos = new Set<string>();
+  let resto = texto;
+  for (let volta = 0; volta <= pessoas.length * 2; volta++) {
+    const hits: AchadoPessoa[] = [];
+    for (const p of pessoas) {
+      if (ids.includes(p.id)) continue;
+      const full = norm(p.nome);
+      if (!full) continue;
+      if (
+        full.length >= 5 &&
+        !ambiguos.has(full) &&
+        new RegExp(`\\b${escapeRe(full)}\\b`).test(resto)
+      ) {
+        hits.push({ id: p.id, peso: 100 + full.length, termo: full });
+        continue;
+      }
+      const partes = full.split(/\s+/).filter((x) => x.length >= 3 && !STOP.has(x));
+      for (const parte of partes) {
+        if (ambiguos.has(parte)) continue;
+        if (new RegExp(`\\b${escapeRe(parte)}\\b`).test(resto)) {
+          hits.push({ id: p.id, peso: parte.length, termo: parte });
+          break;
+        }
       }
     }
+    if (hits.length === 0) break;
+    hits.sort((a, b) => b.peso - a.peso);
+    const melhor = hits[0];
+    const empate = hits.some(
+      (h) => h.id !== melhor.id && h.peso === melhor.peso && h.termo === melhor.termo,
+    );
+    if (empate) {
+      ambiguos.add(melhor.termo);
+      continue;
+    }
+    ids.push(melhor.id);
+    resto = tirarNome(resto, pessoas.find((p) => p.id === melhor.id)?.nome ?? "");
   }
-  if (hits.length === 0) return undefined;
-  hits.sort((a, b) => b.peso - a.peso);
-  if (hits.length > 1 && hits[0].peso === hits[1].peso && hits[0].id !== hits[1].id)
-    return undefined;
-  return hits[0].id;
+  return ids;
+}
+
+function tirarNome(texto: string, nome: string): string {
+  const full = norm(nome);
+  if (full.length >= 3) texto = texto.replace(new RegExp(`\\b${escapeRe(full)}\\b`, "g"), " ");
+  for (const parte of full.split(/\s+/)) {
+    if (parte.length >= 3 && !STOP.has(parte)) {
+      texto = texto.replace(new RegExp(`\\b${escapeRe(parte)}\\b`, "g"), " ");
+    }
+  }
+  return texto;
 }
 
 function aplicarPessoa(texto: string, cab: CabecalhoFiltro, ctx: ContextoFiltro): string {
-  const id = acharExecutivo(texto, ctx.executivos);
-  if (id) {
-    cab.executivoId = id;
-    const pessoa = ctx.executivos.find((p) => p.id === id);
-    const full = norm(pessoa?.nome ?? "");
-    if (full.length >= 3) texto = texto.replace(new RegExp(`\\b${escapeRe(full)}\\b`, "g"), " ");
-    for (const parte of full.split(/\s+/)) {
-      if (parte.length >= 3 && !STOP.has(parte)) {
-        texto = texto.replace(new RegExp(`\\b${escapeRe(parte)}\\b`, "g"), " ");
-      }
-    }
-    return texto;
+  const ids = acharExecutivos(texto, ctx.executivos);
+  for (const id of ids) {
+    texto = tirarNome(texto, ctx.executivos.find((p) => p.id === id)?.nome ?? "");
   }
   if (/\bsem\s+(responsavel|dono|executivo)\b/.test(texto)) {
-    cab.executivoId = "sem";
-    return texto.replace(/\bsem\s+(responsavel|dono|executivo)\b/g, " ");
+    ids.push("sem");
+    texto = texto.replace(/\bsem\s+(responsavel|dono|executivo)\b/g, " ");
   }
-  if (
-    ctx.meuId &&
-    /\b(os meus|as minhas|meus negocios|minha carteira|so os meus|somente os meus|meus)\b/.test(
-      texto,
-    )
-  ) {
-    cab.executivoId = ctx.meuId;
-    return texto.replace(
-      /\b(os meus|as minhas|meus negocios|minha carteira|so os meus|somente os meus|meus)\b/g,
-      " ",
-    );
+  const meus =
+    /\b(os meus|as minhas|meus negocios|minha carteira|so os meus|somente os meus|meus)\b/;
+  if (ctx.meuId && meus.test(texto)) {
+    if (!ids.includes(ctx.meuId)) ids.push(ctx.meuId);
+    texto = texto.replace(new RegExp(meus.source, "g"), " ");
+  }
+  if (ids.length > 0) {
+    cab.executivoIds = ids;
+    return texto;
   }
   if (/\btodos\s+os\s+executivos\b/.test(texto)) {
-    cab.executivoId = "todos";
+    cab.executivoIds = [];
     return texto.replace(/\btodos\s+os\s+executivos\b/g, " ");
   }
   return texto;
@@ -567,8 +596,7 @@ export function explicarFiltros(
 ): string {
   return chipsDoEstado({
     filtros,
-    executivoId:
-      cabecalho.executivoId && cabecalho.executivoId !== "todos" ? cabecalho.executivoId : "todos",
+    executivoIds: (cabecalho.executivoIds ?? []).filter((id) => id !== "todos"),
     mostrarFechados: !!cabecalho.mostrarFechados,
     etapas: ctx.etapas,
     nomeExecutivo: (id) => ctx.executivos.find((p) => p.id === id)?.nome ?? id,
@@ -604,7 +632,7 @@ export function interpretacaoVazia(r: {
 }): boolean {
   return (
     !temFiltroEstruturado(r.filtros) &&
-    r.cabecalho.executivoId == null &&
+    r.cabecalho.executivoIds == null &&
     r.cabecalho.mostrarFechados == null
   );
 }
@@ -674,10 +702,25 @@ export function normalizarRespostaIa(bruto: unknown, ctx: ContextoFiltro): Parci
   const ids = new Set(idsBrutos.filter((x): x is string => typeof x === "string"));
   const etapasOk = ctx.etapas.filter((e) => ids.has(e.id)).map((e) => e.id);
   if (etapasOk.length) out.etapas = etapasOk;
-  if (typeof o.executivoId === "string") {
-    const id = o.executivoId.trim();
-    if (id === "sem" || id === "todos" || ctx.executivos.some((p) => p.id === id))
-      out.executivoId = id;
+  // A IA pode mandar a lista nova (executivoIds) ou um id só (executivoId).
+  const brutosExec = Array.isArray(o.executivoIds)
+    ? o.executivoIds
+    : typeof o.executivoId === "string"
+      ? [o.executivoId]
+      : null;
+  if (brutosExec) {
+    const validos: string[] = [];
+    let todos = false;
+    for (const x of brutosExec) {
+      if (typeof x !== "string") continue;
+      const id = x.trim();
+      if (id === "todos") todos = true;
+      else if ((id === "sem" || ctx.executivos.some((p) => p.id === id)) && !validos.includes(id))
+        validos.push(id);
+    }
+    if (validos.length) out.executivoIds = validos;
+    else if (todos || (Array.isArray(o.executivoIds) && o.executivoIds.length === 0))
+      out.executivoIds = [];
   }
   if (o.mostrarFechados === true || o.mostrarFechados === false)
     out.mostrarFechados = o.mostrarFechados;
@@ -717,7 +760,7 @@ export function combinarInterpretacao(
     filtros.criadoAte = tmp;
   }
   const cabecalho: CabecalhoFiltro = {
-    executivoId: local.cabecalho.executivoId ?? ia.executivoId,
+    executivoIds: local.cabecalho.executivoIds ?? ia.executivoIds,
     mostrarFechados: local.cabecalho.mostrarFechados ?? ia.mostrarFechados,
   };
   if (filtros.etapas.some((id) => ctx.etapas.find((e) => e.id === id)?.kind !== "open")) {
@@ -750,7 +793,7 @@ export function pedidoParaIa(frase: string, ctx: ContextoFiltro, hoje: string): 
     `temperaturas (array só com "quente", "morno" ou "frio"; "muito quente" é "quente"),`,
     `fontes (textos exatos da lista), semFonte, semValor, semProximoPasso, proximoPassoVencido (boolean),`,
     `paradosDias (número ou null), etapas (ids da lista),`,
-    `executivoId (id da lista, "sem", "todos" ou null se ninguém foi citado),`,
+    `executivoIds (array com os ids da lista e/ou "sem"; [] para todos; null se ninguém foi citado),`,
     `mostrarFechados (true, false ou null), explicacao (uma frase curta).`,
     `null significa que a frase não falou daquele filtro. Não invente id, etapa ou fonte.`,
     `Executivos:\n${pessoas || "(nenhum)"}`,

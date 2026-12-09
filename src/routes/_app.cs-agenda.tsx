@@ -1,4 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { MultiSelectPessoas } from "@/components/crm/multi-select-pessoas";
+import { chaveDaSelecao } from "@/lib/filtro-multiplo";
 import { useCallback, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -81,7 +83,8 @@ function CsAgendaPage() {
 
   const [view, setView] = useState<ViewMode>("week");
   const [offset, setOffset] = useState(0);
-  const [owner, setOwner] = useState("");
+  // Várias pessoas do time de uma vez; vazio = todo o time.
+  const [owner, setOwner] = useState<string[]>([]);
   const [agendarNoDia, setAgendarNoDia] = useState<Date | null>(null);
   const [vinculando, setVinculando] = useState<ItemAgenda | null>(null);
 
@@ -138,8 +141,9 @@ function CsAgendaPage() {
   }, [view, offset]);
 
   const { data, isLoading, error } = useQuery({
-    queryKey: ["cs-agenda", from, to, owner],
-    queryFn: () => agendaFn({ data: { from, to, userId: owner || undefined } }),
+    queryKey: ["cs-agenda", from, to, chaveDaSelecao(owner)],
+    queryFn: () =>
+      agendaFn({ data: { from, to, ...(owner.length > 0 ? { userIds: owner } : {}) } }),
   });
 
   const nameOf = useMemo(() => {
@@ -274,18 +278,16 @@ function CsAgendaPage() {
           </p>
         </div>
         <div className="flex items-center gap-2">
-          <select
+          <MultiSelectPessoas
+            className="h-9 w-48 text-sm"
+            aria-label="Pessoa do time"
+            todos="Todo o time"
+            plural="pessoas"
+            buscar="Buscar pessoa…"
+            opcoes={ownerOptions.map((u) => ({ id: u.userId, nome: u.name }))}
             value={owner}
-            onChange={(e) => setOwner(e.target.value)}
-            className="h-9 rounded-md border bg-background px-2 text-sm"
-          >
-            <option value="">Todo o time</option>
-            {ownerOptions.map((u) => (
-              <option key={u.userId} value={u.userId}>
-                {u.name}
-              </option>
-            ))}
-          </select>
+            onChange={setOwner}
+          />
           <Button size="sm" onClick={() => setAgendarNoDia(new Date())}>
             <CalendarPlus className="mr-1 h-4 w-4" /> Agendar reunião
           </Button>

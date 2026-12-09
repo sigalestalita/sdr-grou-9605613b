@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { MultiSelectPessoas } from "@/components/crm/multi-select-pessoas";
 import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -60,7 +61,8 @@ function AgendaPage() {
   const cadenciaFn = useServerFn(setLeadCadence);
   const qc = useQueryClient();
 
-  const [owner, setOwner] = useState<string>("me");
+  // De quem é a agenda: "me" (a minha), uma ou várias SDRs; vazio = todas.
+  const [owner, setOwner] = useState<string[]>(["me"]);
   const [aba, setAba] = useState<Aba>("hoje");
   const [weekStart, setWeekStart] = useState(() => startOfWeek(new Date()));
 
@@ -146,8 +148,14 @@ function AgendaPage() {
     onError: falhou,
   });
 
-  const assignedTo =
-    owner === "all" ? null : owner === "me" ? (data?.currentUserId ?? null) : owner;
+  const donos = useMemo(
+    () =>
+      owner
+        .map((id) => (id === "me" ? (data?.currentUserId ?? null) : id))
+        .filter((id): id is string => !!id),
+    [owner, data?.currentUserId],
+  );
+  const assignedTo = donos.length === 1 ? donos[0] : null;
   const nomeDaSdr = useMemo(() => {
     const id = assignedTo ?? data?.currentUserId;
     const p = data?.profiles.find((x) => x.id === id);
@@ -160,7 +168,7 @@ function AgendaPage() {
     const inicioHoje = new Date(agora);
     inicioHoje.setHours(0, 0, 0, 0);
     const doDono = <T extends { assignedTo: string | null }>(rows: T[]) =>
-      assignedTo ? rows.filter((r) => r.assignedTo === assignedTo) : rows;
+      owner.length > 0 ? rows.filter((r) => !!r.assignedTo && donos.includes(r.assignedTo)) : rows;
 
     const compromissos = doDono([...(data?.overdue ?? []), ...(data?.scheduled ?? [])]);
     const linhas = doDono(data?.cadencia ?? []).map((lead) => ({
@@ -208,14 +216,14 @@ function AgendaPage() {
         realizadosNaSemana,
       },
     };
-  }, [data, assignedTo, from, to]);
+  }, [data, owner, donos, from, to]);
 
   const dias = useMemo(
     () => Array.from({ length: 7 }, (_, i) => addDays(semanaDaConsulta, i)),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [from],
   );
-  const mostrarDono = owner === "all";
+  const mostrarDono = donos.length !== 1;
 
   const passoEmAndamento = concluirPasso.isPending
     ? `${concluirPasso.variables?.leadId}:${concluirPasso.variables?.stepId}`
@@ -243,21 +251,20 @@ function AgendaPage() {
             para trás.
           </p>
         </div>
-        <select
-          id="agenda-dono"
-          value={owner}
-          onChange={(e) => setOwner(e.target.value)}
-          className="h-9 rounded-md border bg-background px-2 text-sm"
+        <MultiSelectPessoas
+          className="h-9 w-52 text-sm"
           aria-label="De quem é a agenda"
-        >
-          <option value="me">Minha agenda</option>
-          <option value="all">Todos os SDRs</option>
-          {(data?.profiles ?? []).map((p) => (
-            <option key={p.id} value={p.id}>
-              {p.full_name || p.email}
-            </option>
-          ))}
-        </select>
+          todos="Todos os SDRs"
+          plural="SDRs"
+          buscar="Buscar SDR…"
+          especiais={[{ id: "me", nome: "Minha agenda" }]}
+          opcoes={(data?.profiles ?? []).map((p) => ({
+            id: p.id,
+            nome: p.full_name || p.email || p.id,
+          }))}
+          value={owner}
+          onChange={setOwner}
+        />
       </header>
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">

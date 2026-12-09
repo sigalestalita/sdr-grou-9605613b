@@ -159,7 +159,8 @@ export type ChipFiltro = { id: string; rotulo: string };
 
 export type EstadoFiltros = {
   filtros: FiltrosPipeline;
-  executivoId: string;
+  /** Executivos marcados (ids, ou "sem" para sem responsável). Vazio = todos. */
+  executivoIds: string[];
   mostrarFechados: boolean;
 };
 
@@ -206,13 +207,16 @@ export function chipsDoEstado(
     const nome = estado.etapas.find((e) => e.id === id)?.nome ?? "Etapa";
     chips.push({ id: `etapa:${encodeURIComponent(id)}`, rotulo: `Etapa: ${nome}` });
   }
-  if (estado.executivoId !== "todos") {
+  const executivos = estado.executivoIds.filter((id) => id !== "todos");
+  if (executivos.length > 0) {
+    const soSem = executivos.length === 1 && executivos[0] === "sem";
     chips.push({
       id: "executivo",
-      rotulo:
-        estado.executivoId === "sem"
-          ? "Sem responsável"
-          : `Executivo: ${estado.nomeExecutivo(estado.executivoId)}`,
+      rotulo: soSem
+        ? "Sem responsável"
+        : `Executivo: ${executivos
+            .map((id) => (id === "sem" ? "sem responsável" : estado.nomeExecutivo(id)))
+            .join(", ")}`,
     });
   }
   if (estado.mostrarFechados) chips.push({ id: "fechados", rotulo: "Fechados visíveis" });
@@ -221,7 +225,7 @@ export function chipsDoEstado(
 
 export function removerChip(estado: EstadoFiltros, id: string): EstadoFiltros {
   const filtros: FiltrosPipeline = { ...estado.filtros };
-  let executivoId = estado.executivoId;
+  let executivoIds = estado.executivoIds;
   let mostrarFechados = estado.mostrarFechados;
   if (id === "busca") filtros.busca = "";
   else if (id === "periodo") {
@@ -244,9 +248,9 @@ export function removerChip(estado: EstadoFiltros, id: string): EstadoFiltros {
   else if (id.startsWith("etapa:")) {
     const v = decodeURIComponent(id.slice(6));
     filtros.etapas = filtros.etapas.filter((t) => t !== v);
-  } else if (id === "executivo") executivoId = "todos";
+  } else if (id === "executivo") executivoIds = [];
   else if (id === "fechados") mostrarFechados = false;
-  return { filtros, executivoId, mostrarFechados };
+  return { filtros, executivoIds, mostrarFechados };
 }
 
 function textoComparavel(s: string): string {
