@@ -1,4 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import type { CsSignal } from "@/lib/cs-types";
+import { temSinaleira } from "./saude";
 import { dataDaPlanilha } from "./sinaleira-painel";
 
 /** Ciclo de vida da empresa que tira a ficha do CS da carteira de atendimento. */
@@ -44,7 +46,9 @@ function hojeEmSaoPaulo(): string {
  * Códigos de cliente (uid) que não são carteira ativa do CS (regra da Talita,
  * 07/12/2026): empresa "inativo" no RD e/ou renovação vencida e não renovada
  * pela data da Sinaleira; lead/oportunidade também ficam de fora, e consultoria
- * e pessoa física (09/12/2026), pela ficha do CS ou pela empresa. A ficha do
+ * e pessoa física (09/12/2026), pela ficha do CS ou pela empresa. O Kanban e a
+ * Sinaleira são da PDA: cliente só de serviço, Talogy ou Self Guru (sem licença
+ * PDA, sem login e sem cor na planilha) também fica de fora. A ficha do
  * CS pode seguir ativa por engano; o Kanban e a agenda da semana ignoram essas.
  */
 export async function empresasForaDaCarteira(
@@ -69,7 +73,10 @@ export async function empresasForaDaCarteira(
         .select("uid, lifecycle, lifecycle_manual, tipo_lead")
         .in("uid", lote)
         .is("absorvido_por", null),
-      supabase.from("cs_clients").select("client_uid, tipo_lead").in("client_uid", lote),
+      supabase
+        .from("cs_clients")
+        .select("client_uid, tipo_lead, tipo_servico, login_pda, current_signal")
+        .in("client_uid", lote),
       ...[0, 40, 80, 120, 160].map((j) =>
         lote.length > j
           ? supabase
@@ -83,8 +90,18 @@ export async function empresasForaDaCarteira(
     ]);
     if (emp.error) throw new Error(emp.error.message);
     if (fichas.error) throw new Error(fichas.error.message);
-    for (const f of (fichas.data ?? []) as Array<{ client_uid: string; tipo_lead: string | null }>)
+    for (const f of (fichas.data ?? []) as Array<{
+      client_uid: string;
+      tipo_lead: string | null;
+      tipo_servico: string | null;
+      login_pda: string | null;
+      current_signal: string | null;
+    }>) {
       if (tipoForaDaCarteira(f.tipo_lead)) porTipo.add(f.client_uid);
+      // Sem PDA (só serviço, Talogy, Self Guru): não entra no Kanban da PDA.
+      else if (!temSinaleira(f, (f.current_signal ?? "sem_dado") as CsSignal))
+        porTipo.add(f.client_uid);
+    }
     const sin = { data: sins.flatMap((r) => (r.data ?? []) as unknown[]) };
     for (const r of sins) if (r.error) throw new Error(r.error.message);
     for (const r of (emp.data ?? []) as Array<{
