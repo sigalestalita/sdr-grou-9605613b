@@ -1,6 +1,4 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type { CsSignal } from "@/lib/cs-types";
-import { temSinaleira } from "./saude";
 import { dataDaPlanilha } from "./sinaleira-painel";
 
 /** Ciclo de vida da empresa que tira a ficha do CS da carteira de atendimento. */
@@ -46,9 +44,10 @@ function hojeEmSaoPaulo(): string {
  * Códigos de cliente (uid) que não são carteira ativa do CS (regra da Talita,
  * 07/12/2026): empresa "inativo" no RD e/ou renovação vencida e não renovada
  * pela data da Sinaleira; lead/oportunidade também ficam de fora, e consultoria
- * e pessoa física (09/12/2026), pela ficha do CS ou pela empresa. O Kanban e a
- * Sinaleira são da PDA: cliente só de serviço, Talogy ou Self Guru (sem licença
- * PDA, sem login e sem cor na planilha) também fica de fora. A ficha do
+ * e pessoa física (09/12/2026), pela ficha do CS ou pela empresa. O Kanban de CS
+ * é da PDA (regra da Talita, 09/12/2026): só entra empresa com conta PDA que
+ * aparece na Sinaleira com cor; "sem dado" fica de fora (cliente só de serviço,
+ * Talogy ou Self Guru, ou conta sem leitura). A ficha do
  * CS pode seguir ativa por engano; o Kanban e a agenda da semana ignoram essas.
  */
 export async function empresasForaDaCarteira(
@@ -98,9 +97,9 @@ export async function empresasForaDaCarteira(
       current_signal: string | null;
     }>) {
       if (tipoForaDaCarteira(f.tipo_lead)) porTipo.add(f.client_uid);
-      // Sem PDA (só serviço, Talogy, Self Guru): não entra no Kanban da PDA.
-      else if (!temSinaleira(f, (f.current_signal ?? "sem_dado") as CsSignal))
-        porTipo.add(f.client_uid);
+      // O Kanban de CS é da PDA: só entra quem tem conta na Sinaleira com cor.
+      // "Sem dado" (ou sem leitura) fica de fora, com ou sem login PDA.
+      else if (!f.current_signal || f.current_signal === "sem_dado") porTipo.add(f.client_uid);
     }
     const sin = { data: sins.flatMap((r) => (r.data ?? []) as unknown[]) };
     for (const r of sins) if (r.error) throw new Error(r.error.message);
