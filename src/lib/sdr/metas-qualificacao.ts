@@ -87,8 +87,7 @@ export function periodoAtual(agora = new Date()): string {
 /** Meia-noite de Brasília do dia 1 até a meia-noite do mês seguinte. */
 export function intervaloDoMes(periodo: string): { de: string; ate: string } {
   const [y, m] = periodo.slice(0, 7).split("-").map(Number);
-  const prox =
-    m === 12 ? `${y + 1}-01-01` : `${y}-${String(m + 1).padStart(2, "0")}-01`;
+  const prox = m === 12 ? `${y + 1}-01-01` : `${y}-${String(m + 1).padStart(2, "0")}-01`;
   return { de: inicioDoDiaSP(`${periodo.slice(0, 7)}-01`), ate: inicioDoDiaSP(prox) };
 }
 
@@ -197,6 +196,8 @@ export type LinhaDoPainel = {
   metaQualificadas: number | null;
   origemMeta: "mes" | "padrao" | "nenhuma";
   porTemperatura: Contagem["porTemperatura"];
+  /** Remarcações no mês (cada uma conta): não somam em agendas marcadas. */
+  remarcadas?: number;
 };
 
 /**
