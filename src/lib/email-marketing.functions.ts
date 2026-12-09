@@ -1,5 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { ordenarPorParecenca } from "@/lib/email-marketing/parecenca";
+import { donoResolvido, RESPONDER_PARA_PADRAO } from "@/lib/email-marketing/responder-para";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 
@@ -304,8 +305,9 @@ const CampanhaSchema = z.object({
     .string()
     .regex(/^[^@\s]+@grougp\.com\.br$/i, "O remetente precisa ser um e-mail @grougp.com.br"),
   responder_para: z.string().email().nullable(),
-  /** "fixo" = o endereço acima. "executivo" = dono da empresa de cada destinatário. */
-  responder_para_modo: z.enum(["fixo", "executivo"]).default("fixo"),
+  /** "fixo" = o endereço acima. "executivo" = dono da empresa. "pessoa" = um usuário. */
+  responder_para_modo: z.enum(["fixo", "executivo", "pessoa"]).default("fixo"),
+  responder_para_usuario_id: z.string().uuid().nullable().default(null),
   imagem_topo: z
     .union([
       z.literal("sem-topo"),
@@ -495,6 +497,9 @@ export const salvarCampanha = createServerFn({ method: "POST" })
   .inputValidator((d) => CampanhaSchema.parse(d))
   .handler(async ({ data, context }) => {
     const { id, ...campos } = data;
+    if (campos.responder_para_modo === "pessoa" && !campos.responder_para_usuario_id)
+      throw new Error("Escolha a pessoa que recebe as respostas");
+    if (!id && !campos.responder_para) campos.responder_para = RESPONDER_PARA_PADRAO;
     if (id) {
       const { data: atual } = await t(context.supabase, "email_campanhas")
         .select("status")
@@ -503,20 +508,26 @@ export const salvarCampanha = createServerFn({ method: "POST" })
       if (atual && !["rascunho", "agendada", "pausada"].includes(String((atual as Row).status)))
         throw new Error("Campanha já enviada não pode ser editada. Duplique para reaproveitar.");
     }
+    // Sem a migração 0051 a coluna ainda não existe. Fora do modo pessoa
+    // ela sai do payload, e o salvamento de Fixo/Executivo continua.
+    const gravar = { ...campos, updated_at: new Date().toISOString() } as Row;
+    if (!gravar.responder_para_usuario_id) delete gravar.responder_para_usuario_id;
     const q = id
-      ? t(context.supabase, "email_campanhas")
-          .update({ ...campos, updated_at: new Date().toISOString() })
-          .eq("id", id)
-          .select("id")
-          .single()
-      : t(context.supabase, "email_campanhas").insert(campos).select("id").single();
+      ? t(context.supabase, "email_campanhas").update(gravar).eq("id", id).select("id").single()
+      : t(context.supabase, "email_campanhas").insert(gravar).select("id").single();
     const { data: r, error } = await q;
     if (error) {
-      if (/responder_para_modo/.test(error.message))
+      if (/responder_para_modo|responder_para_usuario_id/.test(error.message))
         throw new Error(
-          "Falta aplicar a migração do “responder para” (coluna responder_para_modo). Nada foi salvo.",
+          "Falta aplicar a migração do “responder para” (modo pessoa). Nada foi salvo.",
         );
       throw new Error(error.message);
+    }
+    if (id && campos.responder_para_modo !== "pessoa") {
+      const { error: limpa } = await t(context.supabase, "email_campanhas")
+        .update({ responder_para_usuario_id: null })
+        .eq("id", id);
+      if (limpa && !/responder_para_usuario_id/.test(limpa.message)) throw new Error(limpa.message);
     }
     return { id: String((r as Row).id) };
   });
@@ -525,16 +536,22 @@ export const duplicarCampanha = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d) => z.object({ id: z.string().uuid() }).parse(d))
   .handler(async ({ data, context }) => {
-    const { data: c, error: erroLeitura } = await t(context.supabase, "email_campanhas")
-      .select(
-        "nome, segmento_id, assunto, preheader, corpo, formato, remetente_nome, remetente_email, responder_para, responder_para_modo, imagem_topo, origem_campanha_id, reengajar, reengajar_ate",
-      )
+    const colunas =
+      "nome, segmento_id, assunto, preheader, corpo, formato, remetente_nome, remetente_email, responder_para, responder_para_modo, responder_para_usuario_id, imagem_topo, origem_campanha_id, reengajar, reengajar_ate";
+    let { data: c, error: erroLeitura } = await t(context.supabase, "email_campanhas")
+      .select(colunas)
       .eq("id", data.id)
       .single();
+    if (erroLeitura && /responder_para_usuario_id/.test(erroLeitura.message)) {
+      ({ data: c, error: erroLeitura } = await t(context.supabase, "email_campanhas")
+        .select(colunas.replace(", responder_para_usuario_id", ""))
+        .eq("id", data.id)
+        .single());
+    }
     if (erroLeitura) {
-      if (/responder_para_modo/.test(erroLeitura.message))
+      if (/responder_para_modo|responder_para_usuario_id/.test(erroLeitura.message))
         throw new Error(
-          "Falta aplicar a migração do “responder para” (coluna responder_para_modo). Nada foi copiado.",
+          "Falta aplicar a migração do “responder para” (modo pessoa). Nada foi copiado.",
         );
       throw new Error(erroLeitura.message);
     }
@@ -558,6 +575,24 @@ export const enviarTesteCampanha = createServerFn({ method: "POST" })
       .maybeSingle();
     const { enviarTeste } = await import("@/lib/email-marketing/envio.server");
     return enviarTeste(data.id, data.para, (p as { full_name?: string } | null)?.full_name);
+  });
+
+/** Pessoas do Compass com e-mail, para o modo "uma pessoa". Não há flag de ativo em profiles. */
+export const listarPessoasParaResponder = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const { data, error } = await context.supabase
+      .from("profiles")
+      .select("id, full_name, email")
+      .order("full_name");
+    if (error) throw new Error(error.message);
+    return ((data ?? []) as Row[])
+      .map((p) => ({
+        id: String(p.id),
+        nome: String(p.full_name ?? "").trim() || "Sem nome",
+        email: donoResolvido(p.email as string | null),
+      }))
+      .filter((p): p is { id: string; nome: string; email: string } => !!p.email);
   });
 
 /** Quantos destinatários responderiam ao executivo dono da empresa. */

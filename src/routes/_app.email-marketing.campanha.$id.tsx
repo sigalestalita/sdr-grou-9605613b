@@ -23,6 +23,7 @@ import {
   apagarCampanha,
   duplicarCampanha,
   enviarTesteCampanha,
+  listarPessoasParaResponder,
   listarSegmentos,
   preverResponderPara,
   salvarCampanha,
@@ -32,6 +33,7 @@ import {
   type EnvioDaCampanha,
 } from "@/lib/email-marketing.functions";
 import { avisosDoConteudo } from "@/lib/email-marketing/render";
+import { RESPONDER_PARA_PADRAO } from "@/lib/email-marketing/responder-para";
 import { useAuth } from "@/lib/use-auth";
 import {
   Campo,
@@ -128,7 +130,11 @@ function formDe(c: CampanhaCompleta): Form {
     remetente_nome: c.remetente_nome || "Grou",
     remetente_email: c.remetente_email || "marketing@grougp.com.br",
     responder_para: c.responder_para ?? null,
-    responder_para_modo: c.responder_para_modo === "executivo" ? "executivo" : "fixo",
+    responder_para_modo:
+      c.responder_para_modo === "executivo" || c.responder_para_modo === "pessoa"
+        ? c.responder_para_modo
+        : "fixo",
+    responder_para_usuario_id: c.responder_para_usuario_id ?? null,
     imagem_topo: c.imagem_topo ?? null,
     origem_campanha_id: c.origem_campanha_id ?? null,
     reengajar: c.reengajar ?? null,
@@ -222,6 +228,7 @@ function Editor({ campanha }: { campanha: CampanhaCompleta }) {
     form.remetente_email,
     form.responder_para,
     form.responder_para_modo,
+    form.responder_para_usuario_id,
   ]);
   const [testadoEm, setTestadoEm] = useState<string | null>(null);
   const testadoAtual = testadoEm === versaoConteudo;
@@ -258,6 +265,14 @@ function Editor({ campanha }: { campanha: CampanhaCompleta }) {
   );
   const temDestino = reengajando ? !!form.origem_campanha_id : !!form.segmento_id;
   const preverFn = useServerFn(preverResponderPara);
+  const pessoasFn = useServerFn(listarPessoasParaResponder);
+  const { data: pessoas } = useQuery({
+    queryKey: ["email-mkt", "pessoas-responder"],
+    queryFn: () => pessoasFn(),
+    enabled: form.responder_para_modo === "pessoa",
+    staleTime: 60_000,
+  });
+  const pessoaEscolhida = (pessoas ?? []).find((p) => p.id === form.responder_para_usuario_id);
   const prever = useQuery({
     queryKey: [
       "email-mkt",
@@ -293,6 +308,8 @@ function Editor({ campanha }: { campanha: CampanhaCompleta }) {
       return "O remetente precisa ser um e-mail @grougp.com.br";
     if (form.responder_para && !EMAIL_OK.test(form.responder_para.trim()))
       return "“Responder para” não é um e-mail válido";
+    if (form.responder_para_modo === "pessoa" && !form.responder_para_usuario_id)
+      return "Escolha a pessoa que recebe as respostas";
     return null;
   };
 
@@ -348,7 +365,8 @@ function Editor({ campanha }: { campanha: CampanhaCompleta }) {
     },
     onSuccess: (respostas) => {
       const paraQuem =
-        form.responder_para_modo === "executivo" && respostas.length
+        (form.responder_para_modo === "executivo" || form.responder_para_modo === "pessoa") &&
+        respostas.length
           ? ` A resposta vai para ${respostas.join(", ")}.`
           : "";
       toast.success(
@@ -561,7 +579,7 @@ function Editor({ campanha }: { campanha: CampanhaCompleta }) {
                 <input
                   type="radio"
                   name={`responder-${id}`}
-                  checked={form.responder_para_modo !== "executivo"}
+                  checked={form.responder_para_modo === "fixo"}
                   onChange={() => set("responder_para_modo", "fixo")}
                 />
                 Fixo
@@ -575,23 +593,54 @@ function Editor({ campanha }: { campanha: CampanhaCompleta }) {
                 />
                 Executivo dono do cliente
               </label>
+              <label className="flex items-center gap-2">
+                <input
+                  type="radio"
+                  name={`responder-${id}`}
+                  checked={form.responder_para_modo === "pessoa"}
+                  onChange={() => set("responder_para_modo", "pessoa")}
+                />
+                Uma pessoa
+              </label>
             </div>
           </fieldset>
           <Campo
             rotulo={
               form.responder_para_modo === "executivo"
                 ? "Se não achar o executivo (opcional)"
-                : "Responder para (opcional)"
+                : form.responder_para_modo === "pessoa"
+                  ? "Se a pessoa não tiver e-mail (opcional)"
+                  : "Responder para (opcional)"
             }
           >
             <Input
               type="email"
               value={form.responder_para ?? ""}
               onChange={(e) => set("responder_para", e.target.value || null)}
-              placeholder="Se vazio, as respostas vão para o remetente"
+              placeholder={`Se vazio, as respostas vão para ${RESPONDER_PARA_PADRAO}`}
               className="text-[13px]"
             />
           </Campo>
+          {form.responder_para_modo === "pessoa" && (
+            <Campo rotulo="Quem recebe a resposta">
+              <select
+                className={SELECT}
+                value={form.responder_para_usuario_id ?? ""}
+                onChange={(e) => set("responder_para_usuario_id", e.target.value || null)}
+              >
+                <option value="">Escolha uma pessoa</option>
+                {(pessoas ?? []).map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.nome} · {p.email}
+                  </option>
+                ))}
+              </select>
+              <span className="block text-[12px] text-muted-foreground">
+                O e-mail é lido na hora do envio. Se a pessoa não tiver e-mail, a resposta cai no
+                endereço fixo.
+              </span>
+            </Campo>
+          )}
           {form.responder_para_modo === "executivo" && (
             <p className="text-[12px] text-muted-foreground">
               Na hora do envio, cada pessoa responde para o e-mail de quem é dono da empresa dela no
@@ -650,12 +699,14 @@ function Editor({ campanha }: { campanha: CampanhaCompleta }) {
             <Item ok={REMETENTE_OK.test(form.remetente_email.trim())}>
               De: {form.remetente_nome} &lt;{form.remetente_email}&gt;
             </Item>
-            <Item ok>
+            <Item ok={form.responder_para_modo !== "pessoa" || !!form.responder_para_usuario_id}>
               {form.responder_para_modo === "executivo"
-                ? `Respostas: executivo dono do cliente${form.responder_para ? ` (senão ${form.responder_para})` : " (senão o remetente)"}`
-                : form.responder_para
-                  ? `Responder para: ${form.responder_para}`
-                  : "Responder para: o remetente"}
+                ? `Respostas: executivo dono do cliente (senão ${form.responder_para || RESPONDER_PARA_PADRAO})`
+                : form.responder_para_modo === "pessoa"
+                  ? pessoaEscolhida
+                    ? `Respostas: ${pessoaEscolhida.nome} (${pessoaEscolhida.email})`
+                    : "Respostas: escolha uma pessoa"
+                  : `Responder para: ${form.responder_para || RESPONDER_PARA_PADRAO}`}
             </Item>
             <Item ok={testadoAtual}>
               {testadoAtual
@@ -820,6 +871,14 @@ function Editor({ campanha }: { campanha: CampanhaCompleta }) {
             <dd className="truncate">
               {form.remetente_nome} &lt;{form.remetente_email}&gt;
             </dd>
+            <dt className="text-muted-foreground">Responder</dt>
+            <dd className="truncate">
+              {form.responder_para_modo === "executivo"
+                ? "Executivo dono do cliente"
+                : form.responder_para_modo === "pessoa"
+                  ? (pessoaEscolhida?.nome ?? "Uma pessoa")
+                  : form.responder_para || RESPONDER_PARA_PADRAO}
+            </dd>
             <dt className="text-muted-foreground">Assunto</dt>
             <dd className="font-medium">{form.assunto}</dd>
             {form.preheader && (
@@ -872,7 +931,9 @@ function Editor({ campanha }: { campanha: CampanhaCompleta }) {
               uma pessoa, separe os e-mails por vírgula (até 5).
               {form.responder_para_modo === "executivo"
                 ? " A resposta do teste vai para o dono da empresa desse e-mail, se ele for um contato do Compass; senão, para o endereço fixo."
-                : ""}
+                : form.responder_para_modo === "pessoa"
+                  ? " A resposta do teste vai para a pessoa escolhida; se ela não tiver e-mail, para o endereço fixo."
+                  : ""}
             </DialogDescription>
           </DialogHeader>
           <Input
