@@ -323,6 +323,13 @@
       "when": 1796792911491,
       "tag": "0045_email_segmento_base_grupos_ou",
       "breakpoints": true
+    },
+    {
+      "idx": 46,
+      "version": "7",
+      "when": 1796793795019,
+      "tag": "0046_email_segmento_base_grupos_completos_ou",
+      "breakpoints": true
     }
   ]
 }
