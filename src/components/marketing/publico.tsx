@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { opcoesDeSegmentacao, previaSegmento } from "@/lib/email-marketing.functions";
 import { RegrasSchema, type Regras } from "@/lib/email-marketing/regras";
-import { GruposDeCondicoes } from "@/components/email-marketing/condicoes-por-campo";
+import { ConstrutorDeRegras } from "@/components/email-marketing/construtor-de-regras";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Button } from "@/components/ui/button";
@@ -45,64 +45,6 @@ export function RegrasPublico({
       </p>
       {error && <p className="text-sm text-destructive">{error.message}</p>}
       <div className="grid gap-3 sm:grid-cols-2">
-        <Campo nome="Base">
-          <select
-            className={SELECT}
-            value={v.base}
-            onChange={(e) => set("base", RegrasSchema.shape.base.parse(e.target.value))}
-          >
-            {["todos", "kanban", "marketing"].map((x) => (
-              <option key={x}>{x}</option>
-            ))}
-          </select>
-        </Campo>
-        <Campo nome="Cliente Grou">
-          <select
-            className={SELECT}
-            value={v.cliente}
-            onChange={(e) => set("cliente", RegrasSchema.shape.cliente.parse(e.target.value))}
-          >
-            <option value="">Todos</option>
-            <option value="sim">Clientes</option>
-            <option value="nao">Não clientes</option>
-          </select>
-        </Campo>
-        <Campo nome="Origens">
-          <select
-            multiple
-            className={`${SELECT} h-24`}
-            value={v.origens}
-            onChange={(e) =>
-              set(
-                "origens",
-                Array.from(e.target.selectedOptions).map((o) => o.value),
-              )
-            }
-          >
-            {opcoes?.origens.map((x) => (
-              <option key={x}>{x}</option>
-            ))}
-          </select>
-        </Campo>
-        <Campo nome="Carteiras comerciais">
-          <select
-            multiple
-            className={`${SELECT} h-24`}
-            value={v.carteiras}
-            onChange={(e) =>
-              set(
-                "carteiras",
-                Array.from(e.target.selectedOptions).map((o) => o.value),
-              )
-            }
-          >
-            {opcoes?.pessoas.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.nome}
-              </option>
-            ))}
-          </select>
-        </Campo>
         <Campo nome="Tirar nomes de empresas">
           <Input
             value={v.excluir_nomes.join(", ")}
@@ -132,7 +74,7 @@ export function RegrasPublico({
           />
         </Campo>
       </div>
-      <GruposDeCondicoes regras={v} onChange={(x) => onChange({ ...v, ...x })} />
+      <ConstrutorDeRegras regras={v} onChange={onChange} />
       <Button
         variant="outline"
         size="sm"
