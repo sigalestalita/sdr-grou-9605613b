@@ -767,14 +767,17 @@ export async function criarNegocioNucleo(
     pipelineId = (p as { id: string } | null)?.id ?? null;
   }
   if (!pipelineId) throw new Error("Funil não encontrado");
-  const { data: etapa } = await db
+  // Negócio do executivo começa depois da fase Agenda: a Agenda é a reunião
+  // marcada pela SDR (regra de 09/12/2026), não um negócio criado à mão.
+  const { data: abertas } = await db
     .from("pipeline_stages")
-    .select("id")
+    .select("id, slug")
     .eq("pipeline_id", pipelineId)
     .eq("kind", "open")
-    .order("ordem")
-    .limit(1)
-    .maybeSingle();
+    .order("ordem");
+  const { ehFaseAgenda } = await import("@/lib/comercial/agenda");
+  const listaAbertas = (abertas ?? []) as Array<{ id: string; slug: string | null }>;
+  const etapa = listaAbertas.find((e) => !ehFaseAgenda(e.slug)) ?? listaAbertas[0] ?? null;
   const { count: ganhos } = await db
     .from("deals")
     .select("id", { count: "exact", head: true })

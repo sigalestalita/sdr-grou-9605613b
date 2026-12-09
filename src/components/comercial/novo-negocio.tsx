@@ -14,6 +14,7 @@ import {
   padroesParaNovaProposta,
 } from "@/lib/comercial/criar-com-proposta.functions";
 import { listarCatalogo } from "@/lib/catalogo.functions";
+import { agendasAbertasDaEmpresa } from "@/lib/comercial/agenda.functions";
 import { buscarEmpresaParaFicha } from "@/lib/fichas.functions";
 import {
   chaveRascunhoProposta,
@@ -178,6 +179,14 @@ export function NovoNegocioDialog({
   const { data: contatosDaEmpresa, isFetching: carregandoContatos } = useQuery({
     queryKey: ["novo-negocio", "contatos", empresa?.id ?? null],
     queryFn: () => contatosFn({ data: { companyId: empresa!.id } }),
+    enabled: !!empresa?.id,
+  });
+  // Agenda aberta da empresa: o negócio sai dela (resultado "Virou oportunidade"),
+  // não de um negócio novo — assim a agenda e o negócio não ficam duplicados.
+  const agendasFn = useServerFn(agendasAbertasDaEmpresa);
+  const { data: agendasAbertas } = useQuery({
+    queryKey: ["novo-negocio", "agendas", empresa?.id ?? null],
+    queryFn: () => agendasFn({ data: { companyId: empresa!.id } }),
     enabled: !!empresa?.id,
   });
   // Trocou de empresa: zera a escolha; empresa com um contato só já vem marcada.
@@ -351,7 +360,38 @@ export function NovoNegocioDialog({
                   <X className="h-4 w-4" />
                 </button>
               </div>
-            ) : (
+            ) : null}
+            {empresa && (agendasAbertas?.length ?? 0) > 0 && (
+              <div className="mt-2 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-[12px]">
+                <p className="font-medium">Esta empresa tem agenda aberta</p>
+                <p className="mt-0.5 text-muted-foreground">
+                  Se a reunião virou oportunidade, registre o resultado na própria agenda: ela vira
+                  o negócio, com o histórico da SDR. Criar outro aqui duplica.
+                </p>
+                <div className="mt-1.5 flex flex-wrap gap-1.5">
+                  {agendasAbertas!.map((a) => (
+                    <Button
+                      key={a.id}
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      className="h-7 text-xs"
+                      onClick={() => {
+                        onClose();
+                        void navigate({ to: "/negocio/$id", params: { id: a.id } });
+                      }}
+                    >
+                      Abrir agenda
+                      {a.reuniaoEm
+                        ? ` de ${new Date(a.reuniaoEm).toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" })}`
+                        : ""}
+                      {a.nome ? ` · ${a.nome}` : ""}
+                    </Button>
+                  ))}
+                </div>
+              </div>
+            )}
+            {empresa ? null : (
               <>
                 <Input
                   autoFocus

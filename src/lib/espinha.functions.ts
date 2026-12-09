@@ -83,6 +83,9 @@ export const passarParaExecutivo = createServerFn({ method: "POST" })
     });
     if (error) throw new Error(error.message);
     const id = dealId as string;
+    // Remarcação depois de no-show: a mesma agenda volta para a fase Agenda.
+    const { reabrirAgendaDoNoShow } = await import("@/lib/comercial/agenda.functions");
+    await reabrirAgendaDoNoShow(db, data.leadId).catch(() => null);
     const { data: deal } = await db.from("deals").select("nome").eq("id", id).maybeSingle();
     // Avisa o executivo (menção: qualquer pessoa do comercial pode mandar).
     const { notificar } = await import("@/lib/notificacoes.server");

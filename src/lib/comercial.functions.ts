@@ -190,6 +190,16 @@ export const getComercialDashboard = createServerFn({ method: "GET" })
 
     // ---- funil por etapa (só o que está aberto) ----
     const stageById = new Map(stages.map((s) => [s.id, s]));
+    // Fase Agenda: reunião marcada pela SDR, ainda não é oportunidade. Fica
+    // fora de "abertos"/"valor aberto", e o fechamento dela não é perda.
+    const { ehFaseAgenda, ehFechamentoDeAgenda, ROTULO_FASE_AGENDA } =
+      await import("@/lib/comercial/agenda");
+    const naAgenda = (d: { stage_id: string | null }) =>
+      !!d.stage_id && ehFaseAgenda(stageById.get(d.stage_id)?.slug);
+    const oportunidade = (d: Pick<DealRow, "status" | "congelado_ate" | "stage_id">) =>
+      ativo(d) && !naAgenda(d);
+    const perdaDeVerdade = (d: { status: string; lost_reason?: string | null }) =>
+      d.status === "lost" && !ehFechamentoDeAgenda(d.lost_reason);
     const porEtapa = new Map<string, { quantidade: number; valor: number }>();
     for (const d of doFoco) {
       if (!ativo(d) || !d.stage_id) continue;
@@ -203,7 +213,7 @@ export const getComercialDashboard = createServerFn({ method: "GET" })
       .filter((s) => s.kind === "open")
       .map((s) => ({
         stageId: s.id,
-        nome: s.nome,
+        nome: ehFaseAgenda(s.slug) ? ROTULO_FASE_AGENDA : s.nome,
         ordem: s.ordem,
         probabilidade: s.probabilidade,
         kind: s.kind,
@@ -267,11 +277,9 @@ export const getComercialDashboard = createServerFn({ method: "GET" })
     const pessoas: PessoaComercial[] = [...ids]
       .map((id) => {
         const meus = negocios.filter((d) => d.executivo_user_id === id);
-        const abertosList = meus.filter(ativo);
+        const abertosList = meus.filter(oportunidade);
         const ganhosList = meus.filter((d) => dentro(dataGanho(d), de, ate));
-        const perdidosList = meus.filter(
-          (d) => d.status === "lost" && dentro(d.closed_at, de, ate),
-        );
+        const perdidosList = meus.filter((d) => perdaDeVerdade(d) && dentro(d.closed_at, de, ate));
         const agendas = meus.filter(
           (d) => dentro(d.reuniao_em, de, ate) || dentro(d.agendado_em, de, ate),
         ).length;
@@ -318,7 +326,7 @@ export const getComercialDashboard = createServerFn({ method: "GET" })
     const semOrdemCompra = ganhosNoPeriodo.filter((d) => !d.ordem_compra_em).length;
 
     const totalGanho = ganhosNoPeriodo.reduce((a, d) => a + Number(d.amount ?? 0), 0);
-    const abertosFoco = doFoco.filter(ativo);
+    const abertosFoco = doFoco.filter(oportunidade);
     const congeladosFoco = doFoco.filter((d) => d.status === "open" && !!d.congelado_ate);
 
     return {
@@ -333,7 +341,7 @@ export const getComercialDashboard = createServerFn({ method: "GET" })
         ganhos: ganhosNoPeriodo.length,
         valorGanho: totalGanho,
         ticketMedio: ganhosNoPeriodo.length ? Math.round(totalGanho / ganhosNoPeriodo.length) : 0,
-        perdidos: doFoco.filter((d) => d.status === "lost" && dentro(d.closed_at, de, ate)).length,
+        perdidos: doFoco.filter((d) => perdaDeVerdade(d) && dentro(d.closed_at, de, ate)).length,
         agendas: doFoco.filter(
           (d) => dentro(d.reuniao_em, de, ate) || dentro(d.agendado_em, de, ate),
         ).length,
@@ -768,6 +776,13 @@ export const getComercialAnalise = createServerFn({ method: "GET" })
     if (data.pipelineId)
       negocios = negocios.filter((n) => pipelineDe.get(n.id) === data.pipelineId);
     if (foco) negocios = negocios.filter((n) => n.executivo_user_id === foco);
+    // Agenda fechada (sem oportunidade ou no-show) não é negócio perdido.
+    {
+      const { ehFechamentoDeAgenda } = await import("@/lib/comercial/agenda");
+      negocios = negocios.filter(
+        (n) => !(n.status === "lost" && ehFechamentoDeAgenda(n.lost_reason)),
+      );
+    }
 
     // ---- funil com conversão ----
     const stages = (stagesRaw ?? []) as Array<{

@@ -1,4 +1,5 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { ROTULO_FASE_AGENDA, ehFaseAgenda } from "@/lib/comercial/agenda";
 import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -290,9 +291,17 @@ export function PipelinePage({ meuPipeline = false }: { meuPipeline?: boolean } 
   const tipoAtivo = tipoNegocio !== "todos";
   const mostrarTipos = vendoTodos;
 
+  // Fase Agenda (reunião marcada pela SDR): primeira coluna, fora do total.
+  const etapasDaAgenda = new Set(
+    ((data?.stages ?? []) as Stage[]).filter((s) => ehFaseAgenda(s.slug)).map((s) => s.id),
+  );
+  const naAgenda = (d: Deal) => !!d.stage_id && etapasDaAgenda.has(d.stage_id);
   const todasAsEtapas = ((data?.stages ?? []) as Stage[])
     .filter((s) => mostrarFechados || s.kind === "open")
-    .sort((a, b) => a.ordem - b.ordem);
+    .map((s) => (ehFaseAgenda(s.slug) ? { ...s, nome: ROTULO_FASE_AGENDA } : s))
+    .sort(
+      (a, b) => Number(ehFaseAgenda(b.slug)) - Number(ehFaseAgenda(a.slug)) || a.ordem - b.ordem,
+    );
   const quadro = `comercial:${(data?.stages?.[0] as Stage | undefined)?.pipeline_id ?? pipelineId ?? "padrao"}`;
   const { ocultas: etapasOcultas } = useEtapasOcultas(quadro);
   const stages = todasAsEtapas.filter((s) => !etapasOcultas.has(s.id));
@@ -301,7 +310,9 @@ export function PipelinePage({ meuPipeline = false }: { meuPipeline?: boolean } 
   const filtrados = filtrarNegocios(semCongelar, filtros);
   const visiveis = filtrados.filter(passaTipo);
   const baseDoQuadro = semCongelar.filter(passaTipo);
-  const somaVisivel = visiveis.reduce((a, d) => a + Number(d.amount ?? 0), 0);
+  const somaVisivel = visiveis
+    .filter((d) => !naAgenda(d))
+    .reduce((a, d) => a + Number(d.amount ?? 0), 0);
   const comFiltro = temFiltroEstruturado(filtros);
   const paraContar = filtrados;
   const congelados = todosDeals.filter(passaTipo).filter((d) => !!d.congelado_ate);
@@ -759,10 +770,20 @@ function Coluna({
           {stage.nome}
         </p>
         {/* Em ganho e perda a probabilidade não diz nada: já aconteceu. */}
-        {stage.kind === "open" && (
-          <Badge variant="outline" className="text-[9px]">
-            {stage.probabilidade}%
+        {ehFaseAgenda(stage.slug) ? (
+          <Badge
+            variant="outline"
+            className="text-[9px]"
+            title="Reunião marcada pela SDR: ainda não é oportunidade"
+          >
+            fora do total
           </Badge>
+        ) : (
+          stage.kind === "open" && (
+            <Badge variant="outline" className="text-[9px]">
+              {stage.probabilidade}%
+            </Badge>
+          )
         )}
       </div>
       <p className="mb-2 text-[11px] text-muted-foreground">
