@@ -9,6 +9,7 @@ import {
   PecaSchema,
   planoVazio,
   podeAprovar,
+  podeExcluirPlano,
   utmSugerida,
   type Plano,
 } from "./modelo";
@@ -212,6 +213,18 @@ describe("Publicar só rascunhos", () => {
   });
   it("aviso não impede aprovação", () =>
     expect(podeAprovar(true, [{ codigo: "utm", nivel: "atencao", texto: "Sem UTM" }])).toBe(true));
+  it("só o rascunho pode ser excluído na lista", () => {
+    expect(podeExcluirPlano("rascunho")).toBe(true);
+    for (const status of [
+      "em_revisao",
+      "aprovado_solicitantes",
+      "aprovado",
+      "publicado",
+      "arquivado",
+      "",
+    ])
+      expect(podeExcluirPlano(status)).toBe(false);
+  });
 });
 describe("Biblioteca usada na IA", () => {
   it("não usa argumento pendente", () =>
