@@ -237,7 +237,9 @@ export const registrarResultadoDaAgenda = createServerFn({ method: "POST" })
     const { userId } = context;
     const { data: deal, error } = await db
       .from("deals")
-      .select("id, nome, status, company_id, pipeline_id, stage_id, sdr_user_id")
+      .select(
+        "id, nome, status, company_id, pipeline_id, stage_id, sdr_user_id, executivo_user_id, owner_user_id",
+      )
       .eq("id", data.dealId)
       .maybeSingle();
     if (error) throw new Error(error.message);
@@ -250,6 +252,8 @@ export const registrarResultadoDaAgenda = createServerFn({ method: "POST" })
       pipeline_id: string | null;
       stage_id: string | null;
       sdr_user_id: string | null;
+      executivo_user_id: string | null;
+      owner_user_id: string | null;
     };
     const { data: etapasRaw } = await db
       .from("pipeline_stages")
@@ -313,8 +317,17 @@ export const registrarResultadoDaAgenda = createServerFn({ method: "POST" })
           .maybeSingle();
         if (ns) leadPatch.stage_id = (ns as { id: string }).id;
       }
-      if (!(await db.from("leads").select("deal_id").eq("id", lead.id).maybeSingle()).data?.deal_id)
-        leadPatch.deal_id = d.id;
+      const { data: atualLead } = await db
+        .from("leads")
+        .select("deal_id, executivo_id")
+        .eq("id", lead.id)
+        .maybeSingle();
+      const al = atualLead as { deal_id: string | null; executivo_id: string | null } | null;
+      if (!al?.deal_id) leadPatch.deal_id = d.id;
+      // Agenda vinda do RD chega sem executivo no lead; sem ele o banco não
+      // aceita a temperatura e a agenda qualificada não conta na meta da SDR.
+      const doNegocio = d.executivo_user_id ?? d.owner_user_id;
+      if (!al?.executivo_id && doNegocio === userId) leadPatch.executivo_id = userId;
       const { error: errLead } = await db.from("leads").update(leadPatch).eq("id", lead.id);
       if (errLead) leadErro = errLead.message.replace(/^.*ERROR:\s*/, "");
     }
