@@ -158,9 +158,24 @@ export function useSavedViews<F>(objeto: string, builtins: SavedView<F>[], legac
   };
 }
 
+/*
+ * Última visão aberta em cada lista, por navegador: ao voltar à tela, ela
+ * reabre em vez da primeira. Visão editada e não salva continua precisando
+ * de "Salvar na visão".
+ */
+const chaveUltimaVisao = (lista: string) => `compass:ultima-visao:${lista}`;
+export function ultimaVisao(lista: string): string | null {
+  try {
+    return window.localStorage.getItem(chaveUltimaVisao(lista));
+  } catch {
+    return null;
+  }
+}
+
 export function ViewTabs<F>({
   views,
   activeId,
+  lembrarComo,
   dirty,
   onSelect,
   onCreate,
@@ -173,6 +188,8 @@ export function ViewTabs<F>({
 }: {
   views: SavedView<F>[];
   activeId: string | null;
+  /** Nome da lista: guarda a visão aberta para reabrir ao voltar à tela. */
+  lembrarComo?: string;
   /** Filtros atuais divergem da visão ativa. */
   dirty?: boolean;
   onSelect: (view: SavedView<F>) => void;
@@ -186,6 +203,15 @@ export function ViewTabs<F>({
   onRestore?: () => void;
 }) {
   const editavel = !!(onRemove || onRename || onSaveFilters || onDuplicate || onMove);
+  useEffect(() => {
+    if (!lembrarComo || !activeId) return;
+    try {
+      window.localStorage.setItem(chaveUltimaVisao(lembrarComo), activeId);
+    } catch {
+      /* sem armazenamento: abre a primeira visão */
+    }
+  }, [lembrarComo, activeId]);
+  const podeSalvar = !!(dirty && activeId && onSaveFilters && views.some((v) => v.id === activeId));
   return (
     <div className="flex items-end gap-0.5 overflow-x-auto border-b">
       {views.map((v, i) => {
@@ -287,6 +313,29 @@ export function ViewTabs<F>({
         >
           <Plus className="h-4 w-4" />
         </button>
+      )}
+      {podeSalvar && (
+        <div className="ml-auto flex shrink-0 items-center gap-1.5 pb-1.5 pl-3">
+          <span className="hidden text-[11px] text-muted-foreground sm:inline">
+            Filtros mudaram
+          </span>
+          <button
+            type="button"
+            onClick={() => onSaveFilters?.(activeId as string)}
+            className="inline-flex items-center gap-1 rounded-md bg-primary px-2 py-1 text-[12px] font-medium text-primary-foreground hover:bg-primary/90"
+          >
+            <Save className="h-3.5 w-3.5" /> Salvar na visão
+          </button>
+          {onCreate && (
+            <button
+              type="button"
+              onClick={onCreate}
+              className="rounded-md border px-2 py-1 text-[12px] text-muted-foreground hover:text-foreground"
+            >
+              Salvar como nova
+            </button>
+          )}
+        </div>
       )}
     </div>
   );
