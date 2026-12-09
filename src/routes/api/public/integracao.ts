@@ -12,6 +12,7 @@ export const Route = createFileRoute("/api/public/integracao")({
         const erro = (codigo: number, msg: string) =>
           Response.json({ error: msg, erro: msg }, { status: codigo });
         const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+        const { resumoDaResposta } = await import("@/lib/integracao-sales-coach-log");
         const { acaoSalesCoach, tokenValido, ErroIntegracao } =
           await import("@/lib/integracao-sales-coach.server");
         const db = supabaseAdmin as unknown as import("@supabase/supabase-js").SupabaseClient;
@@ -24,12 +25,31 @@ export const Route = createFileRoute("/api/public/integracao")({
         } catch {
           return erro(400, "Corpo inválido");
         }
+        // Cada chamada fica registrada (sem o texto da nota): o que o Sales
+        // Coach pediu, para qual negócio e como terminou. Sem isso não dava
+        // para saber por que uma reunião não chegou (Lupeon, 08/12/2026).
+        const { resumoDaChamada } = await import("@/lib/integracao-sales-coach-log");
+        const registrar = async (status: "ok" | "erro", extra: Record<string, unknown>) => {
+          try {
+            await db.from("integration_logs").insert({
+              provider: "sales_coach",
+              action: String(body.action ?? "?").slice(0, 40),
+              status,
+              detail: { ...resumoDaChamada(body), ...extra },
+            } as never);
+          } catch {
+            /* o registro nunca derruba a integração */
+          }
+        };
         try {
-          return Response.json(await acaoSalesCoach(db, body));
+          const resposta = await acaoSalesCoach(db, body);
+          await registrar("ok", resumoDaResposta(resposta));
+          return Response.json(resposta);
         } catch (e) {
           const codigo = e instanceof ErroIntegracao ? e.codigo : 500;
           const msg = e instanceof Error ? e.message : String(e);
           if (codigo >= 500) console.error("[integracao sales coach]", msg);
+          await registrar("erro", { codigo, erro: msg.slice(0, 500) });
           return erro(codigo, msg);
         }
       },
