@@ -481,7 +481,8 @@ async function construirConteudo(db: SupabaseClient, userId: string, data: Gerar
       : Promise.resolve({ data: null }),
   ]);
   const linhas = (itens ?? []) as Array<Record<string, unknown>>;
-  if (linhas.length === 0)
+  // Só a apresentação: os valores estão nos slides, a proposta pode ir sem itens.
+  if (linhas.length === 0 && !data.soApresentacao)
     throw new Error("Adicione os itens do negócio antes de gerar a proposta");
   const porId = new Map(((modelos ?? []) as ModeloRow[]).map((m) => [m.id, m]));
   const escolhidos = data.modeloIds.map((id) => porId.get(id)).filter((m): m is ModeloRow => !!m);

@@ -304,3 +304,16 @@ describe("aplicarBrutosDoCalculo", () => {
     expect(c.itens[0].bruto).toBeUndefined();
   });
 });
+
+describe("só a apresentação, sem itens", () => {
+  it("o valor fica nos slides", () => {
+    expect(
+      valorDaProposta({
+        soApresentacao: true,
+        itens: [],
+        semTotal: false,
+        totais: { final: 0 } as never,
+      }),
+    ).toBe("valores na apresentação");
+  });
+});
