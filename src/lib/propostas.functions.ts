@@ -837,6 +837,76 @@ export const renomearProposta = createServerFn({ method: "POST" })
     return { ok: true };
   });
 
+/**
+ * Aceite que chegou fora do link (o navegador do cliente bloqueia o site, ou
+ * ele respondeu "de acordo" por e-mail): quem cuida do negócio registra quem
+ * aceitou, quando e a evidência. Fica marcado como aceite registrado à mão.
+ */
+export const registrarAceiteManual = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) =>
+    z
+      .object({
+        id: z.string().uuid(),
+        nome: z.string().trim().min(3).max(160),
+        email: z.string().trim().email().max(200),
+        cargo: z.string().trim().max(120).default(""),
+        aceitaEm: z.string().datetime(),
+        evidencia: z.string().trim().min(3).max(2000),
+      })
+      .parse(d),
+  )
+  .handler(async ({ data, context }) => {
+    const db = solto(context.supabase);
+    const { data: atual } = await db
+      .from("propostas")
+      .select("id, deal_id, status, numero")
+      .eq("id", data.id)
+      .maybeSingle();
+    const p = atual as { id: string; deal_id: string; status: string; numero: number } | null;
+    if (!p) throw new Error("Proposta não encontrada");
+    if (p.status === "aceita") throw new Error("Esta proposta já está aceita");
+    if (["substituida", "cancelada"].includes(p.status))
+      throw new Error("Esta versão não está mais valendo: registre o aceite na versão atual");
+    const { data: eu } = await db
+      .from("profiles")
+      .select("full_name")
+      .eq("id", context.userId)
+      .maybeSingle();
+    const quem = (eu as { full_name: string | null } | null)?.full_name ?? null;
+    const { error } = await db
+      .from("propostas")
+      .update({
+        status: "aceita",
+        aceita_em: data.aceitaEm,
+        aceite: {
+          nome: data.nome,
+          email: data.email,
+          cargo: data.cargo || null,
+          origem: "manual",
+          evidencia: data.evidencia,
+          registrado_por: context.userId,
+          registrado_por_nome: quem,
+          registrado_em: new Date().toISOString(),
+        },
+        updated_at: new Date().toISOString(),
+      })
+      .eq("id", p.id);
+    if (error) throw new Error(error.message);
+    await db
+      .from("deals")
+      .update({ proposta_aceita_em: data.aceitaEm })
+      .eq("id", p.deal_id)
+      .is("proposta_aceita_em", null);
+    await db.from("deal_activities").insert({
+      deal_id: p.deal_id,
+      tipo: "proposta",
+      descricao: `Proposta nº ${p.numero} aceita por ${data.nome}${data.cargo ? ` (${data.cargo})` : ""} fora do link — registrado por ${quem ?? "alguém do time"}. Evidência: ${data.evidencia}`,
+      author_id: context.userId,
+    });
+    return { ok: true };
+  });
+
 /** Exclui uma proposta (criada ou enviada). Aceita não se exclui: é o registro do aceite. */
 export const excluirProposta = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])

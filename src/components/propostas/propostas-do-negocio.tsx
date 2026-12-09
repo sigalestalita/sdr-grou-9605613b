@@ -17,6 +17,7 @@ import {
   Presentation,
   Trash2,
   XCircle,
+  BadgeCheck,
 } from "lucide-react";
 import { formatDistanceToNowStrict } from "date-fns";
 import { ptBR } from "date-fns/locale";
@@ -25,6 +26,7 @@ import {
   dadosParaProposta,
   editarProposta,
   renomearProposta,
+  registrarAceiteManual,
   enviarPropostaPorEmail,
   excluirProposta,
   gerarProposta,
@@ -250,6 +252,7 @@ function LinhaProposta({
   };
   const [apresentando, setApresentando] = useState(false);
   const [historico, setHistorico] = useState(false);
+  const [aceiteManual, setAceiteManual] = useState(false);
   const nSlides = p.conteudo.apresentacao?.slides?.length ?? 0;
 
   const copiar = async () => {
@@ -291,7 +294,7 @@ function LinhaProposta({
       </div>
       <p className="text-[11px] text-muted-foreground">
         {p.aceitaEm
-          ? `Aceita por ${p.aceite?.nome ?? "—"}${p.aceite?.cargo ? ` (${p.aceite.cargo})` : ""} em ${new Date(p.aceitaEm).toLocaleString("pt-BR")}`
+          ? `Aceita por ${p.aceite?.nome ?? "—"}${p.aceite?.cargo ? ` (${p.aceite.cargo})` : ""} em ${new Date(p.aceitaEm).toLocaleString("pt-BR")}${(p.aceite as { origem?: string; registrado_por_nome?: string } | null)?.origem === "manual" ? ` · registrado fora do link por ${(p.aceite as { registrado_por_nome?: string }).registrado_por_nome ?? "alguém do time"}` : ""}`
           : p.recusadaEm
             ? `Recusada em ${new Date(p.recusadaEm).toLocaleDateString("pt-BR")}${p.recusaMotivo ? `: ${p.recusaMotivo}` : ""}`
             : p.visualizadaEm
@@ -363,6 +366,11 @@ function LinhaProposta({
             <Acao icon={MessageCircle} rotulo="WhatsApp" onClick={whatsapp} />
             <Acao icon={Copy} rotulo="Copiar link" onClick={copiar} />
             <Acao
+              icon={BadgeCheck}
+              rotulo="Registrar aceite"
+              onClick={() => setAceiteManual(true)}
+            />
+            <Acao
               icon={XCircle}
               rotulo="Cancelar"
               onClick={async () => {
@@ -396,6 +404,9 @@ function LinhaProposta({
           </>
         )}
       </div>
+      {aceiteManual && (
+        <AceiteManualDialog p={p} onClose={() => setAceiteManual(false)} onFeito={atualizar} />
+      )}
       {editando && (
         <GerarPropostaDialog dealId={dealId} editar={p} onClose={() => setEditando(false)} />
       )}
@@ -1511,5 +1522,110 @@ export function NomeDaProposta({
       salvando={m.isPending}
       onSalvar={(nome) => m.mutateAsync(nome)}
     />
+  );
+}
+
+/**
+ * Aceite que chegou fora do link (navegador do cliente bloqueia o site, ou ele
+ * respondeu "de acordo" por e-mail). Fica no histórico com a evidência.
+ */
+function AceiteManualDialog({
+  p,
+  onClose,
+  onFeito,
+}: {
+  p: PropostaLista;
+  onClose: () => void;
+  onFeito: () => void;
+}) {
+  const registrar = useServerFn(registrarAceiteManual);
+  const agora = new Date();
+  agora.setSeconds(0, 0);
+  const local = new Date(agora.getTime() - agora.getTimezoneOffset() * 60000)
+    .toISOString()
+    .slice(0, 16);
+  const [f, setF] = useState({ nome: "", email: "", cargo: "", em: local, evidencia: "" });
+  const m = useMutation({
+    mutationFn: () =>
+      registrar({
+        data: {
+          id: p.id,
+          nome: f.nome,
+          email: f.email,
+          cargo: f.cargo,
+          aceitaEm: new Date(f.em).toISOString(),
+          evidencia: f.evidencia,
+        },
+      }),
+    onSuccess: () => {
+      toast.success(`Aceite da proposta nº ${p.numero} registrado`);
+      onFeito();
+      onClose();
+    },
+    onError: (e) => toast.error(e instanceof Error ? e.message : "Não foi possível registrar"),
+  });
+  const ok =
+    f.nome.trim().length >= 3 && /@/.test(f.email) && f.evidencia.trim().length >= 3 && !!f.em;
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>Registrar aceite da proposta nº {p.numero}</DialogTitle>
+          <DialogDescription>
+            Para quando o cliente não consegue abrir o link (bloqueio do navegador da empresa) e
+            aceita por e-mail. Mande o PDF da proposta e registre aqui a resposta dele.
+          </DialogDescription>
+        </DialogHeader>
+        <div className="space-y-3 text-[13px]">
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label className="block space-y-1">
+              <span className="text-[12px] font-medium text-muted-foreground">Quem aceitou</span>
+              <Input value={f.nome} onChange={(e) => setF({ ...f, nome: e.target.value })} />
+            </label>
+            <label className="block space-y-1">
+              <span className="text-[12px] font-medium text-muted-foreground">Cargo</span>
+              <Input value={f.cargo} onChange={(e) => setF({ ...f, cargo: e.target.value })} />
+            </label>
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label className="block space-y-1">
+              <span className="text-[12px] font-medium text-muted-foreground">E-mail</span>
+              <Input
+                type="email"
+                value={f.email}
+                onChange={(e) => setF({ ...f, email: e.target.value })}
+              />
+            </label>
+            <label className="block space-y-1">
+              <span className="text-[12px] font-medium text-muted-foreground">Quando aceitou</span>
+              <Input
+                type="datetime-local"
+                value={f.em}
+                onChange={(e) => setF({ ...f, em: e.target.value })}
+              />
+            </label>
+          </div>
+          <label className="block space-y-1">
+            <span className="text-[12px] font-medium text-muted-foreground">
+              Evidência do aceite
+            </span>
+            <Textarea
+              rows={3}
+              value={f.evidencia}
+              onChange={(e) => setF({ ...f, evidencia: e.target.value })}
+              placeholder="Ex.: e-mail de 09/12 às 15h30 respondendo “De acordo com a proposta”. Cole o texto ou o assunto do e-mail."
+            />
+          </label>
+        </div>
+        <DialogFooter>
+          <Button variant="ghost" onClick={onClose}>
+            Cancelar
+          </Button>
+          <Button disabled={!ok || m.isPending} onClick={() => m.mutate()}>
+            Registrar aceite
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }
