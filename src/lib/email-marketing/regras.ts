@@ -1,6 +1,16 @@
 import { z } from "zod";
 import { IDS_CAMPOS, IDS_OPERADORES } from "./campos";
 
+const CondicoesSchema = z
+  .array(
+    z.object({
+      campo: z.enum(IDS_CAMPOS),
+      operador: z.enum(IDS_OPERADORES),
+      valor: z.string().max(200).default(""),
+    }),
+  )
+  .max(20);
+
 export const RegrasSchema = z.object({
   base: z.enum(["todos", "kanban", "marketing"]).default("todos"),
   origens: z.array(z.string()).default([]),
@@ -37,15 +47,35 @@ export const RegrasSchema = z.object({
   /** Quem está nestas segmentações salvas. */
   excluir_segmentos: z.array(z.string().uuid()).max(20).default([]),
   /** Condições sobre campos do lead, do contato e da empresa (todas valem). */
-  condicoes: z
-    .array(
-      z.object({
-        campo: z.enum(IDS_CAMPOS),
-        operador: z.enum(IDS_OPERADORES),
-        valor: z.string().max(200).default(""),
-      }),
-    )
-    .max(20)
+  condicoes: CondicoesSchema.default([]),
+  /**
+   * Grupos ligados por OU (como no RD): entra quem cumpre todas as condições
+   * de pelo menos um grupo. Com grupos, `condicoes` é ignorado (ver
+   * public.email_segmento_base). Vazio = vale `condicoes`.
+   */
+  grupos: z
+    .array(z.object({ condicoes: CondicoesSchema.default([]) }))
+    .max(10)
     .default([]),
 });
 export type Regras = z.infer<typeof RegrasSchema>;
+
+type Condicoes = Regras["condicoes"];
+
+/** Os grupos como a tela mostra: sem grupos salvos, as condições são o grupo 1. */
+export function gruposDasRegras(r: Pick<Regras, "condicoes" | "grupos">): Condicoes[] {
+  const g = (r.grupos ?? []).map((x) => x.condicoes ?? []);
+  return g.length > 0 ? g : [r.condicoes ?? []];
+}
+
+/**
+ * Grava os grupos da tela nas regras. Um grupo só continua em `condicoes`
+ * (segmentações antigas e quem lê as regras sem conhecer grupos seguem iguais);
+ * dois ou mais vão para `grupos`. Grupo vazio é descartado: ele deixaria
+ * todo mundo entrar.
+ */
+export function regrasComGrupos(grupos: Condicoes[]): Pick<Regras, "condicoes" | "grupos"> {
+  const cheios = grupos.filter((g) => g.length > 0);
+  if (cheios.length <= 1) return { condicoes: cheios[0] ?? [], grupos: [] };
+  return { condicoes: [], grupos: cheios.map((condicoes) => ({ condicoes })) };
+}

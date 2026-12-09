@@ -1,4 +1,4 @@
-import { CondicoesPorCampo } from "@/components/email-marketing/condicoes-por-campo";
+import { GruposDeCondicoes } from "@/components/email-marketing/condicoes-por-campo";
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -81,6 +81,7 @@ const REGRAS_VAZIAS: Regras = {
   excluir_emails: [],
   excluir_segmentos: [],
   condicoes: [],
+  grupos: [],
 };
 const TIPOS = [
   { valor: "empresa", rotulo: "Empresa" },
@@ -573,12 +574,13 @@ function SegmentosPage() {
                   <p className="section-label">Campos do lead, do contato e da empresa</p>
                   <p className="text-[12px] text-muted-foreground">
                     Ex.: Cargo contém “RH”, Segmento da empresa é “Indústria”, Estado da empresa é
-                    “RS”. Todas as condições precisam valer.
+                    “RS”. Todas as condições do grupo precisam valer. Para quem bate em uma coisa OU
+                    outra (como no RD), use “Adicionar grupo (OU)”.
                   </p>
                 </div>
-                <CondicoesPorCampo
-                  valor={ed.regras.condicoes}
-                  onChange={(v) => setRegra("condicoes", v)}
+                <GruposDeCondicoes
+                  regras={ed.regras}
+                  onChange={(v) => setEd((e) => ({ ...e, regras: { ...e.regras, ...v } }))}
                 />
               </Card>
 

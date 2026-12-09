@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { opcoesDeSegmentacao, previaSegmento } from "@/lib/email-marketing.functions";
 import { RegrasSchema, type Regras } from "@/lib/email-marketing/regras";
-import { CondicoesPorCampo } from "@/components/email-marketing/condicoes-por-campo";
+import { GruposDeCondicoes } from "@/components/email-marketing/condicoes-por-campo";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Button } from "@/components/ui/button";
@@ -132,7 +132,7 @@ export function RegrasPublico({
           />
         </Campo>
       </div>
-      <CondicoesPorCampo valor={v.condicoes} onChange={(x) => set("condicoes", x)} />
+      <GruposDeCondicoes regras={v} onChange={(x) => onChange({ ...v, ...x })} />
       <Button
         variant="outline"
         size="sm"
