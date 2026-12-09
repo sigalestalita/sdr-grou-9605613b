@@ -2,6 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { enviarEmailInterno } from "@/lib/email-interno.server";
 import { esc } from "@/lib/esc-html";
+import { CORTESIA_EMAIL } from "@/lib/faturamento/email-venda";
 
 /** Quem recebe os pedidos de contrato (app_settings.contrato_email_para.para). */
 export const CONTRATO_EMAIL_PADRAO = ["fabiana@grougp.com.br"];
@@ -13,6 +14,14 @@ const TIPO: Record<string, string> = {
 };
 
 type Row = Record<string, unknown>;
+
+/** O pedido envolve cortesia: o negócio é cortesia ou o texto do pedido cita cortesia. */
+export function temCortesia(s: Row): boolean {
+  if ((s.deals as { cortesia?: boolean } | null)?.cortesia) return true;
+  return [s.compra, s.modelo_compra, s.observacoes].some(
+    (v) => typeof v === "string" && /cortesia/i.test(v),
+  );
+}
 const txt = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : null);
 
 /**
@@ -26,7 +35,7 @@ export async function enviarEmailPedidoContrato(solicitacaoId: string): Promise<
     const { data } = await db
       .from("contrato_solicitacoes")
       .select(
-        "id, deal_id, tipo, compra, vencimento, regras_parcelamento, valor_bruto, contato_envio, modelo_compra, observacoes, ficha_url, proposta_url, solicitado_por, created_at, deals:deal_id(nome), companies:company_id(nome, cnpj)",
+        "id, deal_id, tipo, compra, vencimento, regras_parcelamento, valor_bruto, contato_envio, modelo_compra, observacoes, ficha_url, proposta_url, solicitado_por, created_at, deals:deal_id(nome, cortesia), companies:company_id(nome, cnpj)",
       )
       .eq("id", solicitacaoId)
       .maybeSingle();
@@ -38,10 +47,13 @@ export async function enviarEmailPedidoContrato(solicitacaoId: string): Promise<
     ]);
     const pedinte = quem as { full_name: string | null; email: string | null } | null;
     const lista = (cfg as { value?: { para?: unknown } } | null)?.value?.para;
-    const para =
+    const base =
       Array.isArray(lista) && lista.length && lista.every((x) => typeof x === "string")
         ? (lista as string[])
         : CONTRATO_EMAIL_PADRAO;
+    // Com cortesia, a Talita também recebe (ela cria o acesso no Grou Academy).
+    const para =
+      temCortesia(s) && !base.includes(CORTESIA_EMAIL) ? [...base, CORTESIA_EMAIL] : base;
     const negocio = (s.deals as { nome?: string } | null)?.nome ?? "Negócio";
     const empresa = (s.companies as { nome?: string; cnpj?: string } | null) ?? null;
     const tipo = TIPO[String(s.tipo)] ?? String(s.tipo);
