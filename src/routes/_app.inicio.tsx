@@ -325,7 +325,11 @@ function WelcomePage() {
                   : undefined
               }
             />
-            <Metric label="Enviados ao comercial" value={d.sdr.enviadosComercial} />
+            <Metric
+              label="Remarcadas"
+              value={d.sdr.remarcadas}
+              hint="não contam de novo como agenda"
+            />
             <Metric label="Desqualificados" value={d.sdr.perdidos} />
             <Metric
               label="Mensagens WhatsApp"
