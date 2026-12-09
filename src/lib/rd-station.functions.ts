@@ -313,7 +313,18 @@ export async function runRdSync(supabase: any, mode: SyncMode) {
          */
         const aberto = d.win == null && !d.closed_at;
         const viaPlanilha = /facebook|instagram|meta|social pago/i.test(sourceName ?? "");
-        if (leadId && aberto && !viaPlanilha) {
+        /*
+         * Card ainda sem contato (a SDR liga a pessoa logo depois): o lead fica
+         * escondido e sem cadência até o contato aparecer no RD
+         * (completarLeadsSemContato, no fim da rodada).
+         */
+        const semContato = !email && !phone;
+        if (leadId && semContato) {
+          await supabase
+            .from("leads")
+            .update({ oculto_sdr: true, cadence_status: "pausada" })
+            .eq("id", leadId);
+        } else if (leadId && aberto && !viaPlanilha) {
           await supabase.from("leads").update({ oculto_sdr: false }).eq("id", leadId);
         }
       }
@@ -388,6 +399,15 @@ export async function runRdSync(supabase: any, mode: SyncMode) {
     }
   }
 
+  // Leads de card lido antes do contato: completa ou junta com o lead da pessoa.
+  let semContato = { completados: 0, juntados: 0 };
+  try {
+    const { completarLeadsSemContato } = await import("@/lib/rd/lead-sem-contato.server");
+    semContato = await completarLeadsSemContato(supabase, token);
+  } catch {
+    /* nunca derruba a sincronização */
+  }
+
   await supabase
     .from("app_settings")
     .upsert({ key: "rd_last_sync_at", value: { value: new Date().toISOString() } as never });
@@ -401,6 +421,7 @@ export async function runRdSync(supabase: any, mode: SyncMode) {
       created,
       updated,
       interactions: interactionsCount,
+      semContato,
       pipeline: pipelineName,
       startDate,
       endDate,
