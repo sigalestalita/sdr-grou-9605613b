@@ -4068,6 +4068,7 @@ export type Database = {
           contact_id: string | null
           contato_faturamento_id: string | null
           contrato_assinado_em: string | null
+          cortesia: boolean
           created_at: string
           created_at_original: string | null
           created_by: string | null
@@ -4154,6 +4155,7 @@ export type Database = {
           contact_id?: string | null
           contato_faturamento_id?: string | null
           contrato_assinado_em?: string | null
+          cortesia?: boolean
           created_at?: string
           created_at_original?: string | null
           created_by?: string | null
@@ -4238,6 +4240,7 @@ export type Database = {
           contact_id?: string | null
           contato_faturamento_id?: string | null
           contrato_assinado_em?: string | null
+          cortesia?: boolean
           created_at?: string
           created_at_original?: string | null
           created_by?: string | null

@@ -344,6 +344,13 @@
       "when": 1796817702928,
       "tag": "0048_create_tarefas",
       "breakpoints": true
+    },
+    {
+      "idx": 49,
+      "version": "7",
+      "when": 1796834989006,
+      "tag": "0049_deals_cortesia",
+      "breakpoints": true
     }
   ]
 }
