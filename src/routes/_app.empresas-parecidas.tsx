@@ -7,6 +7,7 @@ import { format } from "date-fns";
 import {
   AlertTriangle,
   Building2,
+  ExternalLink,
   Combine,
   GitBranch,
   Loader2,
@@ -402,7 +403,18 @@ function CartaoGrupo({ g, gestao }: { g: GrupoDeParecidas; gestao: boolean }) {
               <div className="min-w-0 flex-1">
                 <p className="flex items-center gap-1.5 font-medium">
                   <Building2 className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-                  <span className="truncate">{e.nome}</span>
+                  {/* Abre a ficha em outra aba: a revisão continua onde estava. */}
+                  <a
+                    href={`/empresas/${e.id}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    onClick={(ev) => ev.stopPropagation()}
+                    title="Abrir a ficha desta empresa em outra aba"
+                    className="group inline-flex min-w-0 items-center gap-1 hover:text-primary hover:underline"
+                  >
+                    <span className="truncate">{e.nome}</span>
+                    <ExternalLink className="h-3 w-3 shrink-0 opacity-40 group-hover:opacity-100" />
+                  </a>
                   {eFica && <Badge className="text-[9px]">fica</Badge>}
                   {e.cliente && (
                     <Badge variant="secondary" className="text-[9px]">
