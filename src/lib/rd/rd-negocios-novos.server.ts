@@ -179,6 +179,18 @@ export async function trazerNegociosNovosDoRd(opts?: {
   resultado.contatosCriados = t.contacts.created;
   erros.push(...t.errors);
 
+  // Agenda do RD marca também o lead da SDR (data, executivo, vínculo).
+  if (!opts?.dryRun) {
+    try {
+      const { marcarLeadsDasAgendas } = await import("./agenda-no-lead.server");
+      const desde = new Date(Date.now() - 3 * 86400000).toISOString();
+      const m = await marcarLeadsDasAgendas(supabaseAdmin as never, { desde });
+      (resultado as Record<string, unknown>).leadsDeAgenda = m.leads;
+    } catch (e) {
+      erros.push(`leads das agendas: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  }
+
   if (!opts?.dryRun) {
     await supabaseAdmin.from("integration_logs").insert({
       provider: "rd_station",
