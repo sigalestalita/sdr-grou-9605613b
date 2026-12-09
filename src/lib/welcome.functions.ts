@@ -43,18 +43,20 @@ type LeadLite = {
   meeting_booked_at: string | null;
   meeting_at: string | null;
   meeting_invite_sent_at: string | null;
+  meeting_remarcada_em: string | null;
   lost_reason: string | null;
 };
 
 const LEAD_COLS =
-  "id, name, company_name, assigned_to, executivo_id, stage_id, stage_entered_at, created_at, first_approach_at, meeting_booked_at, meeting_at, meeting_invite_sent_at, lost_reason";
+  "id, name, company_name, assigned_to, executivo_id, stage_id, stage_entered_at, created_at, first_approach_at, meeting_booked_at, meeting_at, meeting_invite_sent_at, meeting_remarcada_em, lost_reason";
 
 export type SdrMetrics = {
   novos: number;
   abordados: number;
   marcadas: number;
   reunioesNoPeriodo: number;
-  enviadosComercial: number;
+  /** Leads cuja reunião foi remarcada no período (pela última remarcação). */
+  remarcadas: number;
   perdidos: number;
   taxaAgendamento: number | null;
   slaMediaMin: number | null;
@@ -141,9 +143,10 @@ function sdrFromLeads(
   const abordadosList = leads.filter((l) => inRange(l.first_approach_at, from, to));
   const marcadas = leads.filter((l) => inRange(l.meeting_booked_at, from, to)).length;
   const reunioesNoPeriodo = leads.filter((l) => inRange(l.meeting_at, from, to)).length;
-  const enviadosComercial = leads.filter(
-    (l) => slugOf.get(l.stage_id ?? "") === "comercial" && inRange(l.stage_entered_at, from, to),
-  ).length;
+  // A etapa "comercial" não existe mais: marcar a agenda já é passar o lead
+  // ao executivo (o negócio nasce na fase Agenda). No lugar, as remarcações,
+  // que ficam separadas da primeira marcação.
+  const remarcadas = leads.filter((l) => inRange(l.meeting_remarcada_em, from, to)).length;
   const perdidos = leads.filter(
     (l) =>
       slugOf.get(l.stage_id ?? "") === "desqualificado" && inRange(l.stage_entered_at, from, to),
@@ -165,7 +168,7 @@ function sdrFromLeads(
     abordados: abordadosList.length,
     marcadas,
     reunioesNoPeriodo,
-    enviadosComercial,
+    remarcadas,
     perdidos,
     taxaAgendamento: abordadosList.length
       ? Math.round((marcadas / abordadosList.length) * 100)
@@ -359,10 +362,8 @@ export const getWelcome = createServerFn({ method: "GET" })
       position: number;
     }>;
     const stageById = new Map(stages.map((s) => [s.id, s]));
-    const terminal = new Set(
-      stages.filter((s) => s.slug === "comercial" || s.slug === "desqualificado").map((s) => s.id),
-    );
-    const periodOr = `created_at.gte.${from.toISOString()},first_approach_at.gte.${from.toISOString()},meeting_booked_at.gte.${from.toISOString()},meeting_at.gte.${from.toISOString()},stage_entered_at.gte.${from.toISOString()}`;
+    const terminal = new Set(stages.filter((s) => s.slug === "desqualificado").map((s) => s.id));
+    const periodOr = `created_at.gte.${from.toISOString()},first_approach_at.gte.${from.toISOString()},meeting_booked_at.gte.${from.toISOString()},meeting_at.gte.${from.toISOString()},stage_entered_at.gte.${from.toISOString()},meeting_remarcada_em.gte.${from.toISOString()}`;
 
     // ---- SDR ----
     let sdr: SdrMetrics | null = null;
