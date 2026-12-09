@@ -1,5 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { cicloForaDaCarteira, renovacaoVencida } from "./carteira-ativa.server";
+import { cicloForaDaCarteira, renovacaoVencida, tipoForaDaCarteira } from "./carteira-ativa.server";
+
+describe("tipoForaDaCarteira", () => {
+  it("tira do Kanban e da agenda do CS consultoria e pessoa física", () => {
+    expect(tipoForaDaCarteira("consultoria")).toBe(true);
+    expect(tipoForaDaCarteira("pessoa_fisica")).toBe(true);
+  });
+  it("mantém empresa e ficha sem tipo", () => {
+    expect(tipoForaDaCarteira("empresa")).toBe(false);
+    expect(tipoForaDaCarteira(null)).toBe(false);
+  });
+});
 
 describe("cicloForaDaCarteira", () => {
   it("tira do Kanban a empresa inativa, lead ou oportunidade", () => {
