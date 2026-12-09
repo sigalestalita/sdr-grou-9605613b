@@ -93,13 +93,20 @@ export const solicitarContrato = createServerFn({ method: "POST" })
       .select("company_id, nome")
       .eq("id", dealId)
       .maybeSingle();
-    const { error } = await db.from("contrato_solicitacoes").insert({
-      ...campos,
-      deal_id: dealId,
-      company_id: (deal as { company_id: string | null } | null)?.company_id ?? null,
-      solicitado_por: context.userId,
-    });
+    const { data: criada, error } = await db
+      .from("contrato_solicitacoes")
+      .insert({
+        ...campos,
+        deal_id: dealId,
+        company_id: (deal as { company_id: string | null } | null)?.company_id ?? null,
+        solicitado_por: context.userId,
+      })
+      .select("id")
+      .single();
     if (error) throw new Error(error.message);
+    // Quem faz o contrato (Fabiana) recebe por e-mail; o sino do ADM continua.
+    const { enviarEmailPedidoContrato } = await import("@/lib/faturamento/email-contrato.server");
+    await enviarEmailPedidoContrato(String((criada as { id: string }).id));
     await notificarFaturamento(db, {
       tipo: "contrato",
       titulo: `Pedido de ${data.tipo === "aditivo" ? "aditivo" : "minuta"}: ${(deal as { nome?: string } | null)?.nome ?? ""}`,
