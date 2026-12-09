@@ -1,7 +1,11 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { CtxNucleo } from "@/lib/nucleo";
 import { enviarEmailInterno } from "@/lib/email-interno.server";
-import { FATURAMENTO_EMAIL, montarEmailDaVenda } from "@/lib/faturamento/email-venda";
+import {
+  CORTESIA_EMAIL,
+  FATURAMENTO_EMAIL,
+  montarEmailDaVenda,
+} from "@/lib/faturamento/email-venda";
 
 type Linha = Record<string, unknown>;
 const txt = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : null);
@@ -17,6 +21,7 @@ export async function avisarFaturamentoDaVenda(context: CtxNucleo, dealId: strin
   const para = (process.env["FATURAMENTO_EMAIL"] ?? "").trim() || FATURAMENTO_EMAIL;
   let enviado = false;
   let copia: string | null = null;
+  let cortesia = false;
 
   try {
     const { data: negocio } = await db
@@ -38,7 +43,11 @@ export async function avisarFaturamentoDaVenda(context: CtxNucleo, dealId: strin
     );
     const companyId = txt(d["company_id"]);
     const [itens, empresa, contatos, pessoas] = await Promise.all([
-      db.from("deal_products").select("nome, quantidade, total").eq("deal_id", dealId).order("ordem"),
+      db
+        .from("deal_products")
+        .select("nome, quantidade, total")
+        .eq("deal_id", dealId)
+        .order("ordem"),
       companyId
         ? db.from("companies").select("nome, cnpj").eq("id", companyId).maybeSingle()
         : Promise.resolve({ data: null }),
@@ -90,14 +99,22 @@ export async function avisarFaturamentoDaVenda(context: CtxNucleo, dealId: strin
       fechadoEm: txt(d["closed_at"]),
     });
 
+    cortesia = d["cortesia"] === true;
     enviado = await enviarEmailInterno({
-      para: [para],
+      // Cortesia: a Talita também recebe, porque é ela quem cria o acesso no Grou Academy.
+      para: cortesia ? [para, CORTESIA_EMAIL] : [para],
       assunto: email.assunto,
       titulo: email.titulo,
       corpoHtml: email.corpoHtml,
       link: `/negocio/${dealId}`,
       botao: "Abrir no Compass",
-      ...(copia ? { cc: [copia], replyTo: copia } : {}),
+      ...(copia
+        ? {
+            // Quem já recebe como destinatário não entra de novo em cópia.
+            ...(copia !== para && !(cortesia && copia === CORTESIA_EMAIL) ? { cc: [copia] } : {}),
+            replyTo: copia,
+          }
+        : {}),
     });
   } catch (err) {
     console.error("[email-venda]", err);
@@ -108,7 +125,7 @@ export async function avisarFaturamentoDaVenda(context: CtxNucleo, dealId: strin
     deal_id: dealId,
     tipo: "nota",
     descricao: enviado
-      ? `E-mail da venda enviado ao faturamento (${para}${copia ? `, cópia para ${copia}` : ""})`
+      ? `E-mail da venda enviado ao faturamento (${para}${cortesia ? ` e ${CORTESIA_EMAIL}` : ""}${copia ? `, cópia para ${copia}` : ""})`
       : "Falha ao enviar o e-mail da venda ao faturamento",
     author_id: context.userId,
   } as never);
