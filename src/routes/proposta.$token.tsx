@@ -10,7 +10,7 @@ import {
   previaDaProposta,
 } from "@/lib/propostas-publico.functions";
 import { URL_PUBLICA } from "@/lib/url-publica";
-import { DocumentoProposta } from "@/components/propostas/documento-proposta";
+import { DocumentoProposta, ValoresDaProposta } from "@/components/propostas/documento-proposta";
 import { ApresentacaoSlides } from "@/components/propostas/apresentacao-slides";
 import { dataBr, moedaBr, valorDaProposta } from "@/lib/propostas/render";
 import { useRastreioProposta } from "@/lib/propostas/use-rastreio-proposta";
@@ -171,13 +171,19 @@ function PropostaPublica() {
       {d.conteudo.soApresentacao && slides.length > 0 ? (
         // Só a apresentação: os slides e o aceite, sem o documento da proposta.
         (d.conteudo.itens ?? []).length > 0 && (
-          <div className="mx-auto mt-4 max-w-[820px] rounded-xl bg-white px-5 py-4 shadow-sm print:hidden">
-            <p className="text-[12px] uppercase tracking-wide text-[#666]">Investimento</p>
-            <p className="text-[18px] font-semibold text-[#05104c]">
-              {valorDaProposta(d.conteudo)}
-            </p>
+          // Valores no fim, depois dos slides (quando a pessoa pediu).
+          <div className="mx-auto mt-4 max-w-[820px] rounded-xl bg-white px-6 py-6 text-[13px] text-[#333] shadow-sm sm:px-10">
+            <h2 className="text-[17px] font-bold text-[#05104c]">Investimento</h2>
+            <ValoresDaProposta c={d.conteudo} />
+            {d.conteudo.pagamento && (
+              <p className="mt-4 text-[12.5px]">
+                <strong>Forma de pagamento:</strong> {d.conteudo.pagamento}
+              </p>
+            )}
             {d.conteudo.validadeAte && (
-              <p className="text-[12px] text-[#666]">Válida até {dataBr(d.conteudo.validadeAte)}</p>
+              <p className="mt-1 text-[12px] text-[#666]">
+                Válida até {dataBr(d.conteudo.validadeAte)}
+              </p>
             )}
           </div>
         )

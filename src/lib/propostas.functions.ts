@@ -440,6 +440,8 @@ export const GerarPropostaSchema = z.object({
   semTotal: z.boolean().optional(),
   /** O cliente vê só os slides; o documento fica recolhido ("ver detalhes"). */
   soApresentacao: z.boolean().optional(),
+  /** Só slides com os valores dos itens no fim, depois dos slides. */
+  valoresNoFim: z.boolean().optional(),
   /**
    * Proposta alternativa: as outras do negócio continuam valendo (ex.: uma de
    * Licença PDA e outra de Assessment para o mesmo cliente). Sem isso, a nova
@@ -480,8 +482,11 @@ async function construirConteudo(db: SupabaseClient, userId: string, data: Gerar
       ? db.from("contacts").select("id, nome, cargo").eq("id", data.contactId).maybeSingle()
       : Promise.resolve({ data: null }),
   ]);
-  // Só a apresentação: a proposta vai sem itens (os valores estão nos slides).
-  const linhas = (data.soApresentacao ? [] : (itens ?? [])) as Array<Record<string, unknown>>;
+  // Só a apresentação: sem itens (os valores estão nos slides), a não ser que
+  // a pessoa peça os valores no fim, depois dos slides.
+  const linhas = (data.soApresentacao && !data.valoresNoFim ? [] : (itens ?? [])) as Array<
+    Record<string, unknown>
+  >;
   // Só a apresentação: os valores estão nos slides, a proposta pode ir sem itens.
   if (linhas.length === 0 && !data.soApresentacao)
     throw new Error("Adicione os itens do negócio antes de gerar a proposta");
