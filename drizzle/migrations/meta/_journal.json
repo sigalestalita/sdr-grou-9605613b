@@ -330,6 +330,13 @@
       "when": 1796793795019,
       "tag": "0046_email_segmento_base_grupos_completos_ou",
       "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "7",
+      "when": 1796794778900,
+      "tag": "0047_email_condicao_multiplos_valores",
+      "breakpoints": true
     }
   ]
 }
