@@ -419,20 +419,27 @@ export const agendasAbertasDaEmpresa = createServerFn({ method: "GET" })
     const db = solto(context.supabase);
     const { data: deals } = await db
       .from("deals")
-      .select("id, nome, reuniao_em, stage_id, pipeline_stages:stage_id(slug)")
+      .select("id, nome, reuniao_em, stage_id, pipeline_stages:stage_id(slug, nome)")
       .eq("company_id", data.companyId)
       .eq("status", "open")
       .is("absorvido_por", null)
+      .is("arquivado_em", null)
       .order("created_at", { ascending: false })
       .limit(20);
+    // Todos os negócios abertos; `agenda` marca os que estão na fase de agenda
+    // (o negócio que a SDR abriu), que é onde o executivo segue e cria a proposta.
     return (
       (deals ?? []) as unknown as Array<{
         id: string;
         nome: string | null;
         reuniao_em: string | null;
-        pipeline_stages: { slug: string | null } | null;
+        pipeline_stages: { slug: string | null; nome: string | null } | null;
       }>
-    )
-      .filter((d) => ehFaseAgenda(d.pipeline_stages?.slug))
-      .map((d) => ({ id: d.id, nome: d.nome, reuniaoEm: d.reuniao_em }));
+    ).map((d) => ({
+      id: d.id,
+      nome: d.nome,
+      reuniaoEm: d.reuniao_em,
+      etapa: d.pipeline_stages?.nome ?? null,
+      agenda: ehFaseAgenda(d.pipeline_stages?.slug),
+    }));
   });
