@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import {
   FilterChip,
   ViewTabs,
+  ultimaVisao,
   useSavedViews,
   type SavedView,
 } from "@/components/crm/list-controls";
@@ -57,9 +58,11 @@ function ContatosPage() {
 
   useEffect(() => {
     if (!viewId && visoes.views[0]) {
-      setViewId(visoes.views[0].id);
-      setF({ ...VAZIO, ...visoes.views[0].filters });
-      setBusca(visoes.views[0].filters.q ?? "");
+      // Volta à última visão aberta nesta lista.
+      const v = visoes.views.find((x) => x.id === ultimaVisao("contatos")) ?? visoes.views[0];
+      setViewId(v.id);
+      setF({ ...VAZIO, ...v.filters });
+      setBusca(v.filters.q ?? "");
     }
   }, [viewId, visoes.views]);
   // Busca com uma pausa curta, para não consultar a cada tecla.
@@ -117,6 +120,7 @@ function ContatosPage() {
           <ViewTabs
             views={visoes.views}
             activeId={viewId}
+            lembrarComo="contatos"
             dirty={dirty}
             onSelect={selecionar}
             onCreate={() => {

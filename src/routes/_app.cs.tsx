@@ -27,6 +27,7 @@ import {
   ColumnPicker,
   FilterChip,
   ViewTabs,
+  ultimaVisao,
   useSavedViews,
   useVisibleColumns,
   type ColumnDef,
@@ -244,8 +245,11 @@ export function CsPage() {
   // Ao carregar as visões da pessoa, abre a primeira.
   useEffect(() => {
     if (!viewId && savedViews.views[0]) {
-      setViewId(savedViews.views[0].id);
-      setFilters({ ...EMPTY, ...savedViews.views[0].filters });
+      // Volta à última visão aberta nesta lista.
+      const lembrada = savedViews.views.find((v) => v.id === ultimaVisao("empresas"));
+      const v = lembrada ?? savedViews.views[0];
+      setViewId(v.id);
+      setFilters({ ...EMPTY, ...v.filters });
     }
   }, [viewId, savedViews.views]);
   useEffect(() => setLimite(PAGINA), [filters, sort]);
@@ -720,6 +724,7 @@ export function CsPage() {
           <ViewTabs
             views={savedViews.views}
             activeId={viewId}
+            lembrarComo="empresas"
             dirty={dirty}
             onSelect={selectView}
             onCreate={createView}

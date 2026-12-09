@@ -58,7 +58,12 @@ import {
 import { NovoNegocioButton } from "@/components/comercial/novo-negocio";
 import { BotaoMesclar } from "@/components/mescla/mesclar-dialog";
 import { useAuth } from "@/lib/use-auth";
-import { useSavedViews, ViewTabs, type SavedView } from "@/components/crm/list-controls";
+import {
+  ultimaVisao,
+  useSavedViews,
+  ViewTabs,
+  type SavedView,
+} from "@/components/crm/list-controls";
 import {
   FILTROS_DE_TIPO,
   passaNoFiltroDeTipo,
@@ -209,6 +214,16 @@ export function PipelinePage({ meuPipeline = false }: { meuPipeline?: boolean } 
     setFiltros({ ...filtrosVazios(), ...(f.filtros ?? {}) });
   };
   useEffect(() => {
+    // Volta à última visão aberta; espera as visões carregarem para achá-la.
+    const lembrada = ultimaVisao("pipeline-comercial");
+    if (!visaoId && user?.id && lembrada) {
+      const v = visoes.views.find((x) => x.id === lembrada);
+      if (v) {
+        aplicarVisao(v);
+        return;
+      }
+      if (visoes.views.length === 0 && !semVisao) return;
+    }
     if (!visaoId && user?.id && meuPipeline) {
       const minha =
         visoes.views.find((v) => v.id === "meu") ??
@@ -224,7 +239,7 @@ export function PipelinePage({ meuPipeline = false }: { meuPipeline?: boolean } 
     }
     if (!visaoId && user?.id && visoes.views[0]) aplicarVisao(visoes.views[0]);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [visaoId, user?.id, visoes.views]);
+  }, [visaoId, user?.id, visoes.views, semVisao]);
   const estadoAtual = (): VisaoPipeline => ({
     funil: pipelineId ?? "todos",
     executivo: executivo === user?.id ? "eu" : executivo,
@@ -464,6 +479,7 @@ export function PipelinePage({ meuPipeline = false }: { meuPipeline?: boolean } 
         <ViewTabs
           views={visoes.views}
           activeId={visaoId}
+          lembrarComo="pipeline-comercial"
           dirty={visaoMudou}
           onSelect={aplicarVisao}
           onCreate={() => {
