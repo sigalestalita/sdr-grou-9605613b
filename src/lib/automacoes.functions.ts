@@ -20,6 +20,7 @@ import {
   problemasDaAutomacao,
   type Automacao,
 } from "@/lib/automacoes/modelo";
+import { formatoParaIa, lerAutomacaoDaIa, lerRespostaDaIa } from "@/lib/automacoes/ia";
 
 /*
  * Automações (só a gestão): listar, salvar, ligar/testar/desligar, histórico,
@@ -316,7 +317,7 @@ function manualParaIa(c: CatalogoAutomacoes): string {
       Object.entries(OPERADORES_POR_TIPO)
         .map(([t, ops]) => `${t}: ${ops.join("/")}`)
         .join("; ") +
-      ". Condição = {campo, op, valor?, de?, ate?, dias?, ref?}. 'em': valor é lista. 'entre': de/ate (datas aaaa-mm-dd ou números). " +
+      ". 'em': valor é lista. 'entre': de/ate (datas aaaa-mm-dd ou números). " +
       "'ultimos_dias'/'proximos_dias': dias. Sinal (aconteceu/nao_aconteceu): de/ate ou dias opcionais = período; ref = id da campanha (email.*) ou do formulário (formulario.converteu). " +
       "Campos com ponto (empresa.*, email.*, whatsapp.*, formulario.*) vêm de outras partes do CRM. Valores de status do negócio: open/won/lost.",
   );
@@ -330,15 +331,9 @@ function manualParaIa(c: CatalogoAutomacoes): string {
         .join(" | "),
   );
   linhas.push(
-    "Formato dos passos: esperar{dias,horas}; notificar{para,titulo,mensagem?}; criar_tarefa{para,titulo,prazo_dias}; " +
-      "enviar_email{para:'contato'|destino,remetente:'responsavel'|'grou'|'personalizado',remetente_nome?,remetente_email?(@grougp.com.br),assunto,preheader?,formato:'texto'|'html',corpo} (corpo 'texto' usa as marcações do e-mail marketing: # título, **negrito**, [texto](url), [[Botão|https://url]], linha em branco separa parágrafos; variáveis {{primeiro_nome|padrão}}); enviar_whatsapp{template_id}; " +
-      "mudar_campo{campo,valor}; adicionar_tag{tag}; criar_negocio{nome,pipeline_id?,valor?,para}; " +
-      "abrir_ticket{titulo,prioridade:baixa|normal|alta|urgente}; webhook{url https}.",
-  );
-  linhas.push(
-    "Todo passo pode ter id (texto curto, ex. 'boas_vindas'). Ramo: se{id,condicao,entao:[passos],senao:[passos]}. " +
-      "condicao: {tipo:'abriu_email',passo:<id de um enviar_email ANTERIOR>} | {tipo:'clicou_email',passo:<id>} | {tipo:'campos',condicoes:[...]}. " +
-      "Para testar abertura/clique, ponha antes um esperar (ex. 2 dias) depois do e-mail. Depois do ramo o fluxo segue no passo seguinte ao 'se'.",
+    "Todo passo pode ter id (texto curto, ex. 'boas_vindas'). O passo 'se' divide o fluxo em entao (sim) e senao (não): " +
+      "abriu_email/clicou_email apontam (passo) para o id de um enviar_email ANTERIOR; campos testa condições no registro agora. " +
+      "Para testar abertura/clique, ponha antes um esperar (ex. 2 dias) depois do e-mail. Variáveis nos textos aceitam padrão: {{primeiro_nome|padrão}}.",
   );
   linhas.push("Destinos (para): " + DESTINOS.join(", ") + " ou o id de uma pessoa.");
   linhas.push(
@@ -365,9 +360,18 @@ function manualParaIa(c: CatalogoAutomacoes): string {
     "TEMPLATES DE WHATSAPP APROVADOS: " +
       (c.templates.map((t) => `${t.nome}=${t.id}`).join("; ") || "nenhum"),
   );
+  linhas.push("");
+  linhas.push(formatoParaIa());
   return linhas.join("\n");
 }
 
+/*
+ * A automação vai como TEXTO JSON (automacao_json), não como objeto: com
+ * gatilho/condições/passos declarados como "object" sem propriedades, o modelo
+ * ficava livre para devolver objetos vazios ou chaves em inglês, e nada validava.
+ * O formato exato está no manual (gerado do schema) e lerRespostaDaIa ainda
+ * aceita o objeto antigo ({automacao: {…}}) e texto com ```json.
+ */
 const FERRAMENTA = {
   type: "function",
   function: {
@@ -380,23 +384,31 @@ const FERRAMENTA = {
           type: "string",
           description: "Em português, 2 a 4 frases: o que a automação faz e o que conferir.",
         },
-        automacao: {
-          type: "object",
-          properties: {
-            nome: { type: "string" },
-            descricao: { type: "string" },
-            gatilho: { type: "object" },
-            condicoes: { type: "array", items: { type: "object" } },
-            passos: { type: "array", items: { type: "object" } },
-            limite_diario: { type: "integer" },
-          },
-          required: ["nome", "gatilho", "passos"],
+        automacao_json: {
+          type: "string",
+          description:
+            "A automação como JSON (um objeto AUTOMACAO), exatamente no FORMATO EXATO do manual: " +
+            "chaves nome, descricao, gatilho {tipo, entidade, …}, condicoes [{campo, op, …}], passos [{tipo, …}], limite_diario. Sem ``` nem texto em volta.",
         },
       },
-      required: ["explicacao", "automacao"],
+      required: ["explicacao", "automacao_json"],
     },
   },
 };
+
+const GATEWAY_IA = "https://ai.gateway.lovable.dev/v1/chat/completions";
+
+/** Erro do gateway de IA em português (402 = créditos de IA do workspace no Lovable). */
+function erroDoGateway(status: number): Error {
+  if (status === 402)
+    return new Error(
+      "Os créditos de IA do Compass acabaram (erro 402 do gateway de IA do Lovable). " +
+        "Quem administra o workspace no Lovable precisa recarregar os créditos de IA; depois é só tentar de novo.",
+    );
+  if (status === 429)
+    return new Error("A IA está recebendo pedidos demais agora (429). Tente de novo em instantes.");
+  return new Error(`A IA respondeu ${status}. Tente de novo em instantes.`);
+}
 
 export const montarAutomacaoComIa = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
@@ -416,7 +428,7 @@ export const montarAutomacaoComIa = createServerFn({ method: "POST" })
     const c = await catalogo(await admin());
     const sistema = [
       "Você monta automações do Compass, o CRM da Grou (SDR, comercial, CS, administrativo e trainers).",
-      "Responda SEMPRE chamando propor_automacao. Use só os gatilhos, campos, passos, ids e variáveis do manual abaixo; não invente ids.",
+      "Responda SEMPRE chamando propor_automacao, com a automação em automacao_json no FORMATO EXATO do fim do manual. Use só os gatilhos, campos, passos, ids e variáveis do manual abaixo; não invente ids nem tipos.",
       "Prefira poucos passos e claros. Textos de e-mail e tarefa em português do Brasil, tom próximo e profissional da Grou, com variáveis.",
       "Se o pedido precisar de algo que o manual não tem, monte o mais próximo possível e diga na explicação o que ficou de fora.",
       "limite_diario: um número prudente (padrão 100; e-mail em massa, 50).",
@@ -433,8 +445,9 @@ export const montarAutomacaoComIa = createServerFn({ method: "POST" })
       },
     ];
     let ultimoErro = "";
+    // Duas tentativas: se a primeira não valida, a IA recebe os erros e corrige uma vez.
     for (let tentativa = 0; tentativa < 2; tentativa++) {
-      const res = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
+      const res = await fetch(GATEWAY_IA, {
         method: "POST",
         headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -444,38 +457,49 @@ export const montarAutomacaoComIa = createServerFn({ method: "POST" })
           tool_choice: { type: "function", function: { name: "propor_automacao" } },
         }),
       });
-      if (!res.ok) throw new Error(`A IA respondeu ${res.status}. Tente de novo em instantes.`);
+      if (!res.ok) throw erroDoGateway(res.status);
       const j = (await res.json()) as {
-        choices?: Array<{ message?: { tool_calls?: Array<{ function: { arguments: string } }> } }>;
+        choices?: Array<{
+          message?: {
+            content?: string | null;
+            tool_calls?: Array<{ function: { arguments: string } }>;
+          };
+        }>;
       };
-      const args = j.choices?.[0]?.message?.tool_calls?.[0]?.function.arguments;
-      if (!args) {
-        ultimoErro = "A IA não devolveu uma automação.";
+      const msg = j.choices?.[0]?.message;
+      const args = msg?.tool_calls?.[0]?.function.arguments;
+      const resposta = lerRespostaDaIa(args, msg?.content);
+      if (!resposta) {
+        ultimoErro =
+          args || msg?.content
+            ? "Resposta da IA em formato inválido."
+            : "A IA não devolveu uma automação.";
+        mensagens.push({
+          role: "user",
+          content:
+            "Chame propor_automacao com explicacao e automacao_json (JSON no FORMATO EXATO do manual).",
+        });
         continue;
       }
-      let bruto: { explicacao?: string; automacao?: unknown };
-      try {
-        bruto = JSON.parse(args);
-      } catch {
-        ultimoErro = "Resposta da IA em formato inválido.";
-        continue;
-      }
-      const parsed = AutomacaoSchema.safeParse(bruto.automacao);
-      if (!parsed.success) {
-        ultimoErro = parsed.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ");
+      const lida = lerAutomacaoDaIa(resposta.automacao);
+      if (!lida.ok) {
+        ultimoErro = lida.erros.join("; ");
+        console.warn("automacao_ia_invalida", { tentativa, erros: lida.erros });
         mensagens.push(
-          { role: "assistant", content: args },
+          { role: "assistant", content: args ?? msg?.content ?? "" },
           {
             role: "user",
-            content: `Corrija estes problemas e chame propor_automacao de novo: ${ultimoErro}`,
+            content:
+              `O JSON não passou na validação: ${ultimoErro}. ` +
+              "Use exatamente as chaves e os valores do FORMATO EXATO do manual (gatilho.tipo, gatilho.entidade, condicoes[].campo, condicoes[].op, passos[].tipo…) e chame propor_automacao de novo.",
           },
         );
         continue;
       }
-      const problemas = problemasDaAutomacao(parsed.data);
+      const problemas = problemasDaAutomacao(lida.automacao);
       if (problemas.length && tentativa === 0) {
         mensagens.push(
-          { role: "assistant", content: args },
+          { role: "assistant", content: args ?? msg?.content ?? "" },
           {
             role: "user",
             content: `Corrija e chame propor_automacao de novo: ${problemas.join(" ")}`,
@@ -485,9 +509,10 @@ export const montarAutomacaoComIa = createServerFn({ method: "POST" })
         continue;
       }
       return {
-        automacao: parsed.data as Automacao,
-        explicacao: bruto.explicacao ?? "",
+        automacao: lida.automacao as Automacao,
+        explicacao: resposta.explicacao,
         problemas,
+        avisos: lida.avisos,
       };
     }
     throw new Error(`A IA não conseguiu montar uma automação válida. ${ultimoErro}`);

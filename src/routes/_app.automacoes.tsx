@@ -142,6 +142,7 @@ function AutomacoesPage() {
     cenario?: string;
     criadaComIa?: boolean;
     explicacao?: string;
+    avisos?: string[];
   } | null>(null);
   const [iaAberta, setIaAberta] = useState(false);
   const [cenariosAbertos, setCenariosAbertos] = useState(false);
@@ -382,7 +383,12 @@ function AutomacoesPage() {
           onClose={() => setIaAberta(false)}
           onPronto={(r) => {
             setIaAberta(false);
-            setEditando({ automacao: r.automacao, criadaComIa: true, explicacao: r.explicacao });
+            setEditando({
+              automacao: r.automacao,
+              criadaComIa: true,
+              explicacao: r.explicacao,
+              avisos: r.avisos,
+            });
           }}
         />
       )}
@@ -419,7 +425,7 @@ function CriarComIa({
   onPronto,
 }: {
   onClose: () => void;
-  onPronto: (r: { automacao: Automacao; explicacao: string }) => void;
+  onPronto: (r: { automacao: Automacao; explicacao: string; avisos?: string[] }) => void;
 }) {
   const fn = useServerFn(montarAutomacaoComIa);
   const [pedido, setPedido] = useState("");
@@ -601,6 +607,7 @@ function Editor({
     cenario?: string;
     criadaComIa?: boolean;
     explicacao?: string;
+    avisos?: string[];
   };
   catalogo: CatalogoAutomacoes;
   onClose: () => void;
@@ -614,6 +621,7 @@ function Editor({
   }));
   const [sel, setSel] = useState<Selecao>({ k: "gatilho" });
   const [explicacao, setExplicacao] = useState(inicial.explicacao ?? "");
+  const [avisosDaIa, setAvisosDaIa] = useState<string[]>(inicial.avisos ?? []);
   const [ajuste, setAjuste] = useState("");
   const ent = a.gatilho.entidade;
   const todos = useMemo(() => todosOsPassos(a.passos), [a.passos]);
@@ -645,6 +653,7 @@ function Editor({
     onSuccess: (r) => {
       setA({ ...r.automacao, passos: comIds(r.automacao.passos) });
       setExplicacao(r.explicacao);
+      setAvisosDaIa(r.avisos ?? []);
       setAjuste("");
       setSel({ k: "gatilho" });
     },
@@ -681,12 +690,19 @@ function Editor({
           </DialogDescription>
         </DialogHeader>
 
-        {explicacao && (
+        {(explicacao || avisosDaIa.length > 0) && (
           <div className="rounded-md border border-primary/30 bg-primary/5 p-3 text-[12px]">
             <p className="mb-1 flex items-center gap-1 font-medium">
               <Bot className="h-3.5 w-3.5" /> O que a IA montou
             </p>
             {explicacao}
+            {avisosDaIa.length > 0 && (
+              <ul className="mt-2 list-disc space-y-0.5 pl-4 text-amber-700 dark:text-amber-400">
+                {avisosDaIa.map((x) => (
+                  <li key={x}>{x}</li>
+                ))}
+              </ul>
+            )}
           </div>
         )}
 
