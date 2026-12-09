@@ -1,12 +1,24 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
-import { Loader2, Megaphone, Plus } from "lucide-react";
-import { listarCampanhas, salvarCampanha } from "@/lib/email-marketing.functions";
+import { LayoutGrid, List, Loader2, Megaphone, Plus, Trash2 } from "lucide-react";
+import { apagarCampanha, listarCampanhas, salvarCampanha } from "@/lib/email-marketing.functions";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import { TabelaDoQuadro, useVistaDoQuadro } from "@/components/quadros/vista-do-quadro";
+import { useAuth } from "@/lib/use-auth";
 
 export const Route = createFileRoute("/_app/email-marketing/")({
   component: CampanhasPage,
@@ -50,10 +62,17 @@ const dataHora = (s: string | null) =>
 
 function CampanhasPage() {
   const navigate = useNavigate();
+  const qc = useQueryClient();
+  const { user } = useAuth();
+  const [vista, setVista] = useVistaDoQuadro(
+    user?.id ? `email-campanhas:${user.id}` : "email-campanhas:aguardando",
+  );
   const listarFn = useServerFn(listarCampanhas);
   const salvarFn = useServerFn(salvarCampanha);
+  const apagarFn = useServerFn(apagarCampanha);
   const [status, setStatus] = useState("");
   const [busca, setBusca] = useState("");
+  const [alvo, setAlvo] = useState<{ id: string; nome: string } | null>(null);
   const { data, isLoading, error } = useQuery({
     queryKey: ["email-mkt", "campanhas"],
     queryFn: () => listarFn(),
@@ -90,6 +109,16 @@ function CampanhasPage() {
     onError: (e) => toast.error(e instanceof Error ? e.message : "Erro ao criar campanha"),
   });
 
+  const excluir = useMutation({
+    mutationFn: (id: string) => apagarFn({ data: { id, somenteRascunho: true } }),
+    onSuccess: () => {
+      toast.success("Rascunho excluído.");
+      setAlvo(null);
+      qc.invalidateQueries({ queryKey: ["email-mkt", "campanhas"] });
+    },
+    onError: (e) => toast.error(e instanceof Error ? e.message : "Não foi possível excluir."),
+  });
+
   return (
     <div className="mx-auto max-w-[1200px] space-y-4 p-4 lg:p-6">
       <div className="flex flex-wrap items-center gap-2">
@@ -111,6 +140,12 @@ function CampanhasPage() {
             </button>
           ))}
         </div>
+        <AlternarFormato
+          valor={vista}
+          onChange={(proxima) => {
+            if (user?.id) setVista(proxima);
+          }}
+        />
         <Button
           size="sm"
           className="ml-auto"
@@ -139,6 +174,60 @@ function CampanhasPage() {
             ? "Nenhuma campanha com esse filtro."
             : "Nenhuma campanha ainda. Crie a primeira em “Nova campanha”."}
         </div>
+      ) : vista === "lista" ? (
+        <div className="-mx-4">
+          <TabelaDoQuadro
+            linhas={lista}
+            vazio="Nenhuma campanha com esse filtro."
+            onAbrir={(c) => navigate({ to: "/email-marketing/campanha/$id", params: { id: c.id } })}
+            colunas={[
+              { id: "nome", titulo: "Campanha", valor: (c) => c.nome },
+              {
+                id: "status",
+                titulo: "Status",
+                valor: (c) => (STATUS[c.status] ?? STATUS.rascunho).rotulo,
+              },
+              {
+                id: "agendada",
+                titulo: "Agendada para",
+                valor: (c) => c.agendada_para ?? "",
+                render: (c) => dataHora(c.agendada_para) ?? "—",
+              },
+              {
+                id: "segmento",
+                titulo: "Segmentação",
+                valor: (c) => c.segmento ?? "",
+                render: (c) => c.segmento || "Sem segmentação",
+              },
+              {
+                id: "enviados",
+                titulo: "Enviados",
+                valor: (c) => c.metricas.enviados,
+                render: (c) => c.metricas.enviados.toLocaleString("pt-BR"),
+              },
+              {
+                id: "abertura",
+                titulo: "Abertura",
+                valor: (c) =>
+                  c.metricas.enviados > 0 ? c.metricas.aberturas / c.metricas.enviados : null,
+                render: (c) => pct(c.metricas.aberturas, c.metricas.enviados),
+              },
+              {
+                id: "acoes",
+                titulo: "Ações",
+                valor: () => "",
+                render: (c) =>
+                  c.status === "rascunho" ? (
+                    <BotaoExcluirRascunho
+                      nome={c.nome}
+                      pendente={excluir.isPending && excluir.variables === c.id}
+                      onExcluir={() => setAlvo({ id: c.id, nome: c.nome })}
+                    />
+                  ) : null,
+              },
+            ]}
+          />
+        </div>
       ) : (
         <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
           {lista.map((c) => {
@@ -153,46 +242,157 @@ function CampanhasPage() {
                     ? `Iniciada em ${dataHora(c.iniciada_em)}`
                     : `Editada em ${dataHora(c.updated_at)}`;
             return (
-              <Link
+              <div
                 key={c.id}
-                to="/email-marketing/campanha/$id"
-                params={{ id: c.id }}
-                className="surface-panel flex flex-col gap-2 p-4 transition-colors hover:border-primary/50"
+                className="surface-panel flex items-start gap-2 p-4 transition-colors hover:border-primary/50"
               >
-                <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0">
-                    <p className="truncate font-semibold">{c.nome}</p>
-                    <p className="truncate text-[12px] text-muted-foreground">
-                      {c.assunto || "Sem assunto"}
-                    </p>
+                <Link
+                  to="/email-marketing/campanha/$id"
+                  params={{ id: c.id }}
+                  className="flex min-w-0 flex-1 flex-col gap-2"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="truncate font-semibold">{c.nome}</p>
+                      <p className="truncate text-[12px] text-muted-foreground">
+                        {c.assunto || "Sem assunto"}
+                      </p>
+                    </div>
+                    <span
+                      className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold ${st.tom}`}
+                    >
+                      {st.rotulo}
+                    </span>
                   </div>
-                  <span
-                    className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold ${st.tom}`}
-                  >
-                    {st.rotulo}
-                  </span>
-                </div>
-                <div className="grid grid-cols-3 gap-2 text-center">
-                  <Numero rotulo="Destinatários" valor={c.destinatarios.toLocaleString("pt-BR")} />
-                  <Numero
-                    rotulo="Enviados"
-                    valor={m.enviados.toLocaleString("pt-BR")}
-                    extra={
-                      m.pendentes ? `${m.pendentes.toLocaleString("pt-BR")} na fila` : undefined
-                    }
+                  <div className="grid grid-cols-3 gap-2 text-center">
+                    <Numero
+                      rotulo="Destinatários"
+                      valor={c.destinatarios.toLocaleString("pt-BR")}
+                    />
+                    <Numero
+                      rotulo="Enviados"
+                      valor={m.enviados.toLocaleString("pt-BR")}
+                      extra={
+                        m.pendentes ? `${m.pendentes.toLocaleString("pt-BR")} na fila` : undefined
+                      }
+                    />
+                    <Numero rotulo="Abertura" valor={pct(m.aberturas, m.enviados)} />
+                    <Numero rotulo="Cliques" valor={m.cliques.toLocaleString("pt-BR")} />
+                    <Numero rotulo="Descadastros" valor={m.descadastros.toLocaleString("pt-BR")} />
+                    <Numero rotulo="Falhas" valor={m.falhas.toLocaleString("pt-BR")} />
+                  </div>
+                  <p className="mt-auto text-[11px] text-muted-foreground">{quando}</p>
+                </Link>
+                {c.status === "rascunho" && (
+                  <BotaoExcluirRascunho
+                    nome={c.nome}
+                    pendente={excluir.isPending && excluir.variables === c.id}
+                    onExcluir={() => setAlvo({ id: c.id, nome: c.nome })}
                   />
-                  <Numero rotulo="Abertura" valor={pct(m.aberturas, m.enviados)} />
-                  <Numero rotulo="Cliques" valor={m.cliques.toLocaleString("pt-BR")} />
-                  <Numero rotulo="Descadastros" valor={m.descadastros.toLocaleString("pt-BR")} />
-                  <Numero rotulo="Falhas" valor={m.falhas.toLocaleString("pt-BR")} />
-                </div>
-                <p className="mt-auto text-[11px] text-muted-foreground">{quando}</p>
-              </Link>
+                )}
+              </div>
             );
           })}
         </div>
       )}
+      <AlertDialog
+        open={alvo != null}
+        onOpenChange={(aberto) => {
+          if (!aberto && !excluir.isPending) setAlvo(null);
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Excluir rascunho?</AlertDialogTitle>
+            <AlertDialogDescription>
+              A campanha “{alvo?.nome}” será excluída. Essa ação não pode ser desfeita.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={excluir.isPending}>Cancelar</AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              disabled={excluir.isPending}
+              onClick={(e) => {
+                e.preventDefault();
+                if (alvo) excluir.mutate(alvo.id);
+              }}
+            >
+              {excluir.isPending && <Loader2 className="h-4 w-4 animate-spin" />}
+              Excluir
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
+  );
+}
+
+function AlternarFormato({
+  valor,
+  onChange,
+}: {
+  valor: "kanban" | "lista";
+  onChange: (vista: "kanban" | "lista") => void;
+}) {
+  return (
+    <div
+      className="inline-flex rounded-md border p-0.5"
+      role="group"
+      aria-label="Formato das campanhas"
+    >
+      <Button
+        type="button"
+        size="sm"
+        variant={valor === "kanban" ? "secondary" : "ghost"}
+        className="h-7 px-2 text-xs"
+        onClick={() => onChange("kanban")}
+      >
+        <LayoutGrid className="mr-1 h-3.5 w-3.5" /> Cartões
+      </Button>
+      <Button
+        type="button"
+        size="sm"
+        variant={valor === "lista" ? "secondary" : "ghost"}
+        className="h-7 px-2 text-xs"
+        onClick={() => onChange("lista")}
+      >
+        <List className="mr-1 h-3.5 w-3.5" /> Lista
+      </Button>
+    </div>
+  );
+}
+
+function BotaoExcluirRascunho({
+  nome,
+  pendente,
+  onExcluir,
+}: {
+  nome: string;
+  pendente: boolean;
+  onExcluir: () => void;
+}) {
+  return (
+    <Button
+      type="button"
+      size="icon"
+      variant="ghost"
+      className="h-7 w-7 shrink-0 text-destructive hover:text-destructive"
+      aria-label={`Excluir rascunho ${nome}`}
+      title="Excluir rascunho"
+      onMouseDown={(e) => e.stopPropagation()}
+      onClick={(e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        if (!pendente) onExcluir();
+      }}
+      onAuxClick={(e) => {
+        e.preventDefault();
+        e.stopPropagation();
+      }}
+    >
+      {pendente ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />}
+    </Button>
   );
 }
 

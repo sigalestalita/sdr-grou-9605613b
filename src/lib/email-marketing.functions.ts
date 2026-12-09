@@ -15,6 +15,7 @@ const dataHora = z
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { IDS_CAMPOS } from "@/lib/email-marketing/campos";
 import { MAX_CONTATOS_NA_LISTA } from "@/lib/email-marketing/lista";
+import { podeApagarRascunhoNaLista } from "@/lib/email-marketing/apagar-rascunho";
 
 /*
  * E-mail marketing: segmentações, campanhas, envio, métricas e descadastros.
@@ -332,12 +333,29 @@ export const listarCampanhas = createServerFn({ method: "GET" })
     if (error) throw new Error(error.message);
     const lista = (data ?? []) as Row[];
     const ids = lista.map((c) => String(c.id));
-    const metricas = await metricasDe(context.supabase as unknown as SupabaseClient, ids);
+    const segIds = [
+      ...new Set(
+        lista
+          .map((c) => c.segmento_id)
+          .filter((id): id is string => typeof id === "string" && id.length > 0),
+      ),
+    ];
+    const [metricas, segmentos] = await Promise.all([
+      metricasDe(context.supabase as unknown as SupabaseClient, ids),
+      segIds.length
+        ? t(context.supabase, "email_segmentos").select("id, nome").in("id", segIds)
+        : Promise.resolve({ data: [], error: null }),
+    ]);
+    if (segmentos.error) throw new Error(segmentos.error.message);
+    const nomeSeg = new Map(
+      ((segmentos.data ?? []) as Row[]).map((s) => [String(s.id), String(s.nome ?? "")]),
+    );
     return lista.map((c) => ({
       id: String(c.id),
       nome: String(c.nome),
       assunto: String(c.assunto ?? ""),
       status: String(c.status),
+      segmento: c.segmento_id ? (nomeSeg.get(String(c.segmento_id)) ?? null) : null,
       destinatarios: Number(c.destinatarios ?? 0),
       agendada_para: (c.agendada_para as string) ?? null,
       iniciada_em: (c.iniciada_em as string) ?? null,
@@ -581,12 +599,38 @@ export const acaoCampanha = createServerFn({ method: "POST" })
 
 export const apagarCampanha = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d) => z.object({ id: z.string().uuid() }).parse(d))
+  .inputValidator((d) =>
+    z.object({ id: z.string().uuid(), somenteRascunho: z.boolean().optional() }).parse(d),
+  )
   .handler(async ({ data, context }) => {
     const { data: c } = await t(context.supabase, "email_campanhas")
       .select("status")
       .eq("id", data.id)
       .single();
+    // A ficha chama sem o flag e segue como antes (rascunho ou cancelada).
+    // A lista pede somenteRascunho: o status é relido na hora, e campanha com
+    // qualquer linha em email_envios não sai (o banco apagaria esses envios em cascata).
+    if (data.somenteRascunho) {
+      if (!c) throw new Error("Campanha não encontrada");
+      const status = String((c as Row).status);
+      const { count, error: erroEnvios } = await t(context.supabase, "email_envios")
+        .select("id", { count: "exact", head: true })
+        .eq("campanha_id", data.id);
+      if (erroEnvios) throw new Error(erroEnvios.message);
+      if (!podeApagarRascunhoNaLista(status, count ?? 0))
+        throw new Error(
+          count
+            ? "Esta campanha já tem envios e não pode ser excluída."
+            : "Só rascunhos podem ser excluídos.",
+        );
+      const { error, count: apagados } = await t(context.supabase, "email_campanhas")
+        .delete({ count: "exact" })
+        .eq("id", data.id)
+        .eq("status", "rascunho");
+      if (error) throw new Error(error.message);
+      if (!apagados) throw new Error("Só rascunhos podem ser excluídos.");
+      return { ok: true };
+    }
     if (c && !["rascunho", "cancelada"].includes(String((c as Row).status)))
       throw new Error("Só rascunhos e canceladas podem ser apagadas");
     const { error } = await t(context.supabase, "email_campanhas").delete().eq("id", data.id);
