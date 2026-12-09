@@ -835,6 +835,8 @@ function FecharDialog({
   const [ocAnexo, setOcAnexo] = useState("");
   const [ocEm, setOcEm] = useState(paraLocal(new Date()));
   const [valor, setValor] = useState(valorAtual || 0);
+  // Cortesia: venda sem cobrança (R$ 0), sem nota; não passa pelas regras de faturamento.
+  const [cortesia, setCortesia] = useState(false);
   const [briefing, setBriefing] = useState("");
   const [motivo, setMotivo] = useState("");
   const [cnpj, setCnpj] = useState<string | null>(null);
@@ -902,6 +904,7 @@ function FecharDialog({
           valor: valor || 0,
           contatoFaturamento: !!contatoId || (politica.emails_nf ?? []).length > 0,
           clienteNovo: false,
+          cortesia,
         },
         politica,
       )
@@ -935,6 +938,7 @@ function FecharDialog({
               prazoPagamento: prazo.trim() || undefined,
               parcelas: Number(parcelas) || undefined,
               contatoFaturamentoId: contatoId || undefined,
+              cortesia,
             },
           })
         : fechar({ data: { resultado: "perdido", dealId, motivo: motivo.trim() } }),
@@ -1004,6 +1008,25 @@ function FecharDialog({
                 )}
               </div>
             )}
+
+            <label className="flex items-start gap-2 rounded-md border border-dashed px-3 py-2 text-[13px]">
+              <input
+                type="checkbox"
+                className="mt-0.5"
+                checked={cortesia}
+                onChange={(e) => {
+                  setCortesia(e.target.checked);
+                  if (e.target.checked) setValor(0);
+                }}
+              />
+              <span>
+                Cortesia (sem cobrança)
+                <span className="block text-[11px] text-muted-foreground">
+                  Registra a venda com R$ 0, marcada como cortesia. O ADM recebe o aviso de não
+                  emitir nota; ordem de compra, CNPJ e pagamento deixam de ser obrigatórios.
+                </span>
+              </span>
+            </label>
 
             <div className="space-y-1.5">
               <Label>Ordem de compra</Label>
