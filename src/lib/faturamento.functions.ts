@@ -116,7 +116,13 @@ export const salvarPoliticaFaturamento = createServerFn({ method: "POST" })
 // ---------------------------------------------------------------------------
 // Fila do ADM
 // ---------------------------------------------------------------------------
-export type EtapaFila = "pendencia" | "a_conferir" | "a_faturar" | "a_receber" | "recebido";
+export type EtapaFila =
+  | "pendencia"
+  | "a_conferir"
+  | "a_faturar"
+  | "faturado"
+  | "a_receber"
+  | "recebido";
 
 type DealFat = Record<string, unknown> & { id: string; company_id: string | null };
 type FaturaRow = {
@@ -147,6 +153,8 @@ function etapaDoNegocio(d: DealFat, faturas: FaturaRow[], caAbertas: number): Et
   if (d.ca_nf_status === "EMITIDA") return caAbertas > 0 ? "a_receber" : "recebido";
   if (d.ca_nf_status === "PARCIAL" || d.ca_nf_status === "FALHA" || d.ca_nf_status === "EM_EMISSAO")
     return "a_faturar";
+  // Marcado como faturado pelo ADM (nota emitida fora do Compass e da Conta Azul).
+  if (d.faturado_em) return "faturado";
   if (d.adm_pendencia && !d.adm_checked_at) return "pendencia";
   return d.adm_checked_at ? "a_faturar" : "a_conferir";
 }
@@ -439,6 +447,81 @@ export const conferirNegocio = createServerFn({ method: "POST" })
   });
 
 /**
+ * Faturado (arrastar para a coluna): a nota saiu fora do Compass e da Conta
+ * Azul. Marca o negócio, registra no histórico dele e da empresa e avisa o
+ * executivo responsável.
+ */
+export const marcarFaturado = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) =>
+    z.object({ dealId: z.string().uuid(), nf: z.string().trim().max(60).optional() }).parse(d),
+  )
+  .handler(async ({ data, context }) => {
+    const db = solto(context.supabase);
+    await exigeFaturamento(db, context.userId);
+    const { data: deal } = await db
+      .from("deals")
+      .select("status, faturado_em, adm_checked_at")
+      .eq("id", data.dealId)
+      .maybeSingle();
+    const d = deal as {
+      status: string;
+      faturado_em: string | null;
+      adm_checked_at: string | null;
+    } | null;
+    if (!d) throw new Error("Negócio não encontrado");
+    if (d.status !== "won") throw new Error("Só venda ganha pode ser faturada");
+    if (d.faturado_em) throw new Error("Este negócio já está faturado");
+    const agora = new Date().toISOString();
+    const { error } = await db
+      .from("deals")
+      .update({
+        faturado_em: agora,
+        ...(d.adm_checked_at ? {} : { adm_checked_at: agora, adm_checked_by: context.userId }),
+        adm_pendencia: null,
+        adm_pendencia_em: null,
+      })
+      .eq("id", data.dealId);
+    if (error) throw new Error(error.message);
+    const { registrarFaturado } = await import("@/lib/faturamento/faturado.server");
+    await registrarFaturado({
+      dealId: data.dealId,
+      autorId: context.userId,
+      detalhe: data.nf ? `NF ${data.nf}` : null,
+    });
+    return { ok: true };
+  });
+
+/** Tira a marca de faturado posta à mão (sem nota no Compass nem na Conta Azul). */
+export const desmarcarFaturado = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => z.object({ dealId: z.string().uuid() }).parse(d))
+  .handler(async ({ data, context }) => {
+    const db = solto(context.supabase);
+    await exigeFaturamento(db, context.userId);
+    await semNotaEmitida(db, data.dealId);
+    const { error } = await db.from("deals").update({ faturado_em: null }).eq("id", data.dealId);
+    if (error) throw new Error(error.message);
+    await registrarNoHistorico(db, data.dealId, context.userId, "ADM tirou a marca de faturado.");
+    return { ok: true };
+  });
+
+/** Nota emitida (no Compass ou na Conta Azul) não se desfaz arrastando. */
+async function semNotaEmitida(db: Db, dealId: string) {
+  const [{ data: deal }, { count }] = await Promise.all([
+    db.from("deals").select("ca_nf_status").eq("id", dealId).maybeSingle(),
+    db
+      .from("faturas")
+      .select("id", { count: "exact", head: true })
+      .eq("deal_id", dealId)
+      .eq("status", "emitida"),
+  ]);
+  const ca = (deal as { ca_nf_status: string | null } | null)?.ca_nf_status;
+  if ((count ?? 0) > 0 || ca === "EMITIDA" || ca === "PARCIAL")
+    throw new Error("Já tem nota emitida: cancele a nota antes de voltar.");
+}
+
+/**
  * Volta o negócio para "A conferir" (arrastar no quadro): desfaz a conferência
  * e a pendência. Não vale para o que já tem nota emitida.
  */
@@ -448,17 +531,7 @@ export const voltarParaConferir = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const db = solto(context.supabase);
     await exigeFaturamento(db, context.userId);
-    const [{ data: deal }, { count }] = await Promise.all([
-      db.from("deals").select("ca_nf_status").eq("id", data.dealId).maybeSingle(),
-      db
-        .from("faturas")
-        .select("id", { count: "exact", head: true })
-        .eq("deal_id", data.dealId)
-        .eq("status", "emitida"),
-    ]);
-    const ca = (deal as { ca_nf_status: string | null } | null)?.ca_nf_status;
-    if ((count ?? 0) > 0 || ca === "EMITIDA" || ca === "PARCIAL")
-      throw new Error("Já tem nota emitida: cancele a nota antes de voltar para A conferir.");
+    await semNotaEmitida(db, data.dealId);
     const { error } = await db
       .from("deals")
       .update({
@@ -466,6 +539,7 @@ export const voltarParaConferir = createServerFn({ method: "POST" })
         adm_checked_by: null,
         adm_pendencia: null,
         adm_pendencia_em: null,
+        faturado_em: null,
       })
       .eq("id", data.dealId);
     if (error) throw new Error(error.message);
@@ -688,10 +762,11 @@ export const registrarFatura = createServerFn({ method: "POST" })
 
     const { data: deal } = await db
       .from("deals")
-      .select("company_id, adm_checked_at")
+      .select("company_id, adm_checked_at, faturado_em")
       .eq("id", data.dealId)
       .maybeSingle();
     if (!deal) throw new Error("Negócio não encontrado");
+    const primeiraNota = !(deal as { faturado_em: string | null }).faturado_em;
 
     const { data: fatura, error } = await db
       .from("faturas")
@@ -744,6 +819,19 @@ export const registrarFatura = createServerFn({ method: "POST" })
       context.userId,
       `NF ${data.numeroNf} emitida em ${data.emitidaEm.split("-").reverse().join("/")} — ${data.parcelas.length}x.`,
     );
+    // A primeira nota do negócio: faturado (histórico do negócio e da empresa, aviso ao executivo).
+    if (primeiraNota) {
+      try {
+        const { registrarFaturado } = await import("@/lib/faturamento/faturado.server");
+        await registrarFaturado({
+          dealId: data.dealId,
+          autorId: context.userId,
+          detalhe: `NF ${data.numeroNf}`,
+        });
+      } catch (err) {
+        console.error("[faturado]", err);
+      }
+    }
     return { ok: true, faturaId };
   });
 
