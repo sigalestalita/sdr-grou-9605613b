@@ -132,3 +132,59 @@ export async function avisarFaturamentoDaVenda(context: CtxNucleo, dealId: strin
     author_id: context.userId,
   } as never);
 }
+
+/**
+ * A venda foi desfeita no Compass: quem recebeu o e-mail da venda (o
+ * faturamento, e a Talita se era cortesia) fica sabendo, com o motivo.
+ */
+export async function avisarFaturamentoVendaDesfeita(
+  context: CtxNucleo,
+  dealId: string,
+  motivo: string,
+) {
+  const db = context.supabase as unknown as SupabaseClient;
+  const para = (process.env["FATURAMENTO_EMAIL"] ?? "").trim() || FATURAMENTO_EMAIL;
+  const [{ data: negocio }, { data: eu }, { data: aviso }] = await Promise.all([
+    db
+      .from("deals")
+      .select("nome, amount, companies:company_id(nome)")
+      .eq("id", dealId)
+      .maybeSingle(),
+    db.from("profiles").select("full_name, email").eq("id", context.userId).maybeSingle(),
+    // Cortesia: a venda tinha ido também para a Talita.
+    db
+      .from("deal_activities")
+      .select("descricao")
+      .eq("deal_id", dealId)
+      .like("descricao", "E-mail da venda enviado%")
+      .order("occurred_at", { ascending: false })
+      .limit(1),
+  ]);
+  const d = negocio as { nome: string | null; companies: { nome: string | null } | null } | null;
+  const quem = eu as { full_name: string | null; email: string | null } | null;
+  const eraCortesia = ((aviso ?? []) as Array<{ descricao: string }>)[0]?.descricao.includes(
+    CORTESIA_EMAIL,
+  );
+  const copia = txt(quem?.email);
+  const esc = (t: string) =>
+    t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  const nome = d?.nome ?? "Negócio";
+  const enviado = await enviarEmailInterno({
+    para: eraCortesia ? [para, CORTESIA_EMAIL] : [para],
+    assunto: `Venda desfeita: ${nome}`,
+    titulo: "Venda desfeita — não faturar",
+    corpoHtml: `<p>A venda <strong>${esc(nome)}</strong>${d?.companies?.nome ? ` (${esc(d.companies.nome)})` : ""} foi desfeita no Compass por ${esc(quem?.full_name ?? "alguém do time")} e voltou a ser um negócio em aberto.</p><p><strong>Motivo:</strong> ${esc(motivo)}</p><p>Desconsidere o e-mail da venda enviado antes. Se ela voltar a ser ganha, um novo e-mail de venda chega.</p>`,
+    link: `/negocio/${dealId}`,
+    botao: "Abrir no Compass",
+    de: { nome: txt(quem?.full_name), email: copia },
+    ...(copia ? { ...(copia !== para ? { cc: [copia] } : {}), replyTo: copia } : {}),
+  });
+  await db.from("deal_activities").insert({
+    deal_id: dealId,
+    tipo: "nota",
+    descricao: enviado
+      ? `Faturamento avisado de que a venda foi desfeita (${para}${eraCortesia ? ` e ${CORTESIA_EMAIL}` : ""})`
+      : "Falha ao avisar o faturamento de que a venda foi desfeita",
+    author_id: context.userId,
+  } as never);
+}

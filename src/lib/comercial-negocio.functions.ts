@@ -683,6 +683,144 @@ export const reabrirNegocio = createServerFn({ method: "POST" })
   });
 
 /**
+ * Desfaz uma venda ganha (registrada por engano, cliente desistiu): o negócio
+ * volta a aberto na etapa de antes do ganho, os dados do ganho saem e o
+ * faturamento é avisado. Não desfaz o que o ADM já conferiu ou faturou.
+ * Gestão sempre; quem registrou a venda, enquanto o ADM não conferiu.
+ */
+export const desfazerVenda = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) =>
+    z
+      .object({
+        dealId: z.string().uuid(),
+        motivo: z.string().trim().min(3, "Diga o motivo").max(500),
+      })
+      .parse(d),
+  )
+  .handler(async ({ data, context }) => desfazerVendaNucleo(context, data));
+
+export async function desfazerVendaNucleo(
+  context: CtxNucleo,
+  data: { dealId: string; motivo: string },
+) {
+  const { supabase, userId } = context;
+  const { data: n } = await supabase
+    .from("deals")
+    .select(
+      "id, nome, status, pipeline_id, stage_id, adm_checked_at, faturado_em, amount, cortesia",
+    )
+    .eq("id", data.dealId)
+    .maybeSingle();
+  const negocio = n as {
+    nome: string | null;
+    status: string;
+    pipeline_id: string | null;
+    stage_id: string | null;
+    adm_checked_at: string | null;
+    faturado_em: string | null;
+    amount: number | null;
+    cortesia: boolean | null;
+  } | null;
+  if (!negocio) throw new Error("Negócio não encontrado");
+  if (negocio.status !== "won") throw new Error("Este negócio não está como venda ganha");
+  if (negocio.faturado_em || negocio.adm_checked_at)
+    throw new Error(
+      "O ADM já conferiu ou faturou esta venda: fale com o faturamento para desfazer.",
+    );
+  const { count: faturas } = await supabase
+    .from("faturas")
+    .select("id", { count: "exact", head: true })
+    .eq("deal_id", data.dealId);
+  if ((faturas ?? 0) > 0)
+    throw new Error("Esta venda já tem fatura: fale com o faturamento para desfazer.");
+
+  // Quem pode: gestão, ou quem registrou a venda.
+  const [{ data: gestor }, { data: ganho }] = await Promise.all([
+    supabase.rpc("is_manager", { _user_id: userId }),
+    supabase
+      .from("deal_activities")
+      .select("author_id")
+      .eq("deal_id", data.dealId)
+      .eq("tipo", "nota")
+      .like("descricao", "Venda ganha%")
+      .order("occurred_at", { ascending: false })
+      .limit(1),
+  ]);
+  const registrou = ((ganho ?? []) as Array<{ author_id: string | null }>)[0]?.author_id;
+  if (!gestor && registrou !== userId)
+    throw new Error("Só a gestão ou quem registrou a venda pode desfazer.");
+
+  // Volta para a etapa de onde saiu para a etapa de venda.
+  const [{ data: etapas }, { data: mudancas }] = await Promise.all([
+    supabase
+      .from("pipeline_stages")
+      .select("id, kind, ordem")
+      .eq("pipeline_id", negocio.pipeline_id ?? "")
+      .order("ordem"),
+    supabase
+      .from("deal_activities")
+      .select("de_stage_id, para_stage_id, occurred_at")
+      .eq("deal_id", data.dealId)
+      .eq("tipo", "etapa")
+      .not("de_stage_id", "is", null)
+      .order("occurred_at", { ascending: false })
+      .limit(20),
+  ]);
+  const abertas = ((etapas ?? []) as Array<{ id: string; kind: string }>).filter(
+    (e) => e.kind === "open",
+  );
+  const lista = (mudancas ?? []) as Array<{ de_stage_id: string; para_stage_id: string | null }>;
+  const antes =
+    lista.find(
+      (m) => m.para_stage_id === negocio.stage_id && abertas.some((e) => e.id === m.de_stage_id),
+    )?.de_stage_id ??
+    lista.map((m) => m.de_stage_id).find((id) => abertas.some((e) => e.id === id)) ??
+    abertas[abertas.length - 1]?.id ??
+    null;
+
+  const { error } = await supabase
+    .from("deals")
+    .update({
+      status: "open",
+      closed_at: null,
+      ordem_compra_em: null,
+      oc_situacao: null,
+      ordem_compra_numero: null,
+      oc_anexo_url: null,
+      cnpj_faturamento: null,
+      emissao_prevista_em: null,
+      prazo_pagamento: null,
+      forma_pagamento: null,
+      parcelas: null,
+      contato_faturamento_id: null,
+      contrato_assinado_em: null,
+      cortesia: false,
+      ...(antes ? { stage_id: antes } : {}),
+      updated_at: new Date().toISOString(),
+    } as never)
+    .eq("id", data.dealId);
+  if (error) throw new Error(error.message);
+  // O rateio por CNPJ era do ganho; se a venda voltar, ele é feito de novo.
+  await supabase.from("deal_faturamento_cnpjs").delete().eq("deal_id", data.dealId);
+
+  await supabase.from("deal_activities").insert({
+    deal_id: data.dealId,
+    tipo: "nota",
+    descricao: `Venda desfeita — ${data.motivo}. O negócio voltou a aberto.`,
+    author_id: userId,
+  } as never);
+
+  try {
+    const { avisarFaturamentoVendaDesfeita } = await import("@/lib/faturamento/email-venda.server");
+    await avisarFaturamentoVendaDesfeita(context, data.dealId, data.motivo);
+  } catch (err) {
+    console.error("[email-venda-desfeita]", err);
+  }
+  return { ok: true };
+}
+
+/**
  * A fila do executivo: o que ele combinou de fazer e ainda não fez, atrasado
  * primeiro. É a tela que substitui a planilha pessoal.
  */

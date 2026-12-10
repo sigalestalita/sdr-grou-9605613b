@@ -35,6 +35,7 @@ import {
   registrarAtividade,
   salvarNegocio,
   reabrirNegocio,
+  desfazerVenda,
   TIPOS_ATIVIDADE,
 } from "@/lib/comercial-negocio.functions";
 import { centavosDeNumero } from "@/lib/moeda-br";
@@ -239,6 +240,16 @@ function NegocioPage() {
     onError: (e) => toast.error(e instanceof Error ? e.message : "Não foi possível reabrir"),
   });
 
+  const desfazerFn = useServerFn(desfazerVenda);
+  const desfazer = useMutation({
+    mutationFn: (motivo: string) => desfazerFn({ data: { dealId: id, motivo } }),
+    onSuccess: () => {
+      toast.success("Venda desfeita: o negócio voltou ao funil e o faturamento foi avisado.");
+      recarrega();
+    },
+    onError: (e) => toast.error(e instanceof Error ? e.message : "Não foi possível desfazer"),
+  });
+
   const salvarCampo = useMutation({
     mutationFn: (campos: Record<string, unknown>) => salvarFn({ data: { id, ...campos } as never }),
     onSuccess: () => {
@@ -337,6 +348,24 @@ function NegocioPage() {
                 title="Converter a perda: o negócio volta ao funil"
               >
                 <RotateCcw className="mr-1 h-3.5 w-3.5" /> Reabrir negócio
+              </Button>
+            )}
+            {n.status === "won" && !n.adm_checked_at && !n.faturado_em && (
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={desfazer.isPending}
+                onClick={() => {
+                  const motivo = prompt(
+                    "Desfazer esta venda? O negócio volta para a etapa de antes do ganho, os dados da venda saem e o faturamento recebe um e-mail avisando.\n\nMotivo (ex.: registrada por engano, cliente desistiu):",
+                  );
+                  if (motivo === null) return;
+                  if (motivo.trim().length < 3) return toast.error("Diga o motivo para desfazer.");
+                  desfazer.mutate(motivo.trim());
+                }}
+                title="Venda registrada por engano ou cliente desistiu: volta ao funil"
+              >
+                <RotateCcw className="mr-1 h-3.5 w-3.5" /> Desfazer venda
               </Button>
             )}
             {aberto &&
