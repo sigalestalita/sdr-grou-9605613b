@@ -491,3 +491,67 @@ export const salvarLinkedinDoContato = createServerFn({ method: "POST" })
     if (error) throw new Error(error.message);
     return { linkedin: url };
   });
+
+/**
+ * Corrige os dados do contato (nome, cargo, e-mail, telefone, LinkedIn). Vale
+ * para o contato em todo lugar (empresa, outros negócios), não só neste.
+ */
+export const editarDadosDoContato = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) =>
+    z
+      .object({
+        dealId: z.string().uuid().optional(),
+        contactId: z.string().uuid(),
+        nome: z.string().trim().min(1, "Informe o nome").max(200),
+        cargo: z.string().trim().max(200).optional(),
+        email: z.string().trim().max(200).optional(),
+        telefone: z.string().trim().max(60).optional(),
+        linkedin: z.string().trim().max(300).optional(),
+      })
+      .parse(d),
+  )
+  .handler(async ({ data, context }) => {
+    const db = context.supabase as Db;
+    if (!(await podeEditar(db, context.userId)))
+      throw new Error("Só gestão, comercial e CS editam contatos.");
+    const email = (data.email ?? "").toLowerCase();
+    if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error("E-mail inválido");
+    const linkedin = data.linkedin ? linkedinValido(data.linkedin) : null;
+    if (data.linkedin && !linkedin) throw new Error("Use um endereço do linkedin.com");
+    const { data: antes } = await db
+      .from("contacts")
+      .select("nome, emails, phones")
+      .eq("id", data.contactId)
+      .maybeSingle();
+    if (!antes) throw new Error("Contato não encontrado");
+    const a = antes as { nome: string | null; emails: string[] | null; phones: string[] | null };
+    // O principal vai na frente; os outros endereços continuam guardados.
+    const emails = email
+      ? [email, ...(a.emails ?? []).filter((e) => e.toLowerCase() !== email)]
+      : (a.emails ?? []);
+    const tel = data.telefone || null;
+    const phones = tel ? [tel, ...(a.phones ?? []).filter((p) => p !== tel)] : (a.phones ?? []);
+    const { error } = await db
+      .from("contacts")
+      .update({
+        nome: data.nome,
+        cargo: data.cargo || null,
+        email: email || null,
+        emails,
+        telefone: tel,
+        phones,
+        linkedin_url: linkedin,
+        updated_at: new Date().toISOString(),
+      })
+      .eq("id", data.contactId);
+    if (error) throw new Error(error.message);
+    if (data.dealId)
+      await registrar(
+        db,
+        data.dealId,
+        context.userId,
+        `Dados do contato ${data.nome} atualizados.`,
+      );
+    return { ok: true };
+  });
