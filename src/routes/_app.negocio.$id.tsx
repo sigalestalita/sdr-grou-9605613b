@@ -5,6 +5,7 @@ import { ReunioesDoNegocio } from "@/components/reunioes-analisadas";
 import { AgendaDoNegocio } from "@/components/comercial/agenda-do-negocio";
 import { MarcoAgendaNoHistorico } from "@/components/comercial/marco-agenda";
 import { comemorarVenda } from "@/components/comemoracao/comemoracao";
+import { listarExecutivos } from "@/lib/espinha.functions";
 import { Fragment, useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -250,6 +251,13 @@ function NegocioPage() {
     onError: (e) => toast.error(e instanceof Error ? e.message : "Não foi possível desfazer"),
   });
 
+  const executivosFn = useServerFn(listarExecutivos);
+  const executivos = useQuery({
+    queryKey: ["executivos-da-agenda"],
+    queryFn: () => executivosFn(),
+    staleTime: 10 * 60 * 1000,
+  });
+
   const salvarCampo = useMutation({
     mutationFn: (campos: Record<string, unknown>) => salvarFn({ data: { id, ...campos } as never }),
     onSuccess: () => {
@@ -313,7 +321,7 @@ function NegocioPage() {
                     {empresa.nome}
                   </span>
                 ))}
-              {data.executivoNome && <span>· {data.executivoNome}</span>}
+              <span>· executivo: {data.executivoNome ?? "sem executivo"}</span>
               {data.sdrNome && <span>· trouxe: {data.sdrNome}</span>}
             </p>
           </div>
@@ -624,6 +632,32 @@ function NegocioPage() {
             <Recolhivel id="negocio:Dados do negócio" titulo="Dados do negócio" essencial>
               <section className="surface-panel space-y-3 p-4">
                 <p className="section-label">Dados do negócio</p>
+
+                <div className="space-y-1">
+                  <Label className="text-[11px]">Executivo responsável</Label>
+                  <select
+                    className="h-9 w-full rounded-md border bg-background px-2 text-[13px]"
+                    value={data.responsavelId ?? ""}
+                    disabled={salvarCampo.isPending}
+                    onChange={(e) =>
+                      e.target.value && salvarCampo.mutate({ executivo_user_id: e.target.value })
+                    }
+                  >
+                    {!data.responsavelId && <option value="">— sem executivo —</option>}
+                    {data.responsavelId &&
+                      !(executivos.data ?? []).some((p) => p.id === data.responsavelId) && (
+                        <option value={data.responsavelId}>{data.executivoNome ?? "Atual"}</option>
+                      )}
+                    {(executivos.data ?? []).map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.nome}
+                      </option>
+                    ))}
+                  </select>
+                  <p className="text-[11px] text-muted-foreground">
+                    O negócio entra na carteira, na agenda e nas metas de quem está aqui.
+                  </p>
+                </div>
 
                 <div className="space-y-1">
                   <Label className="text-[11px]">Valor</Label>

@@ -35,7 +35,7 @@ export const TIPOS_ATIVIDADE = [
 ] as const;
 
 const DEAL_COLS =
-  "id, nome, company_id, contact_id, executivo_user_id, sdr_user_id, pipeline_id, stage_id, status, amount, temperatura, fonte, campanha, tipo_venda, categoria_venda, produtos_texto, observacao_adm, proximo_passo, proximo_passo_em, reuniao_em, agendado_em, devolutiva_em, proposta_aceita_em, ordem_compra_em, ordem_compra_numero, contrato_assinado_em, adm_checked_at, faturado_em, cs_entregue_em, closed_at, lost_reason, esteira, created_at, updated_at, congelado_ate, congelado_motivo, vezes_congelado";
+  "id, nome, company_id, contact_id, executivo_user_id, owner_user_id, sdr_user_id, pipeline_id, stage_id, status, amount, temperatura, fonte, campanha, tipo_venda, categoria_venda, produtos_texto, observacao_adm, proximo_passo, proximo_passo_em, reuniao_em, agendado_em, devolutiva_em, proposta_aceita_em, ordem_compra_em, ordem_compra_numero, contrato_assinado_em, adm_checked_at, faturado_em, cs_entregue_em, closed_at, lost_reason, esteira, created_at, updated_at, congelado_ate, congelado_motivo, vezes_congelado";
 
 /** Ficha do negócio: dados, etapas possíveis e histórico. */
 export const getNegocio = createServerFn({ method: "GET" })
@@ -144,7 +144,15 @@ export const getNegocio = createServerFn({ method: "GET" })
       negocio,
       marcoAgenda,
       etapas: etapas ?? [],
-      executivoNome: nomeDe.get(negocio.executivo_user_id as string) ?? null,
+      // Quem responde: o executivo da reunião ou, sem ele, o dono do negócio.
+      responsavelId:
+        (negocio.executivo_user_id as string | null) ??
+        (negocio as { owner_user_id?: string | null }).owner_user_id ??
+        null,
+      executivoNome:
+        nomeDe.get(negocio.executivo_user_id as string) ??
+        nomeDe.get((negocio as { owner_user_id?: string | null }).owner_user_id as string) ??
+        null,
       sdrNome: nomeDe.get(negocio.sdr_user_id as string) ?? null,
       atividades: (atividades ?? []).map((a) => ({
         id: a.id as string,
@@ -328,6 +336,8 @@ export const salvarNegocioSchema = z.object({
     .regex(/^\d{4}-\d{2}-\d{2}$/)
     .nullable()
     .optional(),
+  // Quem responde pelo negócio (vira também o dono, para a carteira e os filtros).
+  executivo_user_id: z.string().uuid().optional(),
 });
 
 /** Núcleo de salvarNegocio: a mesma regra para a tela e para a assistente. */
@@ -348,6 +358,7 @@ export async function salvarNegocioNucleo(
   }
   const patch: Record<string, unknown> = { updated_at: new Date().toISOString() };
   for (const [k, v] of Object.entries(campos)) if (v !== undefined) patch[k] = v;
+  if (campos.executivo_user_id) patch.owner_user_id = campos.executivo_user_id;
   const { error } = await supabase
     .from("deals")
     .update(patch as never)
@@ -357,6 +368,21 @@ export async function salvarNegocioNucleo(
     valorAntes != null && campos.amount !== undefined
       ? notaDeValor(valorAntes, campos.amount)
       : null;
+  if (campos.executivo_user_id) {
+    const { data: p } = await supabase
+      .from("profiles")
+      .select("full_name, email")
+      .eq("id", campos.executivo_user_id)
+      .maybeSingle();
+    const pp = p as { full_name: string | null; email: string | null } | null;
+    await supabase.from("deal_activities").insert({
+      deal_id: id,
+      tipo: "nota",
+      descricao: `Executivo do negócio: ${pp?.full_name || pp?.email || "alterado"}.`,
+      author_id: userId,
+      occurred_at: new Date().toISOString(),
+    } as never);
+  }
   if (nota) {
     await supabase.from("deal_activities").insert({
       deal_id: id,
