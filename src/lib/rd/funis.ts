@@ -3,6 +3,7 @@
  *
  *   Leads - Empresa [SDR]                  → lead do SDR (empresa)
  *   Leads - Alianças Estratégicas [SDR]    → lead do SDR (consultoria)
+ *                                           e também negócio (valor único)
  *   [C] Vendas, Negócios dos Parceiros [PN],
  *   cross/up sell, indicação                → negócio
  *   Gestão da Carteira Comercial           → funil de conta (card = empresa)
@@ -62,6 +63,23 @@ export function destinoDoFunilRd(pipeline: string | null | undefined): DestinoRd
     return { tipo: "conta", pipelineSlug: "gestao-carteira-comercial" };
   if (FUNIS_DE_NEGOCIO.some((re) => re.test(p))) return { tipo: "negocio" };
   return { tipo: "ignorar" };
+}
+
+/**
+ * Vira negócio no Compass. Alianças Estratégicas continua lead de consultoria
+ * no SDR e também entra como negócio: o SAFE FINANCE (R$ 600, ganho em
+ * 05/01/2026) estava só no RD.
+ */
+export function viraNegocioNoCompass(pipeline: string | null | undefined): boolean {
+  if (destinoDoFunilRd(pipeline).tipo === "negocio") return true;
+  return /alianca/.test(norm(pipeline));
+}
+
+/** Slug do funil comercial. Alianças não reaproveita Novos Negócios. */
+export const SLUG_FUNIL_ALIANCAS = "aliancas-estrategicas";
+
+export function ehFunilDeAliancas(pipeline: string | null | undefined): boolean {
+  return /alianca/.test(norm(pipeline));
 }
 
 /** Slug estável para etapas criadas a partir do nome no RD. */

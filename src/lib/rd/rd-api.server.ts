@@ -2,6 +2,7 @@
  * Camada de acesso ao RD CRM. O RD trava a paginação em ~9.000 registros por
  * ordenação, então varremos cada coleção em várias ordens e juntamos sem duplicar.
  */
+import { valorUnicoRd } from "./valor-do-negocio";
 const RD_BASE = "https://crm.rdstation.com/api/v1";
 
 export type Json = Record<string, unknown>;
@@ -247,11 +248,9 @@ export function contactPhone(c: RdContactRaw): string | null {
   return c.phones?.find((p) => p.phone)?.phone?.trim() ?? null;
 }
 
-export function dealAmount(d: RdDealRaw): number | null {
-  const raw = d.amount_total ?? d.amount_unique;
-  if (raw == null) return null;
-  const n = typeof raw === "number" ? raw : Number(String(raw).replace(/[^\d.-]/g, ""));
-  return Number.isFinite(n) ? n : null;
+/** Valor único do negócio. Zero fica zero; o total (recorrência) não entra. */
+export function dealAmount(d: RdDealRaw): number {
+  return valorUnicoRd(d.amount_unique);
 }
 
 export function dealStatus(d: RdDealRaw): "won" | "lost" | "open" {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { destinoDoFunilRd, slugDaEtapa } from "./funis";
+import { destinoDoFunilRd, ehFunilDeAliancas, slugDaEtapa, viraNegocioNoCompass } from "./funis";
 
 describe("destinoDoFunilRd", () => {
   it("funis do SDR viram lead, Alianças é consultoria", () => {
@@ -21,6 +21,17 @@ describe("destinoDoFunilRd", () => {
     expect(destinoDoFunilRd("Negócios dos Parceiros de Negócios [PN]")).toEqual({
       tipo: "negocio",
     });
+  });
+
+  it("Alianças continua lead de consultoria e também vira negócio", () => {
+    expect(destinoDoFunilRd("Leads - Alianças Estratégicas [SDR]")).toEqual({
+      tipo: "lead",
+      leadType: "consultoria",
+    });
+    expect(ehFunilDeAliancas("Leads - Alianças Estratégicas [SDR]")).toBe(true);
+    expect(viraNegocioNoCompass("Leads - Alianças Estratégicas [SDR]")).toBe(true);
+    expect(viraNegocioNoCompass("[C] Vendas")).toBe(true);
+    expect(viraNegocioNoCompass("Leads - Empresa [SDR]")).toBe(false);
   });
 
   it("funil sem destino definido fica de fora", () => {

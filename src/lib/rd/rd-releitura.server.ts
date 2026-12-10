@@ -1,5 +1,5 @@
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
-import { destinoDoFunilRd } from "./funis";
+import { viraNegocioNoCompass } from "./funis";
 
 /*
  * Releitura diária dos funis comerciais do RD.
@@ -68,7 +68,7 @@ async function idsComerciais(): Promise<string[]> {
       .range(de, de + 999);
     if (error) throw new Error(error.message);
     const rows = (data ?? []) as Array<{ rd_id: string; pipeline: string | null }>;
-    for (const r of rows) if (destinoDoFunilRd(r.pipeline).tipo === "negocio") out.push(r.rd_id);
+    for (const r of rows) if (viraNegocioNoCompass(r.pipeline)) out.push(r.rd_id);
     if (rows.length < 1000) break;
   }
   return out;
