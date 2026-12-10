@@ -10,6 +10,8 @@ import {
   devolverAoComercial,
   receberTudo,
   voltarParaConferir,
+  marcarFaturado,
+  desmarcarFaturado,
   getFaturamentoNegocio,
   listarFilaFaturamento,
   registrarFatura,
@@ -66,6 +68,11 @@ const ETAPAS: Array<{ v: EtapaFila; l: string; dica: string }> = [
   { v: "a_conferir", l: "A conferir", dica: "Ganhos que chegaram do comercial" },
   { v: "pendencia", l: "Com o comercial", dica: "Devolvidos por falta de informação" },
   { v: "a_faturar", l: "A faturar", dica: "Conferidos, aguardando a nota (ou parte dela)" },
+  {
+    v: "faturado",
+    l: "Faturado",
+    dica: "Nota emitida fora do Compass; o executivo é avisado",
+  },
   { v: "a_receber", l: "A receber", dica: "Faturado, parcelas em aberto" },
   { v: "recebido", l: "Recebido", dica: "Últimos 120 dias" },
 ];
@@ -152,6 +159,8 @@ function Fila() {
   const devolverFn = useServerFn(devolverAoComercial);
   const voltarFn = useServerFn(voltarParaConferir);
   const receberFn = useServerFn(receberTudo);
+  const faturadoFn = useServerFn(marcarFaturado);
+  const desmarcarFn = useServerFn(desmarcarFaturado);
 
   const abrir = (id: string, emitir = false) => {
     setEmitirAoAbrir(emitir);
@@ -182,8 +191,25 @@ function Fila() {
           toast.error("Já tem nota emitida: para voltar, cancele a nota no card.");
           return abrir(i.id);
         }
-        await conferirFn({ data: { dealId: i.id } });
-        toast.success("Conferido: liberado para faturar");
+        if (de === "faturado") {
+          if (!confirm(`Tirar a marca de faturado de "${i.nome}"?`)) return;
+          await desmarcarFn({ data: { dealId: i.id } });
+          toast.success("Voltou para A faturar");
+        } else {
+          await conferirFn({ data: { dealId: i.id } });
+          toast.success("Conferido: liberado para faturar");
+        }
+      } else if (para === "faturado") {
+        if (de === "a_receber" || de === "recebido") {
+          toast.info("Este negócio já está faturado.");
+          return;
+        }
+        const nf = prompt(
+          `Marcar "${i.nome}" como faturado? O executivo é avisado e fica no histórico do negócio e da empresa.\n\nNúmero da nota fiscal (opcional):`,
+        );
+        if (nf === null) return;
+        await faturadoFn({ data: { dealId: i.id, nf: nf.trim() || undefined } });
+        toast.success("Faturado: o executivo foi avisado");
       } else if (para === "a_receber") {
         if (de === "recebido") {
           toast.info("Para voltar a A receber, desmarque o recebimento da parcela no card.");
@@ -192,7 +218,7 @@ function Fila() {
         toast.info("Registre a nota: com ela, o card vai para A receber.");
         return abrir(i.id, true);
       } else if (para === "recebido") {
-        if (de !== "a_receber") {
+        if (de !== "a_receber" && de !== "faturado") {
           toast.error("Primeiro a nota: arraste para A receber e registre a nota.");
           return;
         }
@@ -246,7 +272,7 @@ function Fila() {
           ]}
         />
       ) : (
-        <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-5">
+        <div className="grid gap-3 md:grid-cols-3 xl:grid-cols-6">
           {ETAPAS.map((e) => {
             const col = itens.filter((i) => i.etapa === e.v);
             const total = col.reduce((s, i) => s + (e.v === "a_receber" ? i.aReceber : i.valor), 0);
@@ -339,11 +365,14 @@ function Fila() {
                             faturado {moeda(i.faturado)} de {moeda(i.valor)}
                           </Badge>
                         )}
-                        {i.emissaoPrevistaEm && e.v !== "a_receber" && e.v !== "recebido" && (
-                          <Badge variant="outline" className="text-[10px]">
-                            emitir {dataBr(i.emissaoPrevistaEm)}
-                          </Badge>
-                        )}
+                        {i.emissaoPrevistaEm &&
+                          e.v !== "faturado" &&
+                          e.v !== "a_receber" &&
+                          e.v !== "recebido" && (
+                            <Badge variant="outline" className="text-[10px]">
+                              emitir {dataBr(i.emissaoPrevistaEm)}
+                            </Badge>
+                          )}
                         {i.vencidas > 0 && (
                           <Badge variant="destructive" className="text-[10px]">
                             {i.vencidas} vencida(s)

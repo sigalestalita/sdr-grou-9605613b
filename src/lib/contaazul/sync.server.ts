@@ -344,7 +344,13 @@ type Alvo = {
   /** Onde gravar: o próprio negócio ou uma linha do rateio por CNPJ. */
   tabela: "deals" | "deal_faturamento_cnpjs";
   id: string;
-  deal: { id: string; nome: string; executivo_user_id: string | null; faturado_em: string | null };
+  deal: {
+    id: string;
+    nome: string;
+    executivo_user_id: string | null;
+    owner_user_id?: string | null;
+    faturado_em: string | null;
+  };
   rotulo: string;
   company_id: string | null;
   amount: number | null;
@@ -356,13 +362,14 @@ type Alvo = {
 };
 
 const DEAL_COLS =
-  "id, nome, company_id, amount, executivo_user_id, faturado_em, ca_venda_id, ca_venda_numero, ca_situacao, ca_nf_status, ca_nf_numeros";
+  "id, nome, company_id, amount, executivo_user_id, owner_user_id, faturado_em, ca_venda_id, ca_venda_numero, ca_situacao, ca_nf_status, ca_nf_numeros";
 type DealRow = {
   id: string;
   nome: string;
   company_id: string | null;
   amount: number | null;
   executivo_user_id: string | null;
+  owner_user_id?: string | null;
   faturado_em: string | null;
   ca_venda_id: string | null;
   ca_venda_numero: number | null;
@@ -607,6 +614,18 @@ export async function atualizarNegocios() {
         "faturado",
       );
       avisos++;
+      // Histórico do negócio e da empresa (o aviso ao executivo já saiu acima).
+      try {
+        const { registrarFaturado } = await import("@/lib/faturamento/faturado.server");
+        await registrarFaturado({
+          dealId: a.deal.id,
+          autorId: null,
+          detalhe: `NF ${novas.join(", ")}${a.rotulo} na Conta Azul`,
+          avisar: false,
+        });
+      } catch (err) {
+        console.error("[faturado]", err);
+      }
     }
   }
 
@@ -653,7 +672,7 @@ export async function atualizarNegocios() {
  * o executivo (o ADM já vê o card mudar de coluna).
  */
 async function avisar(
-  d: { id: string; executivo_user_id: string | null },
+  d: { id: string; executivo_user_id: string | null; owner_user_id?: string | null },
   titulo: string,
   corpo: string,
   tipo: "problema" | "faturado",
@@ -674,7 +693,9 @@ async function avisar(
       .filter((u) => (u.access ?? []).some((a) => a === "faturamento" || a === "gestao"))
       .map((u) => u.user_id);
   }
-  const para = [...new Set([d.executivo_user_id, ...admIds].filter((x): x is string => !!x))];
+  // Quem responde pelo negócio: o executivo ou, sem ele, o dono.
+  const responsavel = d.executivo_user_id ?? d.owner_user_id ?? null;
+  const para = [...new Set([responsavel, ...admIds].filter((x): x is string => !!x))];
   if (para.length)
     await db()
       .from("notificacoes")
@@ -688,9 +709,9 @@ async function avisar(
           deal_id: d.id,
         })),
       );
-  if (d.executivo_user_id)
+  if (responsavel)
     await enviarEmailInterno({
-      para: await emailsDosUsuarios([d.executivo_user_id]),
+      para: await emailsDosUsuarios([responsavel]),
       assunto: titulo,
       titulo: problema ? titulo : "A venda foi faturada",
       corpoHtml: `<p style="margin:0;padding:10px 12px;border-radius:8px;background:${problema ? "#fffbeb" : "#ecfdf5"};">${esc(corpo)}</p>`,
