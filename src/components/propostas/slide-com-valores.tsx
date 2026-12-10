@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { CampoDeValor } from "@/lib/propostas/render";
+import { corLegivel, type Rgb } from "@/lib/propostas/cor-legivel";
 
 /*
  * Slide da apresentação com os valores da proposta por cima.
@@ -12,6 +13,60 @@ import type { CampoDeValor } from "@/lib/propostas/render";
 
 const FONTES =
   "https://fonts.googleapis.com/css2?family=Montserrat:wght@400..800&family=Poppins:wght@300;400;500;600;700;800&display=swap";
+
+/**
+ * A cor média do fundo da imagem atrás de cada valor. Lê a imagem por uma
+ * cópia com CORS; se o servidor não deixar, fica sem medir (cor original).
+ */
+function useFundosDosCampos(src: string, campos: CampoDeValor[] | undefined) {
+  const [fundos, setFundos] = useState<Array<Rgb | null>>([]);
+  // Só a posição importa: digitar o valor não mede de novo.
+  const posicoes = (campos ?? []).map((c) => `${c.x},${c.y},${c.w},${c.h}`).join("|");
+  useEffect(() => {
+    if (!campos?.length || typeof document === "undefined") return;
+    let vivo = true;
+    const img = new Image();
+    img.crossOrigin = "anonymous";
+    img.onload = () => {
+      try {
+        const W = 320;
+        const H = Math.round((W * img.naturalHeight) / Math.max(img.naturalWidth, 1)) || 180;
+        const cv = document.createElement("canvas");
+        cv.width = W;
+        cv.height = H;
+        const g = cv.getContext("2d", { willReadFrequently: true });
+        if (!g) return;
+        g.drawImage(img, 0, 0, W, H);
+        const medidos = campos.map((c) => {
+          const x = Math.max(0, Math.floor((c.x / 100) * W));
+          const y = Math.max(0, Math.floor((c.y / 100) * H));
+          const w = Math.max(1, Math.min(W - x, Math.ceil((c.w / 100) * W)));
+          const h = Math.max(1, Math.min(H - y, Math.ceil((c.h / 100) * H)));
+          const d = g.getImageData(x, y, w, h).data;
+          let r = 0;
+          let gg = 0;
+          let b = 0;
+          const n = d.length / 4;
+          for (let k = 0; k < d.length; k += 4) {
+            r += d[k];
+            gg += d[k + 1];
+            b += d[k + 2];
+          }
+          return n ? ([r / n, gg / n, b / n] as Rgb) : null;
+        });
+        if (vivo) setFundos(medidos);
+      } catch {
+        /* imagem sem CORS: mantém as cores originais */
+      }
+    };
+    img.src = src;
+    return () => {
+      vivo = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [src, posicoes]);
+  return fundos;
+}
 
 function useFontesDosSlides(ligar: boolean) {
   useEffect(() => {
@@ -42,6 +97,7 @@ export function SlideComValores({
   const [largura, setLargura] = useState(0);
   const temCampos = !!campos?.length;
   useFontesDosSlides(temCampos);
+  const fundos = useFundosDosCampos(src, campos);
   useEffect(() => {
     const el = caixa.current;
     if (!el || !temCampos) return;
@@ -74,7 +130,8 @@ export function SlideComValores({
               height: `${c.h}%`,
               fontSize: `${(c.fonte * largura) / 100}px`,
               fontWeight: c.peso,
-              color: c.cor,
+              // A cor do site, a não ser que o fundo da imagem ali não deixe ler.
+              color: fundos[i] ? corLegivel(c.cor, fundos[i]!) : c.cor,
               fontFamily: `${c.familia ? `"${c.familia}", ` : ""}Poppins, Arial, sans-serif`,
               justifyContent:
                 c.alinhar === "center"
