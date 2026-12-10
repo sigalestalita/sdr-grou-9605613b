@@ -159,7 +159,8 @@ type Qualificacao = NonNullable<
 >;
 
 function QualificacaoDaSdr({ q }: { q: Qualificacao }) {
-  const [aberto, setAberto] = useState(false);
+  // Abre sozinho: o que a SDR escreveu é o que o executivo precisa ler antes da reunião.
+  const [aberto, setAberto] = useState(true);
   const temCampos = q.dor || q.proximaAcao || q.bant || q.resumoWhatsapp;
   if (!temCampos && q.itens.length === 0) return null;
   return (
@@ -172,54 +173,62 @@ function QualificacaoDaSdr({ q }: { q: Qualificacao }) {
       >
         <span className="font-medium">
           Qualificação da SDR
-          <span className="ml-1 font-normal text-muted-foreground">
-            · {q.nome}
-            {q.cargo ? ` (${q.cargo})` : ""}
-          </span>
+          {q.nome && (
+            <span className="ml-1 font-normal text-muted-foreground">
+              · {q.nome}
+              {q.cargo ? ` (${q.cargo})` : ""}
+            </span>
+          )}
         </span>
         <ChevronDown className={cn("h-4 w-4 transition-transform", aberto && "rotate-180")} />
       </button>
       {aberto && (
         <div className="mt-2 space-y-2">
-          {q.dor && (
-            <p>
-              <span className="text-muted-foreground">Dor: </span>
-              {q.dor}
-            </p>
-          )}
-          {q.proximaAcao && (
-            <p>
-              <span className="text-muted-foreground">Próxima ação: </span>
-              {q.proximaAcao}
-            </p>
-          )}
-          {q.bant && <p className="whitespace-pre-line text-muted-foreground">{q.bant}</p>}
-          {q.resumoWhatsapp && (
-            <p className="rounded bg-muted/50 p-2">
-              <span className="text-muted-foreground">Resumo do WhatsApp: </span>
-              {q.resumoWhatsapp}
-            </p>
-          )}
           {q.itens.length > 0 && (
-            <ul className="space-y-1.5 border-t pt-2">
+            <ul className="space-y-2.5">
               {q.itens.map((i, k) => (
                 <li key={k}>
-                  <p className="text-[10px] text-muted-foreground">
-                    {dataHora(i.em)} · {i.tipo}
-                    {i.autor ? ` · ${i.autor}` : ""}
+                  <p className="whitespace-pre-line text-[12.5px] leading-relaxed">{i.texto}</p>
+                  <p className="mt-0.5 text-[10px] text-muted-foreground">
+                    {dataHora(i.em)}
+                    {i.autor ? ` · ${i.autor}` : ""} · {i.tipo}
                   </p>
-                  <p className="whitespace-pre-line">{i.texto}</p>
                 </li>
               ))}
             </ul>
           )}
-          <Link
-            to="/lead/$id"
-            params={{ id: q.leadId }}
-            className="inline-block text-[11px] text-primary hover:underline"
-          >
-            Abrir o lead
-          </Link>
+          {temCampos && (
+            <div className={cn("space-y-1.5", q.itens.length > 0 && "border-t pt-2")}>
+              {q.dor && (
+                <p>
+                  <span className="text-muted-foreground">Dor: </span>
+                  {q.dor}
+                </p>
+              )}
+              {q.proximaAcao && (
+                <p>
+                  <span className="text-muted-foreground">Próxima ação: </span>
+                  {q.proximaAcao}
+                </p>
+              )}
+              {q.bant && <p className="whitespace-pre-line text-muted-foreground">{q.bant}</p>}
+              {q.resumoWhatsapp && (
+                <p className="rounded bg-muted/50 p-2">
+                  <span className="text-muted-foreground">Resumo do WhatsApp: </span>
+                  {q.resumoWhatsapp}
+                </p>
+              )}
+            </div>
+          )}
+          {q.leadId && (
+            <Link
+              to="/lead/$id"
+              params={{ id: q.leadId }}
+              className="inline-block text-[11px] text-primary hover:underline"
+            >
+              Abrir o lead (toques da cadência)
+            </Link>
+          )}
         </div>
       )}
     </div>

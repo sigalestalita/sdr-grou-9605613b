@@ -110,7 +110,7 @@ export const getAgendaDoNegocio = createServerFn({ method: "GET" })
 
     const lead = await leadDaAgenda(db, d);
     let qualificacao = null as null | {
-      leadId: string;
+      leadId: string | null;
       nome: string | null;
       cargo: string | null;
       empresa: string | null;
@@ -118,86 +118,94 @@ export const getAgendaDoNegocio = createServerFn({ method: "GET" })
       proximaAcao: string | null;
       bant: string | null;
       resumoWhatsapp: string | null;
+      /** O que a SDR escreveu: a anotação da agenda no negócio e as notas do lead. */
       itens: Array<{ em: string; tipo: string; texto: string; autor: string | null }>;
     };
-    if (lead) {
-      const [{ data: l }, notas, toques, interacoes, conversa, { data: perfis }] =
-        await Promise.all([
-          db
-            .from("leads")
-            .select("id, name, position, company_name, probable_pain, next_action, bant")
-            .eq("id", lead.id)
-            .maybeSingle(),
-          db
-            .from("lead_notes")
-            .select("content, created_at, author_id")
-            .eq("lead_id", lead.id)
-            .order("created_at", { ascending: false })
-            .limit(30),
-          db
-            .from("lead_touches")
-            .select("channel, outcome, notes, occurred_at, created_at, author_id")
-            .eq("lead_id", lead.id)
-            .order("created_at", { ascending: false })
-            .limit(30),
-          db
-            .from("lead_interactions")
-            .select("type, content, created_at, author_id")
-            .eq("lead_id", lead.id)
-            .in("type", [
-              "note",
-              "nota",
-              "rd_activity",
-              "rd_note",
-              "call",
-              "ligacao",
-              "whatsapp",
-              "email",
-            ])
-            .order("created_at", { ascending: false })
-            .limit(30),
-          db
-            .from("whatsapp_conversations")
-            .select("ai_summary")
-            .eq("lead_id", lead.id)
-            .not("ai_summary", "is", null)
-            .order("last_message_at", { ascending: false })
-            .limit(1),
-          db.from("profiles").select("id, full_name"),
-        ]);
-      const nome = new Map(
-        ((perfis ?? []) as Array<{ id: string; full_name: string | null }>).map((p) => [
-          p.id,
-          p.full_name,
-        ]),
-      );
-      const ll = l as Record<string, unknown> | null;
-      const itens = [
-        ...((notas.data ?? []) as Array<Record<string, string | null>>).map((n) => ({
-          em: String(n.created_at),
-          tipo: "Anotação",
-          texto: String(n.content ?? ""),
-          autor: n.author_id ? (nome.get(n.author_id) ?? null) : null,
-        })),
-        ...((toques.data ?? []) as Array<Record<string, string | null>>).map((t) => ({
-          em: String(t.occurred_at ?? t.created_at),
-          tipo: `Toque · ${t.channel ?? ""}${t.outcome ? ` (${String(t.outcome).replace(/_/g, " ")})` : ""}`,
-          texto: String(t.notes ?? ""),
-          autor: t.author_id ? (nome.get(t.author_id) ?? null) : null,
-        })),
-        ...((interacoes.data ?? []) as Array<Record<string, string | null>>).map((i) => ({
-          em: String(i.created_at),
-          tipo: i.type === "rd_activity" || i.type === "rd_note" ? "Do RD" : String(i.type),
-          texto: String(i.content ?? ""),
-          autor: i.author_id ? (nome.get(i.author_id) ?? null) : null,
-        })),
-      ]
-        .filter((x) => x.texto.trim())
-        .sort((a, b) => b.em.localeCompare(a.em))
-        .slice(0, 40);
+    const vazio = { data: [] as unknown[] };
+    const [{ data: l }, notas, interacoes, conversa, notasDoNegocio, { data: perfis }] =
+      await Promise.all([
+        lead
+          ? db
+              .from("leads")
+              .select("id, name, position, company_name, probable_pain, next_action, bant")
+              .eq("id", lead.id)
+              .maybeSingle()
+          : Promise.resolve({ data: null }),
+        lead
+          ? db
+              .from("lead_notes")
+              .select("content, created_at, author_id")
+              .eq("lead_id", lead.id)
+              .order("created_at", { ascending: false })
+              .limit(20)
+          : Promise.resolve(vazio),
+        // Só anotações escritas (os toques da cadência ficam no lead).
+        lead
+          ? db
+              .from("lead_interactions")
+              .select("type, content, created_at, author_id")
+              .eq("lead_id", lead.id)
+              .in("type", ["note", "nota", "rd_note"])
+              .order("created_at", { ascending: false })
+              .limit(20)
+          : Promise.resolve(vazio),
+        lead
+          ? db
+              .from("whatsapp_conversations")
+              .select("ai_summary")
+              .eq("lead_id", lead.id)
+              .not("ai_summary", "is", null)
+              .order("last_message_at", { ascending: false })
+              .limit(1)
+          : Promise.resolve(vazio),
+        // A anotação que a SDR deixa no negócio ao marcar a agenda (como era no RD).
+        d.sdr_user_id
+          ? db
+              .from("deal_activities")
+              .select("descricao, occurred_at, author_id")
+              .eq("deal_id", d.id)
+              .eq("tipo", "nota")
+              .eq("author_id", d.sdr_user_id)
+              .order("occurred_at", { ascending: false })
+              .limit(20)
+          : Promise.resolve(vazio),
+        db.from("profiles").select("id, full_name"),
+      ]);
+    const nome = new Map(
+      ((perfis ?? []) as Array<{ id: string; full_name: string | null }>).map((p) => [
+        p.id,
+        p.full_name,
+      ]),
+    );
+    const autor = (id: string | null) => (id ? (nome.get(id) ?? null) : null);
+    const itens = [
+      ...((notasDoNegocio.data ?? []) as Array<Record<string, string | null>>).map((n) => ({
+        em: String(n.occurred_at),
+        tipo: "No negócio",
+        texto: String(n.descricao ?? ""),
+        autor: autor(n.author_id),
+      })),
+      ...((notas.data ?? []) as Array<Record<string, string | null>>).map((n) => ({
+        em: String(n.created_at),
+        tipo: "No lead",
+        texto: String(n.content ?? ""),
+        autor: autor(n.author_id),
+      })),
+      ...((interacoes.data ?? []) as Array<Record<string, string | null>>).map((i) => ({
+        em: String(i.created_at),
+        tipo: i.type === "rd_note" ? "Do RD" : "No lead",
+        texto: String(i.content ?? ""),
+        autor: autor(i.author_id),
+      })),
+    ]
+      .filter((x) => x.texto.trim())
+      .sort((a, b) => b.em.localeCompare(a.em))
+      .slice(0, 20);
+    const ll = l as Record<string, unknown> | null;
+    if (lead || itens.length) {
       qualificacao = {
-        leadId: lead.id,
-        nome: (ll?.name as string | null) ?? lead.name,
+        leadId: lead?.id ?? null,
+        nome: (ll?.name as string | null) ?? lead?.name ?? null,
         cargo: (ll?.position as string | null) ?? null,
         empresa: (ll?.company_name as string | null) ?? null,
         dor: (ll?.probable_pain as string | null) ?? null,
