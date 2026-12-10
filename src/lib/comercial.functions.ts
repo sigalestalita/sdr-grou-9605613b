@@ -5,6 +5,14 @@ import { carregarNegociosDoFunil, type PedidoDeals } from "@/lib/comercial/pipel
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { somarDiasIso } from "@/lib/comercial/filtros-pipeline";
 import { inicioDoDiaSP } from "@/lib/datas-sp";
+import {
+  DIAS_MAXIMO,
+  diaIsoValido,
+  diasInclusivos,
+  granularidadeDoPeriodo,
+  recortarNoPeriodo,
+  serieNoPeriodo,
+} from "@/lib/comercial/periodo-analise";
 import { mesDe, type Meta, type Realizado } from "@/lib/comercial/metas";
 
 /*
@@ -724,22 +732,66 @@ export const getComercialAnalise = createServerFn({ method: "GET" })
   .inputValidator((d) =>
     z
       .object({
-        meses: z.number().int().min(3).max(24).default(12),
+        meses: z.number().int().min(3).max(24).optional(),
+        de: z
+          .string()
+          .regex(/^\d{4}-\d{2}-\d{2}$/, "Data inválida.")
+          .optional(),
+        ate: z
+          .string()
+          .regex(/^\d{4}-\d{2}-\d{2}$/, "Data inválida.")
+          .optional(),
         pipelineId: z.string().uuid().optional(),
         executivoId: z.string().uuid().optional(),
         // Vários executivos de uma vez (filtro da gestão). Vazio = todos.
         executivoIds: z.array(z.string().uuid()).max(100).optional(),
       })
+      .superRefine((v, ctx) => {
+        if (!v.de && !v.ate) return;
+        if (!v.de || !v.ate || !diaIsoValido(v.de) || !diaIsoValido(v.ate)) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            message: "Informe a data inicial e a data final.",
+          });
+          return;
+        }
+        if (v.ate < v.de) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            message: "A data final não pode ser anterior à inicial.",
+          });
+          return;
+        }
+        if (diasInclusivos(v.de, v.ate) > DIAS_MAXIMO) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            message: "O período pode ter no máximo 10 anos.",
+          });
+        }
+      })
       .parse(d ?? {}),
   )
   .handler(async ({ data, context }) => {
     const { supabase, userId } = context;
-    const { agrupar, cicloMedianoDias, funilComConversao, porMes, taxaVitoria } =
-      await import("@/lib/comercial/analise");
+    const {
+      agrupar,
+      cicloMedianoDias,
+      funilComConversao,
+      porMes,
+      recortarPelaJanelaMensal,
+      taxaVitoria,
+    } = await import("@/lib/comercial/analise");
     type NegocioAnalise = import("@/lib/comercial/analise").NegocioAnalise;
 
     const hoje = new Date();
-    const desde = new Date(hoje.getFullYear(), hoje.getMonth() - (data.meses - 1), 1);
+    const personalizado = Boolean(data.de && data.ate);
+    const meses = data.meses ?? 12;
+    // Atalho: primeiro dia do mês mais antigo, no fuso do servidor, como antes.
+    // Intervalo livre: meia-noite de Brasília do dia inicial. O corte de verdade
+    // (data do ganho, não created_at) acontece depois, em memória.
+    const desde = personalizado
+      ? new Date(inicioDoDiaSP(data.de!))
+      : new Date(hoje.getFullYear(), hoje.getMonth() - (meses - 1), 1);
 
     const [{ data: isManager }, { data: pipelinesRaw }, { data: stagesRaw }, { data: profiles }] =
       await Promise.all([
@@ -800,6 +852,13 @@ export const getComercialAnalise = createServerFn({ method: "GET" })
       negocios = negocios.filter(
         (n) => !(n.status === "lost" && ehFechamentoDeAgenda(n.lost_reason)),
       );
+    }
+
+    // Totais e gráfico na mesma janela, pela data do ganho (não pela criação).
+    if (personalizado && data.de && data.ate) {
+      negocios = recortarNoPeriodo(negocios, data.de, data.ate);
+    } else {
+      negocios = recortarPelaJanelaMensal(negocios, meses, hoje);
     }
 
     // ---- funil com conversão ----
@@ -872,7 +931,13 @@ export const getComercialAnalise = createServerFn({ method: "GET" })
         abertos: abertos.length,
         valorAberto: abertos.reduce((a, n) => a + Number(n.amount ?? 0), 0),
       },
-      serieMensal: porMes(negocios, data.meses, hoje),
+      personalizado,
+      granularidade:
+        personalizado && data.de && data.ate ? granularidadeDoPeriodo(data.de, data.ate) : "mes",
+      serieMensal:
+        personalizado && data.de && data.ate
+          ? serieNoPeriodo(negocios, data.de, data.ate)
+          : porMes(negocios, meses, hoje),
       funil: funilComConversao(etapasDoFunil, contagem),
       origens: agrupar(ganhos, (n) => n.fonte, { topo: 7 }),
       tiposVenda: agrupar(ganhos, (n) => n.tipo_venda, { topo: 6 }),

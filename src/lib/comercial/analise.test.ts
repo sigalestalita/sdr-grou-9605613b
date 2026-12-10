@@ -4,6 +4,7 @@ import {
   cicloMedianoDias,
   funilComConversao,
   porMes,
+  recortarPelaJanelaMensal,
   taxaVitoria,
   type NegocioAnalise,
 } from "./analise";
@@ -122,6 +123,74 @@ describe("cicloMedianoDias", () => {
 
   it("devolve null sem vendas", () => {
     expect(cicloMedianoDias([{ ...base, ganho_em: null, status: "open" }])).toBeNull();
+  });
+});
+
+describe("recortarPelaJanelaMensal", () => {
+  const hoje = new Date(2026, 11, 10);
+
+  it("ignora venda ganha fora dos meses mesmo com created_at da importação", () => {
+    const dentro: NegocioAnalise = {
+      ...base,
+      id: "dentro",
+      amount: 10000,
+      ganho_em: "2026-03-02T15:00:00Z",
+      closed_at: "2026-03-02T15:00:00Z",
+      created_at: "2026-11-20T12:00:00Z",
+    };
+    const fora: NegocioAnalise = {
+      ...base,
+      id: "fora",
+      amount: 890_000,
+      ganho_em: "2025-11-20T15:00:00Z",
+      closed_at: "2025-11-20T15:00:00Z",
+      created_at: "2026-11-08T12:00:00Z",
+    };
+    const aberto: NegocioAnalise = {
+      ...base,
+      id: "aberto",
+      status: "open",
+      ganho_em: null,
+      closed_at: null,
+      amount: 50,
+      created_at: "2024-01-01T12:00:00Z",
+    };
+    const todos = [dentro, fora, aberto];
+    const recorte = recortarPelaJanelaMensal(todos, 12, hoje);
+    expect(recorte.map((n) => n.id).sort()).toEqual(["aberto", "dentro"]);
+
+    const serie = porMes(recorte, 12, hoje);
+    expect(serie).toEqual(porMes(todos, 12, hoje));
+    const ganhos = recorte.filter((n) => n.ganho_em);
+    expect(ganhos.reduce((a, n) => a + Number(n.amount ?? 0), 0)).toBe(
+      serie.reduce((a, p) => a + p.valor, 0),
+    );
+    expect(ganhos.length).toBe(serie.reduce((a, p) => a + p.quantidade, 0));
+    expect(ganhos.reduce((a, n) => a + Number(n.amount ?? 0), 0)).toBe(10000);
+  });
+
+  it("tira a perda de fora da janela e mantém o gráfico igual", () => {
+    const perdaFora: NegocioAnalise = {
+      ...base,
+      id: "pf",
+      status: "lost",
+      ganho_em: null,
+      closed_at: "2025-10-02T15:00:00Z",
+      created_at: "2026-11-08T12:00:00Z",
+    };
+    const perdaDentro: NegocioAnalise = {
+      ...base,
+      id: "pd",
+      status: "lost",
+      ganho_em: null,
+      closed_at: "2026-06-02T15:00:00Z",
+      created_at: "2026-11-08T12:00:00Z",
+    };
+    const todos = [base, perdaFora, perdaDentro];
+    const recorte = recortarPelaJanelaMensal(todos, 12, hoje);
+    expect(porMes(recorte, 12, hoje)).toEqual(porMes(todos, 12, hoje));
+    expect(recorte.some((n) => n.id === "pf")).toBe(false);
+    expect(recorte.some((n) => n.id === "pd")).toBe(true);
   });
 });
 

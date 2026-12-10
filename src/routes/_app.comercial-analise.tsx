@@ -6,10 +6,16 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { AlertTriangle, BarChart3, CalendarClock, Users } from "lucide-react";
+import { AlertTriangle, BarChart3, Users } from "lucide-react";
+import { SeletorPeriodoAnalise } from "@/components/comercial/seletor-periodo-analise";
 import { getComercialAnalise } from "@/lib/comercial.functions";
 import { moeda } from "@/lib/comercial/metas";
 import type { Fatia } from "@/lib/comercial/analise";
+import {
+  subtituloDaSerie,
+  tituloDaSerie,
+  type PeriodoAnalise,
+} from "@/lib/comercial/periodo-analise";
 import {
   Select,
   SelectContent,
@@ -50,17 +56,24 @@ const moedaCurta = (v: number) =>
  */
 function AnalisePage() {
   const fn = useServerFn(getComercialAnalise);
-  const [meses, setMeses] = useState("12");
+  const [periodo, setPeriodo] = useState<PeriodoAnalise>({ tipo: "meses", meses: 12 });
   const [pipeline, setPipeline] = useState("todos");
   // Vários executivos de uma vez; vazio = todo o time.
   const [executivos, setExecutivos] = useState<string[]>([]);
 
   const q = useQuery({
-    queryKey: ["comercial-analise", meses, pipeline, chaveDaSelecao(executivos)],
+    queryKey: [
+      "comercial-analise",
+      periodo.tipo === "meses" ? `m${periodo.meses}` : `${periodo.de}:${periodo.ate}`,
+      pipeline,
+      chaveDaSelecao(executivos),
+    ],
     queryFn: () =>
       fn({
         data: {
-          meses: Number(meses),
+          ...(periodo.tipo === "meses"
+            ? { meses: periodo.meses }
+            : { de: periodo.de, ate: periodo.ate }),
           ...(pipeline !== "todos" ? { pipelineId: pipeline } : {}),
           ...(executivos.length > 0 ? { executivoIds: executivos } : {}),
         },
@@ -111,17 +124,7 @@ function AnalisePage() {
               ))}
             </SelectContent>
           </Select>
-          <Select value={meses} onValueChange={setMeses}>
-            <SelectTrigger className="h-8 w-36 text-xs">
-              <CalendarClock className="mr-1 h-3.5 w-3.5 text-muted-foreground" />
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="6">Últimos 6 meses</SelectItem>
-              <SelectItem value="12">Últimos 12 meses</SelectItem>
-              <SelectItem value="24">Últimos 24 meses</SelectItem>
-            </SelectContent>
-          </Select>
+          <SeletorPeriodoAnalise value={periodo} onChange={setPeriodo} />
         </div>
       </header>
 
@@ -165,14 +168,18 @@ function AnalisePage() {
             <Tile
               label="Em aberto"
               valor={String(d.resumo.abertos)}
-              hint={moeda(d.resumo.valorAberto)}
+              hint={
+                d.personalizado
+                  ? `${moeda(d.resumo.valorAberto)} · entraram no período`
+                  : moeda(d.resumo.valorAberto)
+              }
             />
           </div>
 
           {/* ---------- evolução ---------- */}
           <Bloco
-            titulo="Vendas por mês"
-            sub="Valor fechado a cada mês. O número embaixo é a quantidade de vendas."
+            titulo={tituloDaSerie(d.granularidade)}
+            sub={subtituloDaSerie(d.granularidade, d.personalizado)}
           >
             <div className="h-[240px] w-full">
               <ResponsiveContainer width="100%" height="100%">
@@ -180,6 +187,7 @@ function AnalisePage() {
                   <CartesianGrid strokeDasharray="2 4" vertical={false} stroke="var(--border)" />
                   <XAxis
                     dataKey="rotulo"
+                    interval={d.serieMensal.length > 16 ? "equidistantPreserveStart" : 0}
                     tickLine={false}
                     axisLine={false}
                     tick={{ fontSize: 11, fill: "var(--muted-foreground)" }}
@@ -220,7 +228,11 @@ function AnalisePage() {
           {/* ---------- funil ---------- */}
           <Bloco
             titulo="Onde o funil trava"
-            sub="Negócios abertos por etapa. A porcentagem é quanto passou da etapa anterior."
+            sub={
+              d.personalizado
+                ? "Negócios ainda abertos que entraram no período. A porcentagem é quanto passou da etapa anterior."
+                : "Negócios abertos por etapa. A porcentagem é quanto passou da etapa anterior."
+            }
           >
             {d.funil.length === 0 ? (
               <Vazio>Nenhum negócio aberto nesse recorte.</Vazio>

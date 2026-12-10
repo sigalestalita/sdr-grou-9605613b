@@ -35,7 +35,7 @@ export type PontoMes = {
 
 export type Fatia = { nome: string; quantidade: number; valor: number };
 
-const MES_CURTO = [
+export const MES_CURTO = [
   "jan",
   "fev",
   "mar",
@@ -56,19 +56,51 @@ function chaveMes(iso: string): { chave: string; rotulo: string } {
   return { chave, rotulo: `${MES_CURTO[d.getMonth()]}/${String(d.getFullYear()).slice(2)}` };
 }
 
+/**
+ * Meses da série, do mais antigo ao atual, com a mesma chave de `porMes`.
+ * Mês vazio permanece: buraco no gráfico também é informação.
+ */
+function serieVazia(meses: number, hoje: Date): Map<string, PontoMes> {
+  const serie = new Map<string, PontoMes>();
+  for (let i = meses - 1; i >= 0; i--) {
+    const d = new Date(hoje.getFullYear(), hoje.getMonth() - i, 1);
+    const { chave, rotulo } = chaveMes(d.toISOString());
+    serie.set(chave, { chave, rotulo, valor: 0, quantidade: 0, perdidos: 0 });
+  }
+  return serie;
+}
+
+/**
+ * Tira o que não cai nos meses do gráfico.
+ *
+ * Ganho entra pela data do ganho (ordem de compra, senão o fechamento) — a
+ * mesma chave de mês de `porMes`. Não usa `created_at`: na carga do RD essa
+ * data é a da importação (nov/2026) e puxava venda de 2025 para dentro dos
+ * últimos 12 meses. O card somava essas vendas e o gráfico não.
+ * Perda entra pela data de fechamento, como a coluna de perdas do gráfico.
+ * Negócio aberto fica: é a foto do funil agora, não uma venda do período.
+ */
+export function recortarPelaJanelaMensal(
+  negocios: NegocioAnalise[],
+  meses: number,
+  hoje: Date = new Date(),
+): NegocioAnalise[] {
+  const chaves = serieVazia(meses, hoje);
+  return negocios.filter((n) => {
+    if (n.status === "open") return true;
+    if (n.ganho_em) return chaves.has(chaveMes(n.ganho_em).chave);
+    if (n.status === "lost" && n.closed_at) return chaves.has(chaveMes(n.closed_at).chave);
+    return false;
+  });
+}
+
 /** Série mensal de vendas ganhas, com as perdas do mesmo mês para contraste. */
 export function porMes(
   negocios: NegocioAnalise[],
   meses: number,
   hoje: Date = new Date(),
 ): PontoMes[] {
-  const serie = new Map<string, PontoMes>();
-  // Mantém os meses vazios na série: buraco no gráfico também é informação.
-  for (let i = meses - 1; i >= 0; i--) {
-    const d = new Date(hoje.getFullYear(), hoje.getMonth() - i, 1);
-    const { chave, rotulo } = chaveMes(d.toISOString());
-    serie.set(chave, { chave, rotulo, valor: 0, quantidade: 0, perdidos: 0 });
-  }
+  const serie = serieVazia(meses, hoje);
   for (const n of negocios) {
     if (n.ganho_em) {
       const { chave } = chaveMes(n.ganho_em);
