@@ -12,6 +12,7 @@ import {
 import { URL_PUBLICA } from "@/lib/url-publica";
 import { DocumentoProposta, ValoresDaProposta } from "@/components/propostas/documento-proposta";
 import { ApresentacaoSlides } from "@/components/propostas/apresentacao-slides";
+import { SlideDeInvestimento } from "@/components/propostas/slide-de-investimento";
 import { dataBr, moedaBr, valorDaProposta } from "@/lib/propostas/render";
 import { useRastreioProposta } from "@/lib/propostas/use-rastreio-proposta";
 import { supabase } from "@/integrations/supabase/client";
@@ -164,29 +165,20 @@ function PropostaPublica() {
             slides={slides}
             valores={d.conteudo.apresentacao?.valores}
             onSlide={viuSlide}
+            final={
+              d.conteudo.soApresentacao && (d.conteudo.itens ?? []).length > 0 ? (
+                <SlideDeInvestimento c={d.conteudo} />
+              ) : undefined
+            }
           />
         </div>
       )}
 
       {d.conteudo.soApresentacao && slides.length > 0 ? (
-        // Só a apresentação: os slides e o aceite, sem o documento da proposta.
-        (d.conteudo.itens ?? []).length > 0 && (
-          // Valores no fim, depois dos slides (quando a pessoa pediu).
-          <div className="mx-auto mt-4 max-w-[820px] rounded-xl bg-white px-6 py-6 text-[13px] text-[#333] shadow-sm sm:px-10">
-            <h2 className="text-[17px] font-bold text-[#05104c]">Investimento</h2>
-            <ValoresDaProposta c={d.conteudo} />
-            {d.conteudo.pagamento && (
-              <p className="mt-4 text-[12.5px]">
-                <strong>Forma de pagamento:</strong> {d.conteudo.pagamento}
-              </p>
-            )}
-            {d.conteudo.validadeAte && (
-              <p className="mt-1 text-[12px] text-[#666]">
-                Válida até {dataBr(d.conteudo.validadeAte)}
-              </p>
-            )}
-          </div>
-        )
+        // Só a apresentação: os slides (com o investimento no último, se houver) e o aceite.
+        <div className="mx-auto mt-3 max-w-[820px] px-4 text-center text-[12px] text-[#666] print:hidden">
+          {d.conteudo.validadeAte ? `Proposta válida até ${dataBr(d.conteudo.validadeAte)}.` : ""}
+        </div>
       ) : (
         <div className="mx-auto mt-4 max-w-[820px] overflow-hidden rounded-xl shadow-sm print:mt-0 print:rounded-none print:shadow-none">
           <DocumentoProposta c={d.conteudo} numero={d.numero} versao={d.versao} />

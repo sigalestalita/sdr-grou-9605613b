@@ -13,15 +13,19 @@ export function ApresentacaoSlides({
   slides,
   valores,
   onSlide,
+  final,
 }: {
   titulo: string;
   slides: string[];
+  /** Um slide a mais no fim (ex.: o investimento da proposta "só slides"). */
+  final?: React.ReactNode;
   /** Valores da proposta escritos sobre os slides de preço (índice → campos). */
   valores?: Record<string, CampoDeValor[]>;
   onSlide?: (n: number) => void;
 }) {
-  const total = slides.length;
+  const total = slides.length + (final ? 1 : 0);
   const [i, setI] = useState(0);
+  const ehFinal = !!final && i === slides.length;
   const [cheia, setCheia] = useState(false); // tela cheia nativa ou a de reserva (iPhone)
   const [carregado, setCarregado] = useState<Record<number, boolean>>({});
   const caixa = useRef<HTMLDivElement>(null);
@@ -34,7 +38,7 @@ export function ApresentacaoSlides({
   useEffect(() => {
     onSlide?.(i + 1);
     for (const j of [i + 1, i + 2, i - 1]) {
-      if (j >= 0 && j < total) {
+      if (j >= 0 && j < slides.length) {
         const img = new Image();
         img.src = slides[j];
       }
@@ -126,14 +130,20 @@ export function ApresentacaoSlides({
           onTouchStart={onTouchStart}
           onTouchEnd={onTouchEnd}
         >
-          {!carregado[i] && <div className="absolute inset-0 animate-pulse bg-[#e6e8ec]" />}
-          <SlideComValores
-            key={slides[i]}
-            src={slides[i]}
-            alt={`Slide ${i + 1}`}
-            campos={valores?.[String(i)]}
-            onCarregou={() => setCarregado((c) => ({ ...c, [i]: true }))}
-          />
+          {ehFinal ? (
+            final
+          ) : (
+            <>
+              {!carregado[i] && <div className="absolute inset-0 animate-pulse bg-[#e6e8ec]" />}
+              <SlideComValores
+                key={slides[i]}
+                src={slides[i]}
+                alt={`Slide ${i + 1}`}
+                campos={valores?.[String(i)]}
+                onCarregou={() => setCarregado((c) => ({ ...c, [i]: true }))}
+              />
+            </>
+          )}
           <div className="absolute inset-y-0 left-2 flex items-center sm:left-3">
             <button
               type="button"
@@ -168,7 +178,7 @@ export function ApresentacaoSlides({
             aria-hidden={total > 40}
           >
             {total <= 40 &&
-              slides.map((_, j) => (
+              Array.from({ length: total }, (_, j) => (
                 <button
                   key={j}
                   type="button"
