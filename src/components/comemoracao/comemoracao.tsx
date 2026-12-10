@@ -7,6 +7,7 @@
  * gravado no banco). Montado uma vez no layout do app.
  */
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import type { RealtimeChannel } from "@supabase/supabase-js";
 import { toast } from "sonner";
 import { PartyPopper, Volume2, VolumeX, X } from "lucide-react";
@@ -14,7 +15,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/lib/use-auth";
 import { moedaComCentavos } from "@/lib/moeda-br";
 import { soltarConfete } from "@/lib/comemoracao/confete";
-import { tocarComemoracao, tocarPalmas, tocarPlim } from "@/lib/comemoracao/som";
+import { tocarComemoracao, tocarComemoracaoDoTime, tocarPalmas } from "@/lib/comemoracao/som";
 import type { Comemoracao } from "@/lib/comercial-negocio.functions";
 import { Button } from "@/components/ui/button";
 
@@ -61,15 +62,12 @@ export function ComemoracaoGlobal() {
       setAplaudiu(false);
       setDoTime(c);
       soltarConfete({ leve: true });
-      if (somLigado()) {
-        tocarPlim();
-        setTimeout(() => tocarPalmas(1.8, 8), 400);
-      }
+      if (somLigado()) tocarComemoracaoDoTime();
     });
     ch.on("broadcast", { event: "palmas" }, ({ payload }) => {
       const p = payload as { para: string; de: string; empresa: string | null };
       if (p?.para !== user.id) return;
-      if (somLigado()) tocarPalmas(1.2, 5);
+      if (somLigado()) tocarPalmas();
       toast(`👏 ${p.de} aplaudiu sua venda${p.empresa ? ` (${p.empresa})` : ""}!`);
     });
     ch.subscribe();
@@ -113,7 +111,7 @@ export function ComemoracaoGlobal() {
   const aplaudir = () => {
     if (!doTime || aplaudiu) return;
     setAplaudiu(true);
-    if (somLigado()) tocarPalmas(1, 3);
+    if (somLigado()) tocarPalmas();
     void canal.current?.send({
       type: "broadcast",
       event: "palmas",
@@ -121,7 +119,9 @@ export function ComemoracaoGlobal() {
     });
   };
 
-  return (
+  // No body: dentro do cabeçalho, o "fixed" ficava preso a ele e atrás da página.
+  if (typeof document === "undefined" || (!minha && !doTime)) return null;
+  return createPortal(
     <>
       {minha && (
         <div
@@ -211,6 +211,7 @@ export function ComemoracaoGlobal() {
           </div>
         </div>
       )}
-    </>
+    </>,
+    document.body,
   );
 }
