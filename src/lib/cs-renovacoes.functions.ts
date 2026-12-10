@@ -68,6 +68,7 @@ export const listarRenovacoes = createServerFn({ method: "GET" })
             .eq("ativo", true)
             .eq("exemplo", false)
             .is("mesclado_em", null)
+            .order("client_uid", { ascending: true })
             .range(from, to),
         ),
         fetchAllRows<{ id: string; uid: string | null }>((from, to) =>
@@ -75,6 +76,7 @@ export const listarRenovacoes = createServerFn({ method: "GET" })
             .from("companies")
             .select("id, uid")
             .eq("tipo_lead", "consultoria")
+            .order("id", { ascending: true })
             .range(from, to),
         ),
         fetchAllRows<{ id: string; uid: string | null }>((from, to) =>
@@ -106,6 +108,7 @@ export const listarRenovacoes = createServerFn({ method: "GET" })
             .is("absorvido_por", null)
             .is("arquivado_em", null)
             .ilike("nome", "%renova%")
+            .order("id", { ascending: true })
             .range(from, to),
         ),
         semana
@@ -114,6 +117,7 @@ export const listarRenovacoes = createServerFn({ method: "GET" })
                 .from("cs_signal_snapshots")
                 .select("client_uid, signal, metadata")
                 .eq("week_start", semana)
+                .order("id", { ascending: true })
                 .range(from, to),
             )
           : Promise.resolve([] as Array<{ client_uid: string; signal: string; metadata: unknown }>),
