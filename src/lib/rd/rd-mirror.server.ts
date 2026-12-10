@@ -3,6 +3,7 @@ import { getRdTokenInfo } from "@/lib/rd-token.server";
 import {
   fetchMapaDeFunis,
   findField,
+  dealAmount,
   funilDoNegocio,
   rdId,
   rdGet,
@@ -92,7 +93,7 @@ export function dealRow(d: RdDealRaw, mapa?: MapaDeFunis | null) {
     name: clean(d.name) || "Sem nome",
     pipeline: clean(funilDoNegocio(d, mapa)) || null,
     stage: clean(d.deal_stage?.name) || null,
-    amount: Number(d.amount_total ?? d.amount_unique ?? 0) || null,
+    amount: dealAmount(d),
     status: d.win === true ? "won" : d.win === false ? "lost" : "open",
     rd_org_id: rdId(d.organization ?? undefined),
     rd_org_name: d.organization?.name ?? null,

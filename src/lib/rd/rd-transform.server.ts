@@ -12,11 +12,18 @@ import fieldMap from "../../../docs/rd-field-map.json";
 import { tipoPeloSegmento } from "./tipo-pelo-segmento";
 import { faturamentoDoRd } from "./faturamento-rd";
 import { rdId, type Json, type RdCustomField } from "./rd-api.server";
-import { destinoDoFunilRd, slugDaEtapa, type DestinoRd } from "./funis";
+import {
+  destinoDoFunilRd,
+  ehFunilDeAliancas,
+  SLUG_FUNIL_ALIANCAS,
+  slugDaEtapa,
+  viraNegocioNoCompass,
+  type DestinoRd,
+} from "./funis";
 import { notaDaReleitura } from "@/lib/comercial/notas-de-valor";
 import { adotarPorEmail, indicePorEmail } from "./contato-por-email";
 import { destinoDoRd, type RegistroRd } from "@/lib/mescla/regras";
-import { valorDoNegocioRd } from "./valor-do-negocio";
+import { valorUnicoRd } from "./valor-do-negocio";
 import {
   deveImportarItens,
   itensDeProdutosRd,
@@ -1142,6 +1149,7 @@ export async function transformRdToObjects(opts?: {
     );
     const carteiraId = pipeBySlug.get("gestao-carteira-comercial") ?? null;
     const slugDoNegocio = (d: Row) => {
+      if (ehFunilDeAliancas(clean(d.pipeline) || null)) return SLUG_FUNIL_ALIANCAS;
       const tipoVenda = String(
         project(MAP.deal, customFields((d.raw ?? {}) as Json)).deals?.tipo_venda ?? "",
       );
@@ -1155,7 +1163,7 @@ export async function transformRdToObjects(opts?: {
       const etapa = clean(d.stage);
       if (destino?.tipo === "conta" && carteiraId) pares.push([carteiraId, etapa]);
       if (
-        destino?.tipo === "negocio" &&
+        viraNegocioNoCompass(clean(d.pipeline) || null) &&
         String(d.status ?? "open") === "open" &&
         !/^venda$/i.test(etapa)
       ) {
@@ -1277,7 +1285,7 @@ export async function transformRdToObjects(opts?: {
       const novos: Array<{ row: Row; card: ContatoDoCard }> = [];
       const vistos = new Set<string>();
       for (const d of rdDeals) {
-        if (destinoDe.get(String(d.rd_id))?.tipo !== "negocio") continue;
+        if (!viraNegocioNoCompass(clean(d.pipeline) || null)) continue;
         const empresa = d.rd_org_id ? orgToCompany.get(String(d.rd_org_id)) : undefined;
         for (const c of contatosDoCard(d)) {
           if (acharContato(indice, c, empresa)) continue;
@@ -1330,7 +1338,7 @@ export async function transformRdToObjects(opts?: {
     const contactLinks = new Map<string, string[]>(); // rd_deal_id -> contact ids
     const companyOfDeal = new Map<string, string>(); // rd_deal_id -> companies.id
     for (const d of rdDeals) {
-      if (destinoDe.get(String(d.rd_id))?.tipo !== "negocio") continue;
+      if (!viraNegocioNoCompass(clean(d.pipeline) || null)) continue;
       const destinoNegocio = destinoDoRd({
         rdId: String(d.rd_id),
         porRd: porRdNegocio,
@@ -1349,9 +1357,8 @@ export async function transformRdToObjects(opts?: {
       for (const k of ["reuniao_em", "agendado_em"] as const)
         if (typeof dealProj[k] === "string" && /^\d{4}-\d{2}-\d{2}$/.test(dealProj[k] as string))
           dealProj[k] = `${dealProj[k]}T00:00:00-03:00`;
-      // O mapa manda [backup] Valor para deals.amount. A escolha real fica
-      // em valorDoNegocioRd, depois dos itens — senão o spread recoloca o
-      // inteiro sem vírgula por cima do valor nativo.
+      // O mapa manda [backup] Valor para deals.amount. O Compass usa só o
+      // valor único do RD; o backup não pode voltar pelo spread.
       delete dealProj.amount;
       let status = String(d.status ?? "open");
       // 10.558 negócios "abertos" na etapa Venda são vendas ganhas que a migração não marcou.
@@ -1360,7 +1367,7 @@ export async function transformRdToObjects(opts?: {
         result.deals.wonFromStage++;
       }
       const pipelineId = pipeBySlug.get(slugDoNegocio(d)) ?? null;
-      const amountRd = Number(d.amount ?? 0);
+      const unico = valorUnicoRd(raw.amount_unique);
       const fields: Row = {
         nome: clean(d.name) || "Sem nome",
         status,
@@ -1441,14 +1448,7 @@ export async function transformRdToObjects(opts?: {
         });
       }
       if (lines.length) productLines.set(String(d.rd_id), lines);
-      const totalItens = lines.length ? lines.reduce((s, l) => s + Number(l.total ?? 0), 0) : null;
-      fields.amount = valorDoNegocioRd({
-        nativo: amountRd > 0 ? amountRd : null,
-        totalItens,
-        admBruto: toNumber(cf["[ADM] Valor bruto"]),
-        admLiquido: toNumber(cf["[ADM] Valor líquido"]),
-        backup: toNumber(cf["[backup] Valor"] ?? cf["grou-valor"]),
-      }).amount;
+      fields.amount = unico;
 
       semUuidInvalido(fields);
       const existing = byRdD.get(String(d.rd_id)) ?? null;
@@ -1466,7 +1466,19 @@ export async function transformRdToObjects(opts?: {
           delete fields.closed_at;
           delete fields.pipeline_id;
         }
-        const patch = applyWithProvenance(existing, fields);
+        // O valor único vale mesmo quando o Compass marcou o amount como
+        // manual (reserva do backup ou do ADM). Os outros campos manuais ficam.
+        const base =
+          (existing.provenance as Record<string, string> | null)?.amount === "manual"
+            ? {
+                ...existing,
+                provenance: {
+                  ...((existing.provenance as Record<string, string>) ?? {}),
+                  amount: "rd",
+                },
+              }
+            : existing;
+        const patch = applyWithProvenance(base, fields);
         if (marcarEdicoes) {
           // Só marca: o que diverge do espelho foi mudado aqui.
           const prov = { ...((existing.provenance as Record<string, string>) ?? {}) };
