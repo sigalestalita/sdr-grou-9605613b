@@ -7,95 +7,161 @@ import {
 } from "@/lib/propostas/render";
 
 /*
- * Último slide da proposta "só slides" com os valores: o investimento no
- * mesmo formato 16:9 dos slides, em vez de uma tabela embaixo da apresentação.
- * Tamanhos em cqw (largura do slide) para escalar igual em tela cheia.
+ * Último slide da proposta "só slides" com os valores, no mesmo desenho dos
+ * slides de investimento da apresentação comercial: fundo claro, título à
+ * esquerda, cartão branco com os itens e o cartão azul com o valor, e as
+ * informações em blocos embaixo. Tamanhos em cqw (largura do slide), para
+ * escalar igual na página e em tela cheia.
  */
 export function SlideDeInvestimento({ c }: { c: ConteudoProposta }) {
   const valores = valoresDosItens(c);
   const somados = !!c.totais.impostosSomados;
   const bruto = brutoDaProposta(c);
+  const temImpostos = !c.semTotal && c.totais.impostos > 0;
+  const blocos = [
+    c.pagamento ? { rotulo: "Pagamento", valor: c.pagamento } : null,
+    c.validadeAte ? { rotulo: "Validade", valor: `Até ${dataBr(c.validadeAte)}` } : null,
+    temImpostos ? { rotulo: "Valor bruto (nota fiscal)", valor: moedaBr(bruto) } : null,
+    temImpostos
+      ? {
+          rotulo: somados ? "Impostos" : "Impostos retidos",
+          valor: moedaBr(c.totais.impostos),
+        }
+      : null,
+  ].filter((b): b is { rotulo: string; valor: string } => !!b);
+
   return (
     <div className="absolute inset-0 flex items-center justify-center [container-type:size]">
       <div
-        className="relative overflow-hidden text-white"
+        className="relative overflow-hidden text-[#0b1437]"
         style={{
           width: "min(100cqw, calc(100cqh * 16 / 9))",
           aspectRatio: "16 / 9",
-          background: "linear-gradient(135deg, #05104c 0%, #0b2a8a 60%, #1d4ed8 100%)",
+          background: "linear-gradient(160deg, #f7f9fc 0%, #eef3fb 55%, #e3ecf9 100%)",
           fontFamily: "Poppins, Montserrat, Arial, sans-serif",
         }}
       >
         <div
-          className="absolute inset-0 flex flex-col [container-type:inline-size]"
-          style={{ padding: "5.5% 7%" }}
+          className="absolute inset-0 flex flex-col justify-center [container-type:inline-size]"
+          style={{ padding: "4.5% 4%" }}
         >
-          <p
-            style={{ fontSize: "1.5cqw", letterSpacing: "0.25em" }}
-            className="font-semibold uppercase text-white/70"
-          >
-            Proposta
-          </p>
-          <h2 style={{ fontSize: "4.2cqw" }} className="font-bold leading-tight">
-            Investimento
-          </h2>
-          <div className="mt-[3%] flex-1 space-y-[1.2%] overflow-hidden">
-            {c.itens.map((i, k) => (
-              <div
-                key={k}
-                className="flex items-baseline justify-between gap-4 border-b border-white/15 pb-[1%]"
-                style={{ fontSize: "1.9cqw" }}
-              >
-                <span className="font-medium">
-                  {i.nome}
-                  {i.quantidade !== 1 && (
-                    <span className="text-white/70">
-                      {" "}
-                      · {i.quantidade.toLocaleString("pt-BR")}x
-                    </span>
-                  )}
-                  {i.desconto_rotulo && i.desconto_rotulo !== "0%" && i.desconto_rotulo !== "—" && (
-                    <span className="text-white/70"> · desconto {i.desconto_rotulo}</span>
-                  )}
-                </span>
-                <span className="whitespace-nowrap font-semibold tabular-nums">
-                  {moedaBr(valores[k]?.liquido ?? 0)}
-                </span>
-              </div>
-            ))}
+          {/* Título, como "NR-1 aplicada às Lideranças · INVESTIMENTO E ESCOPO" */}
+          <div className="flex items-baseline gap-[1.2cqw]">
+            <h2 style={{ fontSize: "3.3cqw" }} className="font-bold leading-none tracking-tight">
+              Investimento
+            </h2>
+            <span
+              style={{ fontSize: "0.95cqw", letterSpacing: "0.18em" }}
+              className="font-semibold uppercase text-[#0f9b7a]"
+            >
+              Proposta {c.cliente?.empresa ? `· ${c.cliente.empresa}` : ""}
+            </span>
           </div>
-          <div className="mt-[2%] flex items-end justify-between gap-6">
-            <div style={{ fontSize: "1.45cqw" }} className="space-y-[0.4em] text-white/80">
-              {!c.semTotal && c.totais.impostos > 0 && (
-                <>
-                  <p>Valor bruto total: {moedaBr(bruto)}</p>
-                  <p>
-                    {somados ? "Impostos" : "Impostos retidos na fonte"}:{" "}
-                    {moedaBr(c.totais.impostos)}
-                  </p>
-                </>
-              )}
-              {c.pagamento && <p>Pagamento: {c.pagamento}</p>}
-              {c.validadeAte && <p>Válida até {dataBr(c.validadeAte)}</p>}
-            </div>
-            {c.semTotal ? (
-              <p style={{ fontSize: "2.2cqw" }} className="text-right font-semibold">
-                Escolha uma das opções
+
+          {/* Cartão branco: itens à esquerda, valor no cartão azul à direita */}
+          <div
+            className="mt-[2.2cqw] flex gap-[2.5cqw] rounded-[1.6cqw] bg-white shadow-[0_1cqw_3cqw_-1cqw_rgba(5,16,76,0.18)]"
+            style={{ padding: "2.4cqw" }}
+          >
+            <div className="min-w-0 flex-1">
+              <p
+                style={{ fontSize: "0.9cqw", letterSpacing: "0.18em" }}
+                className="font-semibold uppercase text-[#0f9b7a]"
+              >
+                O que está incluído
               </p>
-            ) : (
-              <div className="text-right">
-                <p style={{ fontSize: "1.5cqw" }} className="text-white/70">
-                  Valor total líquido
+              <ul className="mt-[1cqw] space-y-[0.9cqw]">
+                {c.itens.map((i, k) => (
+                  <li key={k} className="flex items-baseline gap-[0.8cqw]">
+                    <span style={{ fontSize: "1.3cqw" }} className="text-[#0f9b7a]">
+                      ✓
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span style={{ fontSize: "1.65cqw" }} className="block font-medium">
+                        {i.nome}
+                      </span>
+                      <span style={{ fontSize: "1.1cqw" }} className="block text-[#4b5675]">
+                        {i.quantidade.toLocaleString("pt-BR")}{" "}
+                        {i.quantidade === 1 ? "unidade" : "unidades"}
+                        {i.desconto_rotulo && !/^0(%|,00)?$|^—$/.test(i.desconto_rotulo)
+                          ? ` · desconto ${i.desconto_rotulo}`
+                          : ""}
+                        {" · "}
+                        <strong className="font-semibold text-[#0b1437]">
+                          {moedaBr(valores[k]?.liquido ?? 0)}
+                        </strong>
+                      </span>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+            <div
+              className="flex w-[44%] shrink-0 flex-col justify-center rounded-[1.4cqw] text-white"
+              style={{
+                padding: "2.2cqw 2.4cqw",
+                background: "linear-gradient(135deg, #06155a 0%, #0d2b8f 55%, #1d46c8 100%)",
+                boxShadow: "0 1cqw 2.5cqw -1cqw rgba(5,16,76,0.45)",
+              }}
+            >
+              <span
+                style={{ fontSize: "0.85cqw", letterSpacing: "0.16em", padding: "0.35cqw 1cqw" }}
+                className="self-start rounded-full border border-white/50 font-medium uppercase"
+              >
+                {c.semTotal ? "Opções para escolha" : "Valor total líquido"}
+              </span>
+              {c.semTotal ? (
+                <p style={{ fontSize: "1.6cqw" }} className="mt-[1.2cqw] font-semibold">
+                  O valor final é o da opção escolhida.
                 </p>
+              ) : (
                 <p
-                  style={{ fontSize: "5cqw" }}
-                  className="font-extrabold leading-none tabular-nums text-[#f5b700]"
+                  style={{ fontSize: "3.6cqw" }}
+                  className="mt-[1cqw] font-bold leading-none tabular-nums"
                 >
                   {moedaBr(c.totais.final)}
                 </p>
-              </div>
-            )}
+              )}
+              {c.pagamento && (
+                <p style={{ fontSize: "1.3cqw" }} className="mt-[0.9cqw] font-medium text-white/90">
+                  {c.pagamento}
+                </p>
+              )}
+              {temImpostos && (
+                <p style={{ fontSize: "1.05cqw" }} className="mt-[1.4cqw] text-white/75">
+                  {somados
+                    ? "Valor dos serviços; os impostos vêm na nota"
+                    : "Já descontados os impostos retidos"}
+                </p>
+              )}
+            </div>
           </div>
+
+          {/* Blocos de informação, como carga horária / modalidade / público */}
+          {blocos.length > 0 && (
+            <div
+              className="mt-[1.6cqw] grid gap-[1.2cqw]"
+              style={{ gridTemplateColumns: `repeat(${blocos.length}, minmax(0, 1fr))` }}
+            >
+              {blocos.map((b) => (
+                <div
+                  key={b.rotulo}
+                  className="rounded-[1cqw] bg-white/80"
+                  style={{ padding: "1cqw 1.4cqw" }}
+                >
+                  <p
+                    style={{ fontSize: "0.8cqw", letterSpacing: "0.14em" }}
+                    className="uppercase text-[#4b5675]"
+                  >
+                    {b.rotulo}
+                  </p>
+                  <p style={{ fontSize: "1.35cqw" }} className="mt-[0.3cqw] font-semibold">
+                    {b.valor}
+                  </p>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       </div>
     </div>
