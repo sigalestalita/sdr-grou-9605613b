@@ -73,6 +73,7 @@ import { InboxNotifier } from "@/components/app-shell/inbox-notifier";
 import { AssistenteFlutuante } from "@/components/app-shell/assistente-flutuante";
 import { NotificacoesBell } from "@/components/app-shell/notificacoes-bell";
 import { SinosUnificados } from "@/components/app-shell/sinos-unificados";
+import { ComemoracaoGlobal } from "@/components/comemoracao/comemoracao";
 import { CsFollowUpNotifier } from "@/components/app-shell/cs-followup-notifier";
 import { useCurrentRole } from "@/lib/use-role";
 import { useRegistroDeUso } from "@/lib/use-registro-uso";
@@ -806,6 +807,7 @@ function AppShell() {
             </kbd>
           </button>
           <div className="ml-auto flex items-center gap-2">
+            <ComemoracaoGlobal />
             {visual === "minimal" ? (
               <>
                 <div className="hidden" aria-hidden>

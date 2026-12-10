@@ -11,6 +11,7 @@ import { avisarFaturamentoDaVenda } from "@/lib/faturamento/email-venda.server";
 import { notaDeValor } from "@/lib/comercial/notas-de-valor";
 import { nomeDoNovoNegocio } from "@/lib/comercial/fluxo-proposta";
 import { totalItens } from "@/lib/catalogo/itens";
+import { hojeSP, inicioDoDiaSP } from "@/lib/datas-sp";
 import { notaDaAgenda, type MarcoAgenda } from "@/lib/comercial/marco-agenda";
 import { SalvarItensSchema, salvarItensNucleo } from "@/lib/catalogo.functions";
 import { usuarioPodeMudarValorUnitario } from "@/lib/catalogo/preco-unitario";
@@ -527,7 +528,87 @@ export async function fecharNegocioNucleo(
     }
   }
 
-  return { ok: true };
+  // A comemoração (confete, palmas e aviso ao time). Cortesia não comemora.
+  let comemoracao: Comemoracao | null = null;
+  if (data.resultado === "ganho" && !data.cortesia) {
+    try {
+      comemoracao = await montarComemoracao(supabase, data.dealId, userId);
+    } catch (err) {
+      console.error("[comemoracao]", err);
+    }
+  }
+
+  return { ok: true, comemoracao };
+}
+
+export type Comemoracao = {
+  dealId: string;
+  negocio: string;
+  empresa: string | null;
+  valor: number;
+  vendedorId: string;
+  vendedor: string;
+  /** Vendas (com valor) do vendedor no mês, contando esta. */
+  vendasNoMes: number;
+  totalNoMes: number;
+  /** Vendas do time comercial no mês, contando esta. */
+  vendasDoTimeNoMes: number;
+};
+
+/** Números da comemoração: quem vendeu, quanto e como está o mês dele e do time. */
+async function montarComemoracao(
+  supabase: SupabaseClient,
+  dealId: string,
+  userId: string,
+): Promise<Comemoracao | null> {
+  const { data: d } = await supabase
+    .from("deals")
+    .select("id, nome, amount, executivo_user_id, companies:company_id(nome)")
+    .eq("id", dealId)
+    .maybeSingle();
+  if (!d) return null;
+  const deal = d as unknown as {
+    id: string;
+    nome: string | null;
+    amount: number | null;
+    executivo_user_id: string | null;
+    companies: { nome: string | null } | null;
+  };
+  const vendedorId = deal.executivo_user_id ?? userId;
+  const inicioMes = inicioDoDiaSP(`${hojeSP().slice(0, 7)}-01`);
+  // As vendas do time inteiro (a pessoa pode não enxergar os negócios dos outros).
+  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  const [{ data: perfil }, { data: doMes }] = await Promise.all([
+    supabase.from("profiles").select("full_name, email").eq("id", vendedorId).maybeSingle(),
+    supabaseAdmin
+      .from("deals")
+      .select("id, amount, executivo_user_id")
+      .eq("status", "won")
+      .gte("closed_at", inicioMes)
+      .gt("amount", 0)
+      .limit(2000),
+  ]);
+  const vendas = (doMes ?? []) as Array<{
+    id: string;
+    amount: number | null;
+    executivo_user_id: string | null;
+  }>;
+  // A data da venda é a da OC: se ela veio de outro mês, esta ainda conta neste.
+  if (!vendas.some((v) => v.id === deal.id))
+    vendas.push({ id: deal.id, amount: deal.amount, executivo_user_id: vendedorId });
+  const minhas = vendas.filter((v) => v.executivo_user_id === vendedorId);
+  const p = perfil as { full_name: string | null; email: string | null } | null;
+  return {
+    dealId: deal.id,
+    negocio: deal.nome ?? "",
+    empresa: deal.companies?.nome ?? null,
+    valor: Number(deal.amount ?? 0),
+    vendedorId,
+    vendedor: p?.full_name || p?.email || "Alguém do time",
+    vendasNoMes: minhas.length,
+    totalNoMes: minhas.reduce((s, v) => s + Number(v.amount ?? 0), 0),
+    vendasDoTimeNoMes: vendas.length,
+  };
 }
 
 export const fecharNegocio = createServerFn({ method: "POST" })
