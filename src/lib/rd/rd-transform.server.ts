@@ -23,7 +23,7 @@ import {
 import { notaDaReleitura } from "@/lib/comercial/notas-de-valor";
 import { adotarPorEmail, indicePorEmail } from "./contato-por-email";
 import { destinoDoRd, type RegistroRd } from "@/lib/mescla/regras";
-import { valorUnicoRd } from "./valor-do-negocio";
+import { amountEhManual, valorUnicoRd } from "./valor-do-negocio";
 import {
   deveImportarItens,
   itensDeProdutosRd,
@@ -1466,19 +1466,10 @@ export async function transformRdToObjects(opts?: {
           delete fields.closed_at;
           delete fields.pipeline_id;
         }
-        // O valor único vale mesmo quando o Compass marcou o amount como
-        // manual (reserva do backup ou do ADM). Os outros campos manuais ficam.
-        const base =
-          (existing.provenance as Record<string, string> | null)?.amount === "manual"
-            ? {
-                ...existing,
-                provenance: {
-                  ...((existing.provenance as Record<string, string>) ?? {}),
-                  amount: "rd",
-                },
-              }
-            : existing;
-        const patch = applyWithProvenance(base, fields);
+        // Valor único para todo o resto. Amount manual (restaurado ou editado
+        // no Compass) fica: a releitura não zera de novo.
+        if (amountEhManual(existing.provenance)) delete fields.amount;
+        const patch = applyWithProvenance(existing, fields);
         if (marcarEdicoes) {
           // Só marca: o que diverge do espelho foi mudado aqui.
           const prov = { ...((existing.provenance as Record<string, string>) ?? {}) };
