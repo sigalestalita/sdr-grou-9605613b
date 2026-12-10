@@ -41,7 +41,7 @@ export const listContatos = createServerFn({ method: "GET" })
     let query = supabase
       .from("contacts")
       .select(
-        "id, nome, email, telefone, cargo, analista_pda, company_id, sdr_user_id, created_at",
+        "id, nome, email, telefone, cargo, linkedin_url, analista_pda, company_id, sdr_user_id, created_at",
         {
           count: "exact",
         },

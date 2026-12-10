@@ -1,9 +1,9 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { useQuery, keepPreviousData } from "@tanstack/react-query";
+import { useQuery, useQueryClient, keepPreviousData } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
-import { ChevronLeft, ChevronRight, Search, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, Pencil, Search, X } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -16,6 +16,10 @@ import {
 } from "@/components/crm/list-controls";
 import { listContatos } from "@/lib/contatos.functions";
 import { BotaoMesclar } from "@/components/mescla/mesclar-dialog";
+import {
+  EditarContatoDialog,
+  type ContatoEditavel,
+} from "@/components/comercial/editar-contato-dialog";
 
 export const Route = createFileRoute("/_app/contatos")({
   head: () => ({ meta: [{ title: "Contatos · Compass" }] }),
@@ -49,6 +53,8 @@ function ContatosPage() {
   const [busca, setBusca] = useState("");
   const [pagina, setPagina] = useState(0);
   const [marcados, setMarcados] = useState<Set<string>>(new Set());
+  const [editando, setEditando] = useState<ContatoEditavel | null>(null);
+  const qc = useQueryClient();
 
   const ativa = visoes.views.find((v) => v.id === viewId) ?? null;
   const dirty = ativa
@@ -224,12 +230,13 @@ function ContatosPage() {
                 <th>Telefone</th>
                 <th>Dono</th>
                 <th>Lead</th>
+                <th className="w-8" />
               </tr>
             </thead>
             <tbody>
               {!isLoading && (data?.contatos.length ?? 0) === 0 && (
                 <tr>
-                  <td colSpan={8} className="text-muted-foreground">
+                  <td colSpan={9} className="text-muted-foreground">
                     Nenhum contato nesta visão.
                   </td>
                 </tr>
@@ -289,6 +296,17 @@ function ContatosPage() {
                       <span className="text-muted-foreground">—</span>
                     )}
                   </td>
+                  <td>
+                    <Button
+                      size="icon"
+                      variant="ghost"
+                      className="h-7 w-7"
+                      title="Editar os dados do contato"
+                      onClick={() => setEditando(c)}
+                    >
+                      <Pencil className="h-3.5 w-3.5" />
+                    </Button>
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -322,6 +340,13 @@ function ContatosPage() {
           </div>
         </div>
       </div>
+      {editando && (
+        <EditarContatoDialog
+          contato={editando}
+          onClose={() => setEditando(null)}
+          onSalvo={() => qc.invalidateQueries({ queryKey: ["contatos"] })}
+        />
+      )}
     </div>
   );
 }
