@@ -8,6 +8,8 @@ import {
   cancelarFatura,
   conferirNegocio,
   devolverAoComercial,
+  receberTudo,
+  voltarParaConferir,
   getFaturamentoNegocio,
   listarFilaFaturamento,
   registrarFatura,
@@ -142,6 +144,70 @@ function Fila() {
     queryFn: () => fn(),
   });
   const [aberto, setAberto] = useState<string | null>(null);
+  const [emitirAoAbrir, setEmitirAoAbrir] = useState(false);
+  const [sobre, setSobre] = useState<EtapaFila | null>(null);
+  const [movendo, setMovendo] = useState<string | null>(null);
+  const qc = useQueryClient();
+  const conferirFn = useServerFn(conferirNegocio);
+  const devolverFn = useServerFn(devolverAoComercial);
+  const voltarFn = useServerFn(voltarParaConferir);
+  const receberFn = useServerFn(receberTudo);
+
+  const abrir = (id: string, emitir = false) => {
+    setEmitirAoAbrir(emitir);
+    setAberto(id);
+  };
+
+  /** Arrastar o card: cada coluna é uma ação do faturamento. */
+  const mover = async (i: { id: string; etapa: EtapaFila; nome: string }, para: EtapaFila) => {
+    const de = i.etapa;
+    if (de === para) return;
+    try {
+      setMovendo(i.id);
+      if (para === "a_conferir") {
+        if (!confirm(`Voltar "${i.nome}" para A conferir? A conferência e a pendência saem.`))
+          return;
+        await voltarFn({ data: { dealId: i.id } });
+        toast.success("Voltou para A conferir");
+      } else if (para === "pendencia") {
+        const texto = prompt(
+          `O que falta para faturar "${i.nome}"? O executivo recebe por e-mail e no sino.`,
+        );
+        if (texto === null) return;
+        if (texto.trim().length < 3) return void toast.error("Escreva o que falta.");
+        await devolverFn({ data: { dealId: i.id, texto: texto.trim() } });
+        toast.success("Devolvido ao comercial");
+      } else if (para === "a_faturar") {
+        if (de === "a_receber" || de === "recebido") {
+          toast.error("Já tem nota emitida: para voltar, cancele a nota no card.");
+          return abrir(i.id);
+        }
+        await conferirFn({ data: { dealId: i.id } });
+        toast.success("Conferido: liberado para faturar");
+      } else if (para === "a_receber") {
+        if (de === "recebido") {
+          toast.info("Para voltar a A receber, desmarque o recebimento da parcela no card.");
+          return abrir(i.id);
+        }
+        toast.info("Registre a nota: com ela, o card vai para A receber.");
+        return abrir(i.id, true);
+      } else if (para === "recebido") {
+        if (de !== "a_receber") {
+          toast.error("Primeiro a nota: arraste para A receber e registre a nota.");
+          return;
+        }
+        if (!confirm(`Marcar todas as parcelas em aberto de "${i.nome}" como recebidas hoje?`))
+          return;
+        const r = await receberFn({ data: { dealId: i.id, pagoEm: hojeIso() } });
+        toast.success(`${r.parcelas} parcela(s) recebida(s)`);
+      }
+      qc.invalidateQueries({ queryKey: ["faturamento"] });
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Não foi possível mover");
+    } finally {
+      setMovendo(null);
+    }
+  };
 
   if (isLoading) return <p className="text-[13px] text-muted-foreground">Carregando…</p>;
   if (error)
@@ -161,7 +227,7 @@ function Fila() {
         <TabelaDoQuadro
           linhas={itens}
           vazio="Nada na fila."
-          onAbrir={(i) => setAberto(i.id)}
+          onAbrir={(i) => abrir(i.id)}
           colunas={[
             { id: "empresa", titulo: "Empresa", valor: (i) => i.empresa?.nome ?? i.nome },
             { id: "negocio", titulo: "Negócio", valor: (i) => i.nome },
@@ -185,7 +251,24 @@ function Fila() {
             const col = itens.filter((i) => i.etapa === e.v);
             const total = col.reduce((s, i) => s + (e.v === "a_receber" ? i.aReceber : i.valor), 0);
             return (
-              <section key={e.v} className="surface-panel flex min-h-[200px] flex-col p-3">
+              <section
+                key={e.v}
+                className={`surface-panel flex min-h-[200px] flex-col p-3 transition-colors ${sobre === e.v ? "ring-2 ring-primary/50" : ""}`}
+                onDragOver={(ev) => {
+                  ev.preventDefault();
+                  if (sobre !== e.v) setSobre(e.v);
+                }}
+                onDragLeave={(ev) => {
+                  if (!ev.currentTarget.contains(ev.relatedTarget as Node | null)) setSobre(null);
+                }}
+                onDrop={(ev) => {
+                  ev.preventDefault();
+                  setSobre(null);
+                  const id = ev.dataTransfer.getData("text/plain");
+                  const item = itens.find((x) => x.id === id);
+                  if (item) void mover(item, e.v);
+                }}
+              >
                 <div className="mb-2">
                   <p className="flex items-center justify-between text-[13px] font-medium">
                     {e.l}
@@ -201,8 +284,14 @@ function Fila() {
                     <button
                       key={i.id}
                       type="button"
-                      onClick={() => setAberto(i.id)}
-                      className="w-full rounded-md border bg-background p-2 text-left text-[12px] transition-colors hover:border-primary/50"
+                      draggable
+                      onDragStart={(ev) => {
+                        ev.dataTransfer.setData("text/plain", i.id);
+                        ev.dataTransfer.effectAllowed = "move";
+                      }}
+                      onClick={() => abrir(i.id)}
+                      title="Clique para abrir; arraste para outra etapa"
+                      className={`w-full cursor-grab rounded-md border bg-background p-2 text-left text-[12px] transition-colors hover:border-primary/50 active:cursor-grabbing ${movendo === i.id ? "opacity-50" : ""}`}
                     >
                       <p className="truncate font-medium">{i.empresa?.nome ?? i.nome}</p>
                       <p className="truncate text-muted-foreground">{i.nome}</p>
@@ -281,7 +370,16 @@ function Fila() {
           })}
         </div>
       )}
-      {aberto && <NegocioDialog dealId={aberto} onClose={() => setAberto(null)} />}
+      {aberto && (
+        <NegocioDialog
+          dealId={aberto}
+          emitir={emitirAoAbrir}
+          onClose={() => {
+            setAberto(null);
+            setEmitirAoAbrir(false);
+          }}
+        />
+      )}
     </>
   );
 }
@@ -295,7 +393,16 @@ function Campo({ rotulo, valor }: { rotulo: string; valor: React.ReactNode }) {
   );
 }
 
-function NegocioDialog({ dealId, onClose }: { dealId: string; onClose: () => void }) {
+function NegocioDialog({
+  dealId,
+  onClose,
+  emitir = false,
+}: {
+  dealId: string;
+  onClose: () => void;
+  /** Abre já no registro da nota (arrastou o card para "A receber"). */
+  emitir?: boolean;
+}) {
   const qc = useQueryClient();
   const fn = useServerFn(getFaturamentoNegocio);
   const conferirFn = useServerFn(conferirNegocio);
@@ -308,7 +415,7 @@ function NegocioDialog({ dealId, onClose }: { dealId: string; onClose: () => voi
   });
   const [devolvendo, setDevolvendo] = useState(false);
   const [textoPendencia, setTextoPendencia] = useState("");
-  const [emitindo, setEmitindo] = useState(false);
+  const [emitindo, setEmitindo] = useState(emitir);
 
   const recarrega = () => qc.invalidateQueries({ queryKey: ["faturamento"] });
   const useMut = <T,>(f: (v: T) => Promise<unknown>, msg: string) =>

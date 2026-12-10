@@ -439,6 +439,87 @@ export const conferirNegocio = createServerFn({ method: "POST" })
   });
 
 /**
+ * Volta o negócio para "A conferir" (arrastar no quadro): desfaz a conferência
+ * e a pendência. Não vale para o que já tem nota emitida.
+ */
+export const voltarParaConferir = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => z.object({ dealId: z.string().uuid() }).parse(d))
+  .handler(async ({ data, context }) => {
+    const db = solto(context.supabase);
+    await exigeFaturamento(db, context.userId);
+    const [{ data: deal }, { count }] = await Promise.all([
+      db.from("deals").select("ca_nf_status").eq("id", data.dealId).maybeSingle(),
+      db
+        .from("faturas")
+        .select("id", { count: "exact", head: true })
+        .eq("deal_id", data.dealId)
+        .eq("status", "emitida"),
+    ]);
+    const ca = (deal as { ca_nf_status: string | null } | null)?.ca_nf_status;
+    if ((count ?? 0) > 0 || ca === "EMITIDA" || ca === "PARCIAL")
+      throw new Error("Já tem nota emitida: cancele a nota antes de voltar para A conferir.");
+    const { error } = await db
+      .from("deals")
+      .update({
+        adm_checked_at: null,
+        adm_checked_by: null,
+        adm_pendencia: null,
+        adm_pendencia_em: null,
+      })
+      .eq("id", data.dealId);
+    if (error) throw new Error(error.message);
+    await registrarNoHistorico(
+      db,
+      data.dealId,
+      context.userId,
+      "ADM voltou o faturamento para A conferir.",
+    );
+    return { ok: true };
+  });
+
+/**
+ * Marca como recebidas todas as parcelas em aberto das notas do negócio
+ * (arrastar para "Recebido"). Notas da Conta Azul recebem pela própria Conta Azul.
+ */
+export const receberTudo = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) =>
+    z.object({ dealId: z.string().uuid(), pagoEm: z.string().date() }).parse(d),
+  )
+  .handler(async ({ data, context }) => {
+    const db = solto(context.supabase);
+    await exigeFaturamento(db, context.userId);
+    const { data: fats } = await db
+      .from("faturas")
+      .select("id, fatura_parcelas(id, pago_em)")
+      .eq("deal_id", data.dealId)
+      .eq("status", "emitida");
+    const abertas = (
+      (fats ?? []) as Array<{ fatura_parcelas: Array<{ id: string; pago_em: string | null }> }>
+    )
+      .flatMap((f) => f.fatura_parcelas)
+      .filter((p) => !p.pago_em)
+      .map((p) => p.id);
+    if (abertas.length === 0)
+      throw new Error(
+        "Não há parcelas em aberto registradas no Compass (se a nota é da Conta Azul, o recebimento vem de lá).",
+      );
+    const { error } = await db
+      .from("fatura_parcelas")
+      .update({ pago_em: data.pagoEm })
+      .in("id", abertas);
+    if (error) throw new Error(error.message);
+    await registrarNoHistorico(
+      db,
+      data.dealId,
+      context.userId,
+      `ADM marcou ${abertas.length} parcela(s) como recebida(s) em ${data.pagoEm.split("-").reverse().join("/")}.`,
+    );
+    return { ok: true, parcelas: abertas.length };
+  });
+
+/**
  * Falta informação: devolve ao comercial com o que falta. Fica no negócio e
  * no histórico, em vez de voltar por e-mail.
  */
