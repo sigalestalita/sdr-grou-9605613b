@@ -172,7 +172,8 @@ export function formatar(v: number | null, formato: Formato) {
     return v.toLocaleString("pt-BR", {
       style: "currency",
       currency: "BRL",
-      maximumFractionDigits: 0,
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
     });
   if (formato === "percentual")
     return `${v.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%`;

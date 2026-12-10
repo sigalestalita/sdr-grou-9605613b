@@ -27,7 +27,12 @@ export const Route = createFileRoute("/_app/cs-consultorias")({
 });
 
 const moeda = (v: number) =>
-  v.toLocaleString("pt-BR", { style: "currency", currency: "BRL", maximumFractionDigits: 0 });
+  v.toLocaleString("pt-BR", {
+    style: "currency",
+    currency: "BRL",
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
 
 type Dados = Awaited<ReturnType<typeof listCsConsultorias>>;
 type Linha = Dados["linhas"][number];

@@ -23,7 +23,12 @@ const STATUS_LABEL: Record<string, string> = {
 };
 
 const moeda = (v: number) =>
-  v.toLocaleString("pt-BR", { style: "currency", currency: "BRL", maximumFractionDigits: 0 });
+  v.toLocaleString("pt-BR", {
+    style: "currency",
+    currency: "BRL",
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
 
 /**
  * O analista de CS sinaliza a oportunidade que viu na carteira. A sinalização

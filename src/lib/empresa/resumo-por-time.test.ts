@@ -115,7 +115,7 @@ describe("resumo da conta por time", () => {
     expect(a.comercial).toEqual(["1 proposta sem resposta há mais de 7 dias"]);
     expect(a.cs).toEqual(["Sinaleira vermelho", "1 ticket aberto", "Renovação em 22 dias"]);
     expect(a.adm).toHaveLength(1);
-    expect(a.adm[0]).toMatch(/^1 parcela vencida \(R\$\s?1\.500\)$/);
+    expect(a.adm[0]).toMatch(/^1 parcela vencida \(R\$\s?1\.500,00\)$/);
     expect(a.trainers).toEqual(["1 sessão passada sem registro"]);
   });
 

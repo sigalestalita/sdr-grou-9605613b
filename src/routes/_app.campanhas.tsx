@@ -21,7 +21,7 @@ export const Route = createFileRoute("/_app/campanhas")({
   component: CampanhasPage,
 });
 
-const brl = (v: number | null | undefined, casas = 0) =>
+const brl = (v: number | null | undefined, casas = 2) =>
   v == null
     ? "—"
     : v.toLocaleString("pt-BR", {
