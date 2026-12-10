@@ -213,6 +213,7 @@ export function PropostasDoNegocio({
       {gerando && (
         <GerarPropostaDialog
           dealId={dealId}
+          abertas={lista.filter((p) => ["rascunho", "enviada", "visualizada"].includes(p.status))}
           onClose={() => {
             setGerando(false);
             if (veioDeNovaProposta.current) {
@@ -805,9 +806,12 @@ function GerarPropostaDialog({
   dealId,
   onClose,
   editar,
+  abertas = [],
 }: {
   dealId: string;
   onClose: () => void;
+  /** Propostas do negócio ainda sem resposta: a nova substitui ou convive com elas. */
+  abertas?: PropostaLista[];
   /** Editar esta proposta (mesmo número e link) em vez de gerar uma nova versão. */
   editar?: PropostaLista;
 }) {
@@ -829,7 +833,11 @@ function GerarPropostaDialog({
   // Só slides: mostrar os valores dos itens no fim, depois dos slides.
   const [valoresNoFim, setValoresNoFim] = useState(false);
   const comItens = !soApresentacao || valoresNoFim;
-  const [manterAnteriores, setManterAnteriores] = useState(false);
+  // Com proposta em aberto no negócio, a pessoa escolhe: substitui ou é outra proposta.
+  const [anteriores, setAnteriores] = useState<"substituir" | "manter" | null>(null);
+  const manterAnteriores = anteriores === "manter";
+  const precisaEscolher = !editar && abertas.length > 0;
+  const numerosAbertas = abertas.map((p) => `nº ${p.numero}`).join(", ");
   // Texto próprio desta proposta (vazio = o do modelo principal).
   const [introTexto, setIntroTexto] = useState("");
   const [condTexto, setCondTexto] = useState("");
@@ -988,17 +996,19 @@ function GerarPropostaDialog({
 
   // Por que o botão não gera (aparece ao lado dele).
   const faltaParaGerar =
-    !itens.linhas.some((l) => l.nome.trim()) && comItens
-      ? soApresentacao
-        ? "Adicione os itens ou desmarque “Mostrar os valores no fim”"
-        : "Adicione um item ou marque “Só a apresentação em slides”"
-      : modelos.length === 0 && !soApresentacao
-        ? "Escolha ao menos um modelo de proposta"
-        : soApresentacao &&
-            !editar?.conteudo.apresentacao &&
-            (modoAp === "acervo" ? !apAcervo : !pdf)
-          ? "Escolha os slides da apresentação (e clique em “Usar estes slides”)"
-          : null;
+    precisaEscolher && !anteriores
+      ? `Escolha se esta substitui a ${numerosAbertas} ou é outra proposta`
+      : !itens.linhas.some((l) => l.nome.trim()) && comItens
+        ? soApresentacao
+          ? "Adicione os itens ou desmarque “Mostrar os valores no fim”"
+          : "Adicione um item ou marque “Só a apresentação em slides”"
+        : modelos.length === 0 && !soApresentacao
+          ? "Escolha ao menos um modelo de proposta"
+          : soApresentacao &&
+              !editar?.conteudo.apresentacao &&
+              (modoAp === "acervo" ? !apAcervo : !pdf)
+            ? "Escolha os slides da apresentação (e clique em “Usar estes slides”)"
+            : null;
 
   const alterna = (id: string) =>
     setModelos((m) => (m.includes(id) ? m.filter((x) => x !== id) : [...m, id]));
@@ -1104,23 +1114,46 @@ function GerarPropostaDialog({
                 )}
               </>
             )}
-            {!editar && (basear.data?.length ?? 0) > 0 && (
-              <label className="flex items-start gap-2 rounded-md border border-dashed px-3 py-2 text-[13px]">
-                <input
-                  type="checkbox"
-                  className="mt-0.5"
-                  checked={manterAnteriores}
-                  onChange={(e) => setManterAnteriores(e.target.checked)}
-                />
-                <span>
-                  Proposta alternativa: manter as outras deste negócio valendo
-                  <span className="block text-[11px] text-muted-foreground">
-                    Para mandar duas propostas separadas ao mesmo cliente (ex.: uma de Licença PDA e
-                    outra de Assessment). Sem marcar, esta substitui as que ainda não foram
-                    respondidas.
+            {precisaEscolher && (
+              <fieldset
+                className={`space-y-1.5 rounded-md border px-3 py-2 text-[13px] ${anteriores ? "" : "border-amber-400 bg-amber-50 dark:bg-amber-950/30"}`}
+              >
+                <legend className="px-1 text-[12px] font-semibold">
+                  Este negócio já tem {abertas.length > 1 ? "as propostas" : "a proposta"}{" "}
+                  {numerosAbertas} em aberto. Esta nova…
+                </legend>
+                <label className="flex items-start gap-2">
+                  <input
+                    type="radio"
+                    name="anteriores"
+                    className="mt-0.5"
+                    checked={anteriores === "substituir"}
+                    onChange={() => setAnteriores("substituir")}
+                  />
+                  <span>
+                    Substitui {abertas.length > 1 ? "as anteriores" : `a ${numerosAbertas}`}
+                    <span className="block text-[11px] text-muted-foreground">
+                      É uma correção ou versão nova: o link antigo avisa que não vale mais.
+                    </span>
                   </span>
-                </span>
-              </label>
+                </label>
+                <label className="flex items-start gap-2">
+                  <input
+                    type="radio"
+                    name="anteriores"
+                    className="mt-0.5"
+                    checked={anteriores === "manter"}
+                    onChange={() => setAnteriores("manter")}
+                  />
+                  <span>
+                    É outra proposta: manter as duas valendo
+                    <span className="block text-[11px] text-muted-foreground">
+                      Para mandar opções separadas ao mesmo cliente (ex.: Licença PDA e Assessment).
+                      O cliente pode aceitar qualquer uma.
+                    </span>
+                  </span>
+                </label>
+              </fieldset>
             )}
             {calculando && (
               <CalculadoraImpostos
