@@ -14,6 +14,7 @@ import {
   serieNoPeriodo,
 } from "@/lib/comercial/periodo-analise";
 import { mesDe, type Meta, type Realizado } from "@/lib/comercial/metas";
+import { acrescentarPorId } from "@/lib/comercial/pagina";
 
 /*
  * Módulo Comercial — leitura dos negócios, do funil e das metas.
@@ -82,6 +83,7 @@ async function todosOsNegocios(
   filtros: { de: Date; ate: Date },
 ): Promise<DealRow[]> {
   const out: DealRow[] = [];
+  const vistos = new Set<string>();
   // Traz o que foi criado, mexido ou fechado na janela, mais o que segue aberto.
   for (let page = 0; page < 40; page++) {
     const { data, error } = await supabase
@@ -92,6 +94,7 @@ async function todosOsNegocios(
         `status.eq.open,created_at.gte.${filtros.de.toISOString()},closed_at.gte.${filtros.de.toISOString()}`,
       )
       .order("created_at", { ascending: false })
+      .order("id", { ascending: true })
       .range(page * PAGE, page * PAGE + PAGE - 1);
     if (error) throw new Error(error.message);
     // O executivo do negócio é o da reunião ou, sem ele, o dono (vindo do RD).
@@ -99,7 +102,7 @@ async function todosOsNegocios(
       ...d,
       executivo_user_id: responsavelDoNegocio(d),
     }));
-    out.push(...rows);
+    acrescentarPorId(out, vistos, rows);
     if (rows.length < PAGE) break;
   }
   return out;
@@ -695,6 +698,11 @@ const COLS_BASE =
  * Busca os negócios tolerando a migration ainda não aplicada. Se as colunas
  * novas não existirem, repete a consulta só com as antigas — assim a análise
  * roda sobre o histórico que já veio do RD, sem esperar o SQL.
+ *
+ * Ordem created_at + id: a carga de nov/2026 deixou dezenas de negócios com
+ * o mesmo created_at, e a página de 1.000 cortava o empate (lia 14.106 e
+ * ficava com 14.063). Negócio absorvido numa mescla não entra — o valor já
+ * está no que ficou.
  */
 async function negociosParaAnalise(
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -703,18 +711,21 @@ async function negociosParaAnalise(
 ): Promise<{ linhas: Array<Record<string, unknown>>; temColunasNovas: boolean }> {
   const buscar = async (cols: string) => {
     const out: Array<Record<string, unknown>> = [];
+    const vistos = new Set<string>();
     for (let page = 0; page < 30; page++) {
       const { data, error } = await supabase
         .from("deals")
         .select(cols)
+        .is("absorvido_por", null)
         .or(
           `status.eq.open,created_at.gte.${desde.toISOString()},closed_at.gte.${desde.toISOString()}`,
         )
         .order("created_at", { ascending: false })
+        .order("id", { ascending: true })
         .range(page * PAGE, page * PAGE + PAGE - 1);
       if (error) throw new Error(error.message);
       const rows = (data ?? []) as Array<Record<string, unknown>>;
-      out.push(...rows);
+      acrescentarPorId(out, vistos, rows);
       if (rows.length < PAGE) break;
     }
     return out;

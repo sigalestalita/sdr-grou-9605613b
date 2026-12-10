@@ -108,6 +108,7 @@ async function idsDeConsultoria(db: SupabaseClient): Promise<Set<string>> {
       .from("companies")
       .select("id")
       .eq("tipo_lead", "consultoria")
+      .order("id", { ascending: true })
       .range(page * PAGE, page * PAGE + PAGE - 1);
     if (error) throw new Error(error.message);
     const rows = (data ?? []) as Array<{ id: string }>;
@@ -120,6 +121,7 @@ async function idsDeConsultoria(db: SupabaseClient): Promise<Set<string>> {
       .from("cs_clients")
       .select("client_uid, company_id")
       .eq("tipo_lead", "consultoria")
+      .order("client_uid", { ascending: true })
       .range(page * PAGE, page * PAGE + PAGE - 1);
     if (error) throw new Error(error.message);
     const rows = (data ?? []) as Array<{ client_uid: string | null; company_id: string | null }>;
@@ -192,8 +194,9 @@ export const getPrevisao = createServerFn({ method: "GET" })
               .eq("status", "open")
               .eq("exemplo", false)
               .is("congelado_ate", null)
+              .is("absorvido_por", null)
               .in("pipeline_id", pipeIds)
-              .order("id")
+              .order("id", { ascending: true })
               .range(de, ate),
           )
         : Promise.resolve([] as LinhaDeal[]),
@@ -204,9 +207,10 @@ export const getPrevisao = createServerFn({ method: "GET" })
               .select(cols)
               .eq("status", "won")
               .eq("exemplo", false)
+              .is("absorvido_por", null)
               .in("pipeline_id", pipeIds)
               .or(`ordem_compra_em.gte.${inicio},closed_at.gte.${inicio}`)
-              .order("id")
+              .order("id", { ascending: true })
               .range(de, ate),
           )
         : Promise.resolve([] as LinhaDeal[]),
