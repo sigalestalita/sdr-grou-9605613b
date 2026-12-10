@@ -26,7 +26,12 @@ import { CompartilharResultados } from "@/components/marketing/compartilhar-resu
 const pct = (n: number, d: number) => `${(taxa(n, d) * 100).toFixed(1).replace(".", ",")}%`;
 const num = (v: number) => v.toLocaleString("pt-BR");
 const brl = (v: number) =>
-  v.toLocaleString("pt-BR", { style: "currency", currency: "BRL", maximumFractionDigits: 0 });
+  v.toLocaleString("pt-BR", {
+    style: "currency",
+    currency: "BRL",
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
 type Email = {
   campanha_id: string;
   nome: string;
@@ -509,7 +514,11 @@ export function ResultadosDoPlano({
     <div className="space-y-8">
       {data.emails.length + data.whatsapp.length > 0 && (
         <div className="flex justify-end">
-          <CompartilharResultados tipo="plano" titulo={nome ?? "Resultados da campanha"} plano_id={id} />
+          <CompartilharResultados
+            tipo="plano"
+            titulo={nome ?? "Resultados da campanha"}
+            plano_id={id}
+          />
         </div>
       )}
       {!publicado && (

@@ -43,7 +43,12 @@ export type Cartao = {
 
 const DIA = 86400000;
 export const brl = (v: number) =>
-  v.toLocaleString("pt-BR", { style: "currency", currency: "BRL", maximumFractionDigits: 0 });
+  v.toLocaleString("pt-BR", {
+    style: "currency",
+    currency: "BRL",
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
 const dias = (iso: string, agora: number) => Math.floor((agora - Date.parse(iso)) / DIA);
 
 /* ------------------------------------------------------------------ */

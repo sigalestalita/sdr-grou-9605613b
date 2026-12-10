@@ -5,8 +5,8 @@ describe("valores do contrato", () => {
   it("empresa sem negócios: os dois totais são R$ 0", () => {
     const t = valoresDoContrato([]);
     expect(t).toEqual({ vendido: 0, propostas: 0 });
-    expect(formatarValorContrato(t.vendido)).toBe("R$ 0");
-    expect(formatarValorContrato(t.propostas)).toBe("R$ 0");
+    expect(formatarValorContrato(t.vendido)).toBe("R$ 0,00");
+    expect(formatarValorContrato(t.propostas)).toBe("R$ 0,00");
   });
 
   it("vendido soma só ganhos com valor; propostas soma todos os status", () => {
@@ -22,8 +22,8 @@ describe("valores do contrato", () => {
     ]);
     expect(t.vendido).toBe(12_500.5);
     expect(t.propostas).toBe(18_000.5);
-    expect(formatarValorContrato(t.vendido)).toBe("R$ 12.500,5");
-    expect(formatarValorContrato(t.propostas)).toBe("R$ 18.000,5");
+    expect(formatarValorContrato(t.vendido)).toBe("R$ 12.500,50");
+    expect(formatarValorContrato(t.propostas)).toBe("R$ 18.000,50");
   });
 
   it("aceita o amount numérico que o banco devolve como texto", () => {

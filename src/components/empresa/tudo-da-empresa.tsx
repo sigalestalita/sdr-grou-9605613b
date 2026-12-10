@@ -24,7 +24,12 @@ import { ReunioesAnalisadas } from "@/components/reunioes-analisadas";
 const brl = (v: number | null | undefined) =>
   v == null
     ? "—"
-    : v.toLocaleString("pt-BR", { style: "currency", currency: "BRL", maximumFractionDigits: 0 });
+    : v.toLocaleString("pt-BR", {
+        style: "currency",
+        currency: "BRL",
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2,
+      });
 const data = (iso: string | null | undefined) =>
   iso ? new Date(iso).toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" }) : "—";
 

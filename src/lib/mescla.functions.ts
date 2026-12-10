@@ -220,7 +220,13 @@ export const buscarParaMesclar = createServerFn({ method: "GET" })
       return {
         id: String(r.id),
         nome: String(r.nome ?? "Sem nome"),
-        detalhe: [empresa, r.status, valor > 0 ? `R$ ${valor.toLocaleString("pt-BR")}` : null]
+        detalhe: [
+          empresa,
+          r.status,
+          valor > 0
+            ? `R$ ${valor.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+            : null,
+        ]
           .filter(Boolean)
           .join(" · "),
       };

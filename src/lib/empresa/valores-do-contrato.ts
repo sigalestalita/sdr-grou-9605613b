@@ -54,9 +54,9 @@ export function valoresDoContrato(negocios: readonly NegocioDoContrato[]): Valor
 
 /**
  * Mesmo texto que o card já usava no Aporte: prefixo "R$" e o número em pt-BR
- * (R$ 0, R$ 1.250,5).
+ * (R$ 0,00, R$ 1.250,50).
  */
 export function formatarValorContrato(v: number): string {
   const n = Number.isFinite(v) ? v : 0;
-  return `R$ ${n.toLocaleString("pt-BR")}`;
+  return `R$ ${n.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }

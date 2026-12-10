@@ -24,47 +24,53 @@ type Dados = Extract<Resp, { precisa_senha: false }>;
 type R = Dados["relatorio"];
 type Marca = "grou" | "lumi" | "neutra";
 
-const MARCAS: Record<Marca, { nome: string; vars: CSSProperties; fonte: string; rodape: string }> = {
-  grou: {
-    nome: "Grou",
-    fonte: "'DM Sans', system-ui, sans-serif",
-    rodape: "Relatório gerado pelo Compass, da Grou.",
-    vars: {
-      "--m-tinta": "oklch(0.219 0.11 266.6)",
-      "--m-forte": "oklch(0.284 0.141 266.5)",
-      "--m-destaque": "oklch(0.671 0.086 185.5)",
-      "--m-suave": "oklch(0.219 0.11 266.6 / 0.06)",
-    } as CSSProperties,
-  },
-  lumi: {
-    nome: "o Lumi",
-    fonte: "'Figtree', 'DM Sans', system-ui, sans-serif",
-    rodape: "Relatório de campanha do Lumi, by Grou.",
-    vars: {
-      "--m-tinta": "#0B2A63",
-      "--m-forte": "#0E398D",
-      "--m-destaque": "#5FB82A",
-      "--m-suave": "rgba(14,57,141,0.06)",
-    } as CSSProperties,
-  },
-  neutra: {
-    nome: "",
-    fonte: "system-ui, -apple-system, 'Segoe UI', sans-serif",
-    rodape: "",
-    vars: {
-      "--m-tinta": "#1f2937",
-      "--m-forte": "#374151",
-      "--m-destaque": "#2563eb",
-      "--m-suave": "rgba(31,41,55,0.05)",
-    } as CSSProperties,
-  },
-};
+const MARCAS: Record<Marca, { nome: string; vars: CSSProperties; fonte: string; rodape: string }> =
+  {
+    grou: {
+      nome: "Grou",
+      fonte: "'DM Sans', system-ui, sans-serif",
+      rodape: "Relatório gerado pelo Compass, da Grou.",
+      vars: {
+        "--m-tinta": "oklch(0.219 0.11 266.6)",
+        "--m-forte": "oklch(0.284 0.141 266.5)",
+        "--m-destaque": "oklch(0.671 0.086 185.5)",
+        "--m-suave": "oklch(0.219 0.11 266.6 / 0.06)",
+      } as CSSProperties,
+    },
+    lumi: {
+      nome: "o Lumi",
+      fonte: "'Figtree', 'DM Sans', system-ui, sans-serif",
+      rodape: "Relatório de campanha do Lumi, by Grou.",
+      vars: {
+        "--m-tinta": "#0B2A63",
+        "--m-forte": "#0E398D",
+        "--m-destaque": "#5FB82A",
+        "--m-suave": "rgba(14,57,141,0.06)",
+      } as CSSProperties,
+    },
+    neutra: {
+      nome: "",
+      fonte: "system-ui, -apple-system, 'Segoe UI', sans-serif",
+      rodape: "",
+      vars: {
+        "--m-tinta": "#1f2937",
+        "--m-forte": "#374151",
+        "--m-destaque": "#2563eb",
+        "--m-suave": "rgba(31,41,55,0.05)",
+      } as CSSProperties,
+    },
+  };
 
 const num = (v: number) => v.toLocaleString("pt-BR");
 const pct = (v: number) =>
   `${(v * 100).toLocaleString("pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: 1 })}%`;
 const brl = (v: number) =>
-  v.toLocaleString("pt-BR", { style: "currency", currency: "BRL", maximumFractionDigits: 0 });
+  v.toLocaleString("pt-BR", {
+    style: "currency",
+    currency: "BRL",
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
 const dataHora = (s: string | null) =>
   s
     ? new Date(s).toLocaleString("pt-BR", {
@@ -166,7 +172,15 @@ function Tela({ marca, children }: { marca: Marca; children: ReactNode }) {
   );
 }
 
-function Cartao({ titulo, children, nota }: { titulo: string; children: ReactNode; nota?: string }) {
+function Cartao({
+  titulo,
+  children,
+  nota,
+}: {
+  titulo: string;
+  children: ReactNode;
+  nota?: string;
+}) {
   return (
     <section className="break-inside-avoid rounded-xl border border-[#e5e7eb] bg-white p-5">
       <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-[var(--m-forte)]">
@@ -286,7 +300,10 @@ function Conteudo({
                       ["Clique", x.clique],
                     ] as const
                   ).map(([rot, tt]) => (
-                    <div key={`${x.b}-${rot}`} className="rounded-lg bg-[var(--m-suave)] p-3 text-sm">
+                    <div
+                      key={`${x.b}-${rot}`}
+                      className="rounded-lg bg-[var(--m-suave)] p-3 text-sm"
+                    >
                       <div className="text-xs text-[#6b7280]">
                         Teste A/B · {rot}: {nomeCurto(x.a)} × {nomeCurto(x.b)}
                       </div>
@@ -323,7 +340,10 @@ function Conteudo({
                         <span className="min-w-0 truncate">
                           {l.rotulo}
                           {r.emails.length > 1 && (
-                            <span className="text-xs text-[#6b7280]"> · {nomeCampanha(l.campanha_id)}</span>
+                            <span className="text-xs text-[#6b7280]">
+                              {" "}
+                              · {nomeCampanha(l.campanha_id)}
+                            </span>
                           )}
                         </span>
                         <span className="shrink-0 tabular-nums">{num(l.pessoas)} pessoas</span>
@@ -354,7 +374,11 @@ function Conteudo({
                 <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
                   <Kpi rotulo="Enviadas" valor={num(w.enviados)} />
                   <Kpi rotulo="Entregues" valor={num(w.entregues)} />
-                  <Kpi rotulo="Lidas" valor={num(w.lidos)} sub={pct(w.entregues ? w.lidos / w.entregues : 0)} />
+                  <Kpi
+                    rotulo="Lidas"
+                    valor={num(w.lidos)}
+                    sub={pct(w.entregues ? w.lidos / w.entregues : 0)}
+                  />
                   <Kpi rotulo="Respostas" valor={num(w.respostas)} />
                 </div>
                 {w.botoes.length > 0 && (
@@ -378,7 +402,11 @@ function Conteudo({
             <Kpi rotulo="Negócios" valor={num(r.funil.negocios)} />
             <Kpi rotulo="Reuniões" valor={num(r.funil.reunioes)} />
             <Kpi rotulo="Propostas" valor={num(r.funil.propostas)} />
-            <Kpi rotulo="Ganhos" valor={num(r.funil.ganhos)} sub={r.funil.valor ? brl(r.funil.valor) : undefined} />
+            <Kpi
+              rotulo="Ganhos"
+              valor={num(r.funil.ganhos)}
+              sub={r.funil.valor ? brl(r.funil.valor) : undefined}
+            />
           </div>
         </Cartao>
       )}
@@ -387,7 +415,10 @@ function Conteudo({
         <Cartao titulo="Dia a dia">
           <div className="space-y-1 text-xs">
             {r.dias.map((d) => (
-              <div key={d.dia} className="grid grid-cols-[52px_minmax(0,1fr)] items-center gap-2 sm:grid-cols-[52px_minmax(0,1fr)_260px]">
+              <div
+                key={d.dia}
+                className="grid grid-cols-[52px_minmax(0,1fr)] items-center gap-2 sm:grid-cols-[52px_minmax(0,1fr)_260px]"
+              >
                 <span>{d.dia.split("-").reverse().slice(0, 2).join("/")}</span>
                 <div className="h-2 rounded-full bg-[#eef0f3]">
                   <div
@@ -457,16 +488,35 @@ function Horas({ horas }: { horas: R["horas"] }) {
   const larg = 100 / Math.max(horas.length, 12);
   return (
     <div className="overflow-x-auto">
-      <svg viewBox="0 0 100 40" preserveAspectRatio="none" className="h-40 w-full min-w-[480px]" role="img" aria-label="Aberturas e cliques por hora">
+      <svg
+        viewBox="0 0 100 40"
+        preserveAspectRatio="none"
+        className="h-40 w-full min-w-[480px]"
+        role="img"
+        aria-label="Aberturas e cliques por hora"
+      >
         {horas.map((h, i) => {
           const ha = (h.aberturas / max) * 38;
           const hc = (h.cliques / max) * 38;
           return (
             <g key={h.hora}>
-              <rect x={i * larg + larg * 0.1} y={40 - ha} width={larg * 0.8} height={ha} fill="var(--m-forte)">
+              <rect
+                x={i * larg + larg * 0.1}
+                y={40 - ha}
+                width={larg * 0.8}
+                height={ha}
+                fill="var(--m-forte)"
+              >
                 <title>{`${dataHora(h.hora)}: ${h.aberturas} abriram, ${h.cliques} clicaram`}</title>
               </rect>
-              <rect x={i * larg + larg * 0.25} y={40 - hc} width={larg * 0.5} height={hc} fill="var(--m-destaque)" opacity={0.85} />
+              <rect
+                x={i * larg + larg * 0.25}
+                y={40 - hc}
+                width={larg * 0.5}
+                height={hc}
+                fill="var(--m-destaque)"
+                opacity={0.85}
+              />
             </g>
           );
         })}

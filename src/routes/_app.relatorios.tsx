@@ -533,9 +533,7 @@ type Res = NonNullable<Awaited<ReturnType<typeof rodarRelatorio>>>;
 type Linha = Res["linhas"][number];
 
 const compacto = (v: unknown) =>
-  typeof v === "number"
-    ? v.toLocaleString("pt-BR", { notation: "compact", maximumFractionDigits: 1 })
-    : String(v ?? "");
+  typeof v === "number" ? v.toLocaleString("pt-BR", { maximumFractionDigits: 2 }) : String(v ?? "");
 const encurtar = (t: unknown, n = 34) => {
   const s = String(t ?? "");
   return s.length > n ? `${s.slice(0, n - 1)}…` : s;

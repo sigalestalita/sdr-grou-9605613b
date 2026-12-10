@@ -37,7 +37,8 @@ const brl = (v: unknown) =>
     : Number(v).toLocaleString("pt-BR", {
         style: "currency",
         currency: "BRL",
-        maximumFractionDigits: 0,
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2,
       });
 const dataBr = (v: unknown) =>
   v ? new Date(`${String(v).slice(0, 10)}T12:00:00`).toLocaleDateString("pt-BR") : "";
@@ -720,41 +721,35 @@ async function executar(
           if (!donos.clientUid) throw new Error("A empresa não possui uma ficha ativa do CS.");
           const { ajustarDataDaTarefa } = await import("@/lib/cs/agenda-tarefas.server");
           const vencimento = await ajustarDataDaTarefa(admin, dono, prazo);
-          const { error } = await admin
-            .from("cs_tasks")
-            .insert({
-              client_uid: donos.clientUid,
-              owner_id: dono,
-              title: titulo,
-              notes: p.instrucao ?? null,
-              task_type: "outro",
-              due_at: vencimento.iso,
-              status: "pendente",
-              source: "automacao",
-              source_ref: automacaoId,
-            });
+          const { error } = await admin.from("cs_tasks").insert({
+            client_uid: donos.clientUid,
+            owner_id: dono,
+            title: titulo,
+            notes: p.instrucao ?? null,
+            task_type: "outro",
+            due_at: vencimento.iso,
+            status: "pendente",
+            source: "automacao",
+            source_ref: automacaoId,
+          });
           if (error) throw new Error(error.message);
         } else {
-          const { error } = await admin
-            .from("company_activities")
-            .insert({
-              company_id: r.companyId,
-              author_id: dono,
-              tipo: "tarefa",
-              descricao: `${titulo}\n${p.instrucao ?? ""}\nPrazo: ${prazo}`,
-              occurred_at: prazo,
-            });
+          const { error } = await admin.from("company_activities").insert({
+            company_id: r.companyId,
+            author_id: dono,
+            tipo: "tarefa",
+            descricao: `${titulo}\n${p.instrucao ?? ""}\nPrazo: ${prazo}`,
+            occurred_at: prazo,
+          });
           if (error) throw new Error(error.message);
         }
-        const { error } = await admin
-          .from("notificacoes")
-          .insert({
-            user_id: dono,
-            tipo: "automacao",
-            titulo: `Tarefa: ${titulo}`.slice(0, 200),
-            corpo: p.instrucao ?? null,
-            link: `/empresas/${r.companyId}`,
-          });
+        const { error } = await admin.from("notificacoes").insert({
+          user_id: dono,
+          tipo: "automacao",
+          titulo: `Tarefa: ${titulo}`.slice(0, 200),
+          corpo: p.instrucao ?? null,
+          link: `/empresas/${r.companyId}`,
+        });
         if (error) throw new Error(error.message);
         return `Tarefa na empresa para ${pessoas.get(dono)?.nome ?? "responsável"}`;
       }
