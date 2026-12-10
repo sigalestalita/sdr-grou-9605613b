@@ -4404,6 +4404,7 @@ export type Database = {
           remetente_nome: string
           responder_para: string | null
           responder_para_modo: string
+          responder_para_usuario_id: string | null
           segmento_id: string | null
           status: string
           updated_at: string
@@ -4431,6 +4432,7 @@ export type Database = {
           remetente_nome?: string
           responder_para?: string | null
           responder_para_modo?: string
+          responder_para_usuario_id?: string | null
           segmento_id?: string | null
           status?: string
           updated_at?: string
@@ -4457,6 +4459,7 @@ export type Database = {
           remetente_nome?: string
           responder_para?: string | null
           responder_para_modo?: string
+          responder_para_usuario_id?: string | null
           segmento_id?: string | null
           status?: string
           updated_at?: string

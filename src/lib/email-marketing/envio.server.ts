@@ -22,8 +22,9 @@ import { donoResolvido, modoResponderPara, replyToDoDestinatario } from "./respo
  *   por dia, contando os e-mails automáticos do Compass) e o limite de 10
  *   chamadas por segundo. Quando acaba a lista, a campanha fica "enviada".
  * - responder_para_modo "executivo": cada destinatário responde para o
- *   e-mail do dono da empresa. Sem dono, vale o responder_para. "fixo"
- *   (padrão) não muda este envio.
+ *   e-mail do dono da empresa. "pessoa": responde para o usuário escolhido.
+ *   Sem e-mail, vale o responder_para da campanha, ou marketing@ se estiver
+ *   vazio. "fixo" (padrão) usa o endereço da campanha.
  */
 const GATEWAY = "https://connector-gateway.lovable.dev/resend/emails";
 const db = () => supabaseAdmin as unknown as SupabaseClient;
@@ -58,6 +59,8 @@ type Campanha = {
   responder_para: string | null;
   /** Ausente (coluna ainda não migrada) vale "fixo". */
   responder_para_modo?: string | null;
+  /** Usuário do Compass quando o modo é "pessoa". Ausente antes da migração. */
+  responder_para_usuario_id?: string | null;
   status: string;
   segmento_id: string | null;
   origem_campanha_id?: string | null;
@@ -184,6 +187,18 @@ async function emailsDosDonos(leadIds: string[]): Promise<Map<string, string>> {
   return r;
 }
 
+/** E-mail atual de um usuário do Compass. */
+async function emailDaPessoaEscolhida(userId: string | null | undefined): Promise<string | null> {
+  if (!userId) return null;
+  const { data, error } = await db()
+    .from("profiles")
+    .select("email")
+    .eq("id", userId)
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+  return donoResolvido((data as Row | null)?.email as string | null);
+}
+
 /** Dono da empresa do contato com este e-mail, para o envio de teste. */
 async function emailDoDonoPeloEmail(email: string): Promise<string | null> {
   const limpo = email.trim().replace(/[%_\\]/g, "");
@@ -205,6 +220,7 @@ async function enviarUm(
   token: string | null,
   executivo: Executivo | null = null,
   emailDoDono: string | null = null,
+  emailDaPessoa: string | null = null,
 ): Promise<
   | { ok: true; id: string | null; responder_para: string | null }
   | { ok: false; erro: string; status: number }
@@ -227,6 +243,7 @@ async function enviarUm(
     modo: c.responder_para_modo,
     fixo: c.responder_para,
     emailDoDono,
+    emailDaPessoa,
     usaVariavelExecutivo: usaExecutivo(c.corpo, c.assunto, c.preheader),
     emailDaVariavelExecutivo: executivo?.email,
   });
@@ -268,16 +285,17 @@ export async function enviarTeste(campanhaId: string, para: string, nome?: strin
   const c = await lerCampanha(campanhaId);
   // O teste não tem lead. No modo executivo, procura este e-mail na base
   // e usa o dono da empresa dele; se não achar, cai no endereço fixo.
-  const emailDoDono =
-    modoResponderPara(c.responder_para_modo) === "executivo"
-      ? await emailDoDonoPeloEmail(para)
-      : null;
+  const modo = modoResponderPara(c.responder_para_modo);
+  const emailDoDono = modo === "executivo" ? await emailDoDonoPeloEmail(para) : null;
+  const emailDaPessoa =
+    modo === "pessoa" ? await emailDaPessoaEscolhida(c.responder_para_usuario_id) : null;
   const r = await enviarUm(
     c,
     { email: para, nome: nome ?? null, empresa: "Empresa Exemplo" },
     null,
     null,
     emailDoDono,
+    emailDaPessoa,
   );
   if (!r.ok) throw new Error(`Resend ${r.status}: ${r.erro}`);
   return { ok: true, responder_para: r.responder_para };
@@ -416,16 +434,19 @@ export async function processarFila(opts?: { tempoMaxMs?: number }) {
       .eq("status", "pendente")
       .limit(Math.min(saldo, 300));
     const lista = (pend ?? []) as Row[];
-    const modoExecutivo = modoResponderPara(c.responder_para_modo) === "executivo";
+    const modo = modoResponderPara(c.responder_para_modo);
     const executivos = usaExecutivo(c.corpo, c.assunto, c.preheader)
       ? await executivosDosLeads(
           lista.map((l) => l.lead_id).filter(Boolean) as string[],
           await executivosCadastrados(),
         )
       : new Map<string, Executivo>();
-    const donos = modoExecutivo
-      ? await emailsDosDonos(lista.map((l) => l.lead_id).filter(Boolean) as string[])
-      : new Map<string, string>();
+    const donos =
+      modo === "executivo"
+        ? await emailsDosDonos(lista.map((l) => l.lead_id).filter(Boolean) as string[])
+        : new Map<string, string>();
+    const emailDaPessoa =
+      modo === "pessoa" ? await emailDaPessoaEscolhida(c.responder_para_usuario_id) : null;
     if (!lista.length) {
       const { count } = await db()
         .from("email_envios")
@@ -467,7 +488,8 @@ export async function processarFila(opts?: { tempoMaxMs?: number }) {
             { email: String(l.email), nome: l.nome as string, empresa: l.empresa as string },
             String(l.token),
             executivos.get(String(l.lead_id)) ?? null,
-            modoExecutivo ? (donos.get(String(l.lead_id)) ?? null) : null,
+            modo === "executivo" ? (donos.get(String(l.lead_id)) ?? null) : null,
+            emailDaPessoa,
           );
           if (r.ok) {
             resumo.enviados++;
@@ -477,7 +499,7 @@ export async function processarFila(opts?: { tempoMaxMs?: number }) {
               .eq("id", String(l.id));
             // Coluna nova, à parte: se a migração ainda não rodou, o envio
             // já ficou "enviado" e esta gravação só falha em silêncio.
-            if (modoExecutivo) {
+            if (modo === "executivo" || modo === "pessoa") {
               await db()
                 .from("email_envios")
                 .update({ responder_para_usado: r.responder_para })
