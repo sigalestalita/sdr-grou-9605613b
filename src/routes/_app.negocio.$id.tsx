@@ -4,6 +4,7 @@ import { Voltar, useVoltar } from "@/components/voltar";
 import { ReunioesDoNegocio } from "@/components/reunioes-analisadas";
 import { AgendaDoNegocio } from "@/components/comercial/agenda-do-negocio";
 import { MarcoAgendaNoHistorico } from "@/components/comercial/marco-agenda";
+import { comemorarVenda } from "@/components/comemoracao/comemoracao";
 import { Fragment, useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -966,7 +967,7 @@ function FecharDialog({
             },
           })
         : fechar({ data: { resultado: "perdido", dealId, motivo: motivo.trim() } }),
-    onSuccess: async () => {
+    onSuccess: async (r) => {
       if (modo === "ganho" && dividir) {
         try {
           await rateioFn({
@@ -983,7 +984,9 @@ function FecharDialog({
           );
         }
       }
-      toast.success(modo === "ganho" ? "Venda registrada" : "Perda registrada");
+      if (modo === "ganho" && r && "comemoracao" in r && r.comemoracao)
+        comemorarVenda(r.comemoracao);
+      else toast.success(modo === "ganho" ? "Venda registrada" : "Perda registrada");
       onDone();
       onClose();
     },
