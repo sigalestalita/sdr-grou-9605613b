@@ -37,7 +37,7 @@ function bantEmTexto(v: unknown): string | null {
 type Etapa = { id: string; slug: string | null; ordem: number | null; nome: string | null };
 
 /** O lead da agenda: o ligado ao negócio; sem ele, o agendado mais novo da mesma empresa. */
-async function leadDaAgenda(
+export async function leadDaAgenda(
   db: SupabaseClient,
   deal: { id: string; company_id: string | null },
 ): Promise<{ id: string; assigned_to: string | null; name: string | null } | null> {

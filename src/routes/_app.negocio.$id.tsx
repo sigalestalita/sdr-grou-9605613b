@@ -3,7 +3,8 @@ import { NomeEditavel } from "@/components/crm/nome-editavel";
 import { Voltar, useVoltar } from "@/components/voltar";
 import { ReunioesDoNegocio } from "@/components/reunioes-analisadas";
 import { AgendaDoNegocio } from "@/components/comercial/agenda-do-negocio";
-import { useEffect, useState } from "react";
+import { MarcoAgendaNoHistorico } from "@/components/comercial/marco-agenda";
+import { Fragment, useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { format } from "date-fns";
@@ -527,15 +528,25 @@ function NegocioPage() {
             <Recolhivel id="negocio:Histórico" titulo="Histórico" essencial>
               <section className="surface-panel p-4">
                 <p className="section-label mb-3">Histórico</p>
-                {data.atividades.length === 0 ? (
+                {data.atividades.length === 0 && !data.marcoAgenda ? (
                   <p className="py-2 text-[13px] text-muted-foreground">
                     Nada registrado ainda neste negócio.
                   </p>
                 ) : (
                   <ol className="relative space-y-0 border-l border-border pl-5">
-                    {data.atividades.map((a) => {
+                    {data.atividades.map((a, i) => {
+                      const marco = data.marcoAgenda;
+                      // A anotação da SDR ao marcar a agenda vira o marco de origem.
+                      if (marco && marco.notaId === a.id)
+                        return <MarcoAgendaNoHistorico key={a.id} m={marco} texto={a.descricao} />;
+                      // Sem anotação: o marco entra na posição da data em que a agenda foi marcada.
+                      const marcoAntes =
+                        marco &&
+                        !marco.notaId &&
+                        a.occurredAt < marco.marcadaEm &&
+                        (i === 0 || data.atividades[i - 1].occurredAt >= marco.marcadaEm);
                       const Icone = ICONE[a.tipo] ?? StickyNote;
-                      return (
+                      const linha = (
                         <li key={a.id} className="relative pb-4 last:pb-0">
                           <span className="absolute -left-[27px] top-0.5 grid h-4 w-4 place-items-center rounded-full bg-background ring-4 ring-background">
                             <Icone className="h-3 w-3 text-muted-foreground" />
@@ -559,7 +570,20 @@ function NegocioPage() {
                           </p>
                         </li>
                       );
+                      return marcoAntes && marco ? (
+                        <Fragment key={a.id}>
+                          <MarcoAgendaNoHistorico m={marco} texto={null} />
+                          {linha}
+                        </Fragment>
+                      ) : (
+                        linha
+                      );
                     })}
+                    {data.marcoAgenda &&
+                      !data.marcoAgenda.notaId &&
+                      !data.atividades.some((a) => a.occurredAt < data.marcoAgenda!.marcadaEm) && (
+                        <MarcoAgendaNoHistorico m={data.marcoAgenda} texto={null} />
+                      )}
                   </ol>
                 )}
               </section>
