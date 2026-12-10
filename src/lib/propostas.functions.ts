@@ -650,13 +650,17 @@ export const dadosParaProposta = createServerFn({ method: "GET" })
       telefone: string | null;
       ativo?: boolean | null;
     };
-    const contatos = new Map<string, C & { principal: boolean; arquivado: boolean }>();
+    const contatos = new Map<
+      string,
+      C & { principal: boolean; arquivado: boolean; doNegocio: boolean }
+    >();
     for (const r of (dc ?? []) as unknown as Array<{ principal: boolean; contacts: C | null }>) {
       if (r.contacts)
         contatos.set(r.contacts.id, {
           ...r.contacts,
           principal: r.principal,
           arquivado: r.contacts.ativo === false,
+          doNegocio: true,
         });
     }
     if (d.company_id && contatos.size < 15) {
@@ -668,7 +672,12 @@ export const dadosParaProposta = createServerFn({ method: "GET" })
         .limit(15);
       for (const c of (daEmpresa ?? []) as C[]) {
         if (!contatos.has(c.id))
-          contatos.set(c.id, { ...c, principal: c.id === d.contact_id, arquivado: false });
+          contatos.set(c.id, {
+            ...c,
+            principal: c.id === d.contact_id,
+            arquivado: false,
+            doNegocio: false,
+          });
       }
     }
     // Contato principal antigo, só em deals.contact_id: fica na lista mesmo inativo.
@@ -679,7 +688,13 @@ export const dadosParaProposta = createServerFn({ method: "GET" })
         .eq("id", d.contact_id)
         .maybeSingle();
       const c = solto as C | null;
-      if (c) contatos.set(c.id, { ...c, principal: true, arquivado: c.ativo === false });
+      if (c)
+        contatos.set(c.id, {
+          ...c,
+          principal: true,
+          arquivado: c.ativo === false,
+          doNegocio: true,
+        });
     }
     const linhas = (itens ?? []) as unknown as Array<{
       nome: string;
@@ -1315,7 +1330,10 @@ export const enviarPropostaPorEmail = createServerFn({ method: "POST" })
     z
       .object({
         id: z.string().uuid(),
-        para: z.string().trim().email(),
+        // Um ou vários destinatários (os contatos do negócio e outros e-mails).
+        para: z
+          .union([z.string().trim().email(), z.array(z.string().trim().email()).min(1).max(20)])
+          .transform((v) => [...new Set((Array.isArray(v) ? v : [v]).map((e) => e.toLowerCase()))]),
         assunto: z.string().trim().min(1).max(200),
         mensagem: z.string().max(4000),
       })
@@ -1365,7 +1383,7 @@ ${esc(data.mensagem).replace(/\n/g, "<br>")}
       body: JSON.stringify({
         // Sai do e-mail de quem envia (noreply parece spam); a resposta volta para ele.
         from: remetenteDaProposta(perfil),
-        to: [data.para],
+        to: data.para,
         ...(perfil?.email ? { reply_to: perfil.email } : {}),
         subject: data.assunto,
         html,
@@ -1377,7 +1395,7 @@ ${esc(data.mensagem).replace(/\n/g, "<br>")}
         `Falha ao enviar o e-mail (${res.status}): ${(await res.text()).slice(0, 200)}`,
       );
     const patch: Record<string, unknown> = {
-      enviada_para: data.para,
+      enviada_para: data.para.join(", "),
       updated_at: new Date().toISOString(),
     };
     if (prop.status === "rascunho") patch.status = "enviada";
@@ -1393,7 +1411,7 @@ ${esc(data.mensagem).replace(/\n/g, "<br>")}
     await db.from("propostas").update(patch).eq("id", data.id);
     await registrarEnvioNoNegocio(db, context.userId, data.id, {
       canal: "e-mail",
-      para: data.para,
+      para: data.para.join(", "),
       avancarEtapa: true,
     }).catch((e) => console.error("[proposta] histórico/etapa do envio:", e));
     return { ok: true, link };

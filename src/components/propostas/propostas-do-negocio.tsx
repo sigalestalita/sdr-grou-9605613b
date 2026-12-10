@@ -1425,18 +1425,35 @@ function EmailDialog({
     queryFn: () => dadosFn({ data: { dealId } }),
   });
   const contato = p.conteudo.cliente.contato;
-  const [para, setPara] = useState("");
+  // Contatos marcados (por e-mail) e outros endereços digitados.
+  const [marcados, setMarcados] = useState<string[]>([]);
+  const [outros, setOutros] = useState("");
+  const [iniciou, setIniciou] = useState(false);
   const [assunto, setAssunto] = useState(`Proposta comercial Grou · ${p.conteudo.cliente.empresa}`);
   const [msg, setMsg] = useState(
     `Olá${contato ? `, ${contato.split(" ")[0]}` : ""}!\n\nConforme conversamos, segue a proposta comercial da Grou. Pelo link você vê todos os detalhes, baixa o PDF e pode dar o aceite.\n\nQualquer dúvida, é só responder este e-mail.\n\n${p.conteudo.executivo.nome}`,
   );
+  const comEmail = (data?.contatos ?? []).filter((c) => c.email);
   useEffect(() => {
-    if (para || !data) return;
-    const c =
-      data.contatos.find((x) => x.nome === contato && x.email) ??
-      data.contatos.find((x) => x.email);
-    if (c?.email) setPara(c.email);
-  }, [data, contato, para]);
+    if (iniciou || !data) return;
+    setIniciou(true);
+    // Já vêm marcados todos os contatos do negócio; sem eles, o principal.
+    const doNegocio = comEmail.filter((c) => c.doNegocio).map((c) => c.email!.toLowerCase());
+    const principal =
+      comEmail.find((x) => x.nome === contato) ?? comEmail.find((x) => x.principal) ?? comEmail[0];
+    setMarcados(
+      doNegocio.length ? doNegocio : principal?.email ? [principal.email.toLowerCase()] : [],
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [data, iniciou]);
+  const digitados = outros
+    .split(/[\s,;]+/)
+    .map((e) => e.trim().toLowerCase())
+    .filter(Boolean);
+  const invalidos = digitados.filter((e) => !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e));
+  const para = [...new Set([...marcados, ...digitados.filter((e) => !invalidos.includes(e))])];
+  const alternar = (email: string) =>
+    setMarcados((m) => (m.includes(email) ? m.filter((x) => x !== email) : [...m, email]));
 
   const enviar = useMutation({
     mutationFn: () => fn({ data: { id: p.id, para, assunto, mensagem: msg } }),
@@ -1461,9 +1478,53 @@ function EmailDialog({
           </DialogDescription>
         </DialogHeader>
         <div className="space-y-3">
-          <div className="space-y-1">
+          <div className="space-y-1.5">
             <Label className="text-[11px]">Para</Label>
-            <Input type="email" value={para} onChange={(e) => setPara(e.target.value)} />
+            {comEmail.length > 0 && (
+              <div className="max-h-40 space-y-1 overflow-y-auto rounded-md border p-2">
+                {comEmail.map((c) => {
+                  const e = c.email!.toLowerCase();
+                  return (
+                    <label key={c.id} className="flex items-start gap-2 text-[13px]">
+                      <input
+                        type="checkbox"
+                        className="mt-0.5"
+                        checked={marcados.includes(e)}
+                        onChange={() => alternar(e)}
+                      />
+                      <span className="min-w-0">
+                        {c.nome ?? e}
+                        {c.principal && (
+                          <span className="ml-1 text-[11px] text-amber-600">principal</span>
+                        )}
+                        {c.doNegocio && !c.principal && (
+                          <span className="ml-1 text-[11px] text-muted-foreground">do negócio</span>
+                        )}
+                        <span className="block truncate text-[11px] text-muted-foreground">
+                          {e}
+                          {c.cargo ? ` · ${c.cargo}` : ""}
+                        </span>
+                      </span>
+                    </label>
+                  );
+                })}
+              </div>
+            )}
+            <Input
+              value={outros}
+              onChange={(e) => setOutros(e.target.value)}
+              placeholder="Outros e-mails (separe por vírgula)"
+            />
+            {invalidos.length > 0 && (
+              <p className="text-[11px] text-destructive">
+                E-mail inválido: {invalidos.join(", ")}
+              </p>
+            )}
+            <p className="text-[11px] text-muted-foreground">
+              {para.length === 0
+                ? "Marque ao menos um contato ou digite um e-mail."
+                : `Vai para ${para.length} ${para.length === 1 ? "pessoa" : "pessoas"}: todas recebem o mesmo link.`}
+            </p>
           </div>
           <div className="space-y-1">
             <Label className="text-[11px]">Assunto</Label>
@@ -1478,7 +1539,10 @@ function EmailDialog({
           <Button variant="ghost" onClick={onClose}>
             Cancelar
           </Button>
-          <Button disabled={!para || enviar.isPending} onClick={() => enviar.mutate()}>
+          <Button
+            disabled={para.length === 0 || invalidos.length > 0 || enviar.isPending}
+            onClick={() => enviar.mutate()}
+          >
             {enviar.isPending ? "Enviando…" : "Enviar"}
           </Button>
         </DialogFooter>
