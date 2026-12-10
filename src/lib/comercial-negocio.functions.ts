@@ -11,6 +11,7 @@ import { avisarFaturamentoDaVenda } from "@/lib/faturamento/email-venda.server";
 import { notaDeValor } from "@/lib/comercial/notas-de-valor";
 import { nomeDoNovoNegocio } from "@/lib/comercial/fluxo-proposta";
 import { totalItens } from "@/lib/catalogo/itens";
+import { notaDaAgenda, type MarcoAgenda } from "@/lib/comercial/marco-agenda";
 import { SalvarItensSchema, salvarItensNucleo } from "@/lib/catalogo.functions";
 import { usuarioPodeMudarValorUnitario } from "@/lib/catalogo/preco-unitario";
 
@@ -88,8 +89,59 @@ export const getNegocio = createServerFn({ method: "GET" })
       ((etapas ?? []) as Array<{ id: string; nome: string }>).map((e) => [e.id, e.nome]),
     );
 
+    // Negócio que nasceu de agenda da SDR: o marco "Agenda marcada" com o contexto do lead.
+    let marcoAgenda: MarcoAgenda | null = null;
+    const sdrId = (negocio.sdr_user_id as string | null) ?? null;
+    if (sdrId) {
+      const { leadDaAgenda } = await import("@/lib/comercial/agenda.functions");
+      const ref = await leadDaAgenda(supabase as unknown as SupabaseClient, {
+        id: data.id,
+        company_id: (negocio.company_id as string | null) ?? null,
+      });
+      const { data: lead } = ref
+        ? await supabase
+            .from("leads")
+            .select(
+              "id, name, position, source, created_at, touch_count, company_size, company_segment, meeting_at, meeting_booked_at",
+            )
+            .eq("id", ref.id)
+            .maybeSingle()
+        : { data: null };
+      const l = lead as Record<string, unknown> | null;
+      const nota = notaDaAgenda(
+        (atividades ?? []) as Array<{
+          id: string;
+          tipo: string;
+          occurred_at: string;
+          author_id: string | null;
+        }>,
+        sdrId,
+      );
+      const marcadaEm =
+        nota?.occurred_at ??
+        (negocio.agendado_em as string | null) ??
+        (l?.meeting_booked_at as string | null) ??
+        (negocio.created_at as string);
+      marcoAgenda = {
+        notaId: nota?.id ?? null,
+        sdr: nomeDe.get(sdrId) ?? null,
+        marcadaEm,
+        reuniaoEm:
+          (negocio.reuniao_em as string | null) ?? (l?.meeting_at as string | null) ?? null,
+        contato: (l?.name as string | null) ?? null,
+        cargo: (l?.position as string | null) ?? null,
+        origem: (l?.source as string | null) ?? (negocio.fonte as string | null) ?? null,
+        entrouEm: (l?.created_at as string | null) ?? null,
+        toques: (l?.touch_count as number | null) ?? null,
+        porte: (l?.company_size as string | null) ?? null,
+        segmento: (l?.company_segment as string | null) ?? null,
+        leadId: (l?.id as string | null) ?? null,
+      };
+    }
+
     return {
       negocio,
+      marcoAgenda,
       etapas: etapas ?? [],
       executivoNome: nomeDe.get(negocio.executivo_user_id as string) ?? null,
       sdrNome: nomeDe.get(negocio.sdr_user_id as string) ?? null,
