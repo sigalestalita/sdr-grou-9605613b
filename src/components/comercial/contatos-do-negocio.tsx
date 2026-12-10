@@ -2,9 +2,20 @@ import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
-import { Linkedin, Mail, MessageCircle, Phone, Plus, Star, UserPlus, X } from "lucide-react";
+import {
+  Linkedin,
+  Mail,
+  MessageCircle,
+  Pencil,
+  Phone,
+  Plus,
+  Star,
+  UserPlus,
+  X,
+} from "lucide-react";
 import {
   atualizarContatoDoNegocio,
+  editarDadosDoContato,
   listarContatosDoNegocio,
   novoContatoNoNegocio,
   removerContatoDoNegocio,
@@ -110,6 +121,36 @@ export function ContatosDoNegocio({ dealId }: { dealId: string }) {
     mutationFn: (contactId: string) => removerFn({ data: { dealId, contactId } }),
     onSuccess: () => {
       toast.success("Contato tirado do negócio");
+      recarrega();
+    },
+    onError: erro,
+  });
+
+  const editarFn = useServerFn(editarDadosDoContato);
+  const [editando, setEditando] = useState<string | null>(null);
+  const [edicao, setEdicao] = useState({
+    nome: "",
+    cargo: "",
+    email: "",
+    telefone: "",
+    linkedin: "",
+  });
+  const salvarEdicao = useMutation({
+    mutationFn: () =>
+      editarFn({
+        data: {
+          dealId,
+          contactId: editando!,
+          nome: edicao.nome,
+          cargo: edicao.cargo,
+          email: edicao.email,
+          telefone: edicao.telefone,
+          linkedin: edicao.linkedin,
+        },
+      }),
+    onSuccess: () => {
+      toast.success("Contato atualizado");
+      setEditando(null);
       recarrega();
     },
     onError: erro,
@@ -274,6 +315,26 @@ export function ContatosDoNegocio({ dealId }: { dealId: string }) {
                       </option>
                     ))}
                   </select>
+                  {pode && (
+                    <Button
+                      size="icon"
+                      variant="ghost"
+                      className="h-7 w-7"
+                      title="Editar os dados do contato"
+                      onClick={() => {
+                        setEditando(c.id);
+                        setEdicao({
+                          nome: c.nome ?? "",
+                          cargo: c.cargo ?? "",
+                          email: c.email ?? "",
+                          telefone: c.telefone ?? c.phones?.[0] ?? "",
+                          linkedin: c.linkedin_url ?? "",
+                        });
+                      }}
+                    >
+                      <Pencil className="h-3.5 w-3.5" />
+                    </Button>
+                  )}
                   {pode && !c.principal && (
                     <Button
                       size="icon"
@@ -302,6 +363,56 @@ export function ContatosDoNegocio({ dealId }: { dealId: string }) {
                     </Button>
                   )}
                 </div>
+                {editando === c.id && (
+                  <form
+                    className="grid w-full gap-2 rounded-md border bg-muted/30 p-2 sm:grid-cols-2"
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      salvarEdicao.mutate();
+                    }}
+                  >
+                    {(
+                      [
+                        ["nome", "Nome"],
+                        ["cargo", "Cargo"],
+                        ["email", "E-mail"],
+                        ["telefone", "Telefone / WhatsApp"],
+                        ["linkedin", "LinkedIn (linkedin.com/in/…)"],
+                      ] as const
+                    ).map(([k, rotulo]) => (
+                      <Input
+                        key={k}
+                        value={edicao[k]}
+                        placeholder={rotulo}
+                        aria-label={rotulo}
+                        onChange={(e) => setEdicao((v) => ({ ...v, [k]: e.target.value }))}
+                        className={`h-8 text-[12px] ${k === "linkedin" ? "sm:col-span-2" : ""}`}
+                      />
+                    ))}
+                    <p className="text-[11px] text-muted-foreground sm:col-span-2">
+                      Muda o contato em todo o Compass (empresa e outros negócios).
+                    </p>
+                    <div className="flex gap-2 sm:col-span-2">
+                      <Button
+                        type="submit"
+                        size="sm"
+                        className="h-7"
+                        disabled={!edicao.nome.trim() || salvarEdicao.isPending}
+                      >
+                        {salvarEdicao.isPending ? "Salvando…" : "Salvar"}
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="ghost"
+                        className="h-7"
+                        onClick={() => setEditando(null)}
+                      >
+                        Cancelar
+                      </Button>
+                    </div>
+                  </form>
+                )}
               </li>
             );
           })}
