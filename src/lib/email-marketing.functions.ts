@@ -1,5 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { ordenarPorParecenca } from "@/lib/email-marketing/parecenca";
+import { tabelaDeAssinaturaAusente, type LinhaAssinatura } from "@/lib/email-marketing/assinatura";
 import { donoResolvido, RESPONDER_PARA_PADRAO } from "@/lib/email-marketing/responder-para";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
@@ -593,6 +594,25 @@ export const listarPessoasParaResponder = createServerFn({ method: "GET" })
         email: donoResolvido(p.email as string | null),
       }))
       .filter((p): p is { id: string; nome: string; email: string } => !!p.email);
+  });
+
+/** Assinaturas cadastradas. Sem a tabela (migração 0052), a lista vem vazia e o envio segue. */
+export const listarAssinaturas = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const { data, error } = await context.supabase
+      .from("email_assinaturas")
+      .select("email, nome_exibicao, cargo, telefone, foto_url, ativo")
+      .order("nome_exibicao");
+    if (error) {
+      if (tabelaDeAssinaturaAusente(error))
+        return { disponivel: false, itens: [] as LinhaAssinatura[] };
+      throw new Error(error.message);
+    }
+    return {
+      disponivel: true,
+      itens: (data ?? []) as LinhaAssinatura[],
+    };
   });
 
 /** Quantos destinatários responderiam ao executivo dono da empresa. */

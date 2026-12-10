@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
 import { LayoutGrid, List, Loader2, Megaphone, Plus, Trash2 } from "lucide-react";
+import { PainelDeAssinaturas } from "@/components/email-marketing/assinaturas";
 import { apagarCampanha, listarCampanhas, salvarCampanha } from "@/lib/email-marketing.functions";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -297,6 +298,7 @@ function CampanhasPage() {
           })}
         </div>
       )}
+      <PainelDeAssinaturas />
       <AlertDialog
         open={alvo != null}
         onOpenChange={(aberto) => {

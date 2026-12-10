@@ -365,6 +365,13 @@
       "when": 1796859000000,
       "tag": "0051_email_campanha_responder_pessoa",
       "breakpoints": true
+    },
+    {
+      "idx": 52,
+      "version": "7",
+      "when": 1796947200000,
+      "tag": "0052_email_assinaturas",
+      "breakpoints": true
     }
   ]
 }

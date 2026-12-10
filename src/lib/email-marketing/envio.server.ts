@@ -3,6 +3,12 @@ import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { PUBLIC_SITE_URL } from "@/lib/propostas/site";
 import { renderEmail, type Contato } from "./render";
 import {
+  pacoteParaEnvio,
+  tabelaDeAssinaturaAusente,
+  type LinhaAssinatura,
+  type PacoteAssinatura,
+} from "./assinatura";
+import {
   escolherExecutivo,
   usaExecutivo,
   variaveisDoExecutivo,
@@ -25,6 +31,8 @@ import { donoResolvido, modoResponderPara, replyToDoDestinatario } from "./respo
  *   e-mail do dono da empresa. "pessoa": responde para o usuário escolhido.
  *   Sem e-mail, vale o responder_para da campanha, ou marketing@ se estiver
  *   vazio. "fixo" (padrão) usa o endereço da campanha.
+ * - A assinatura de quem responde (email_assinaturas) entra no HTML. Sem a
+ *   tabela (migração 0052 ainda não aplicada), o envio segue sem assinatura.
  */
 const GATEWAY = "https://connector-gateway.lovable.dev/resend/emails";
 const db = () => supabaseAdmin as unknown as SupabaseClient;
@@ -199,6 +207,44 @@ async function emailDaPessoaEscolhida(userId: string | null | undefined): Promis
   return donoResolvido((data as Row | null)?.email as string | null);
 }
 
+/**
+ * Catálogo das assinaturas. null = a tabela ainda não existe: o envio segue.
+ * Outro erro da leitura sobe, para este minuto não sair sem assinatura por
+ * uma falha transitória (a fila tenta de novo).
+ */
+async function lerCatalogoDeAssinaturas(): Promise<LinhaAssinatura[] | null> {
+  const { data, error } = await db()
+    .from("email_assinaturas")
+    .select("email, nome_exibicao, cargo, telefone, foto_url, ativo");
+  if (error) {
+    if (tabelaDeAssinaturaAusente(error)) return null;
+    throw new Error(error.message);
+  }
+  return ((data ?? []) as Row[]).map((row) => ({
+    email: String(row.email ?? ""),
+    nome_exibicao: String(row.nome_exibicao ?? ""),
+    cargo: String(row.cargo ?? ""),
+    telefone: row.telefone ? String(row.telefone) : null,
+    foto_url: row.foto_url ? String(row.foto_url) : null,
+    ativo: row.ativo !== false,
+  }));
+}
+
+function assinaturaDoEnvio(
+  c: Campanha,
+  emailDoDono: string | null,
+  emailDaPessoa: string | null,
+  linhas: LinhaAssinatura[] | null,
+): PacoteAssinatura | null {
+  return pacoteParaEnvio({
+    modo: c.responder_para_modo,
+    fixo: c.responder_para,
+    emailDoDono,
+    emailDaPessoa,
+    linhas,
+  });
+}
+
 /** Dono da empresa do contato com este e-mail, para o envio de teste. */
 async function emailDoDonoPeloEmail(email: string): Promise<string | null> {
   const limpo = email.trim().replace(/[%_\\]/g, "");
@@ -221,6 +267,7 @@ async function enviarUm(
   executivo: Executivo | null = null,
   emailDoDono: string | null = null,
   emailDaPessoa: string | null = null,
+  assinatura: PacoteAssinatura | null = null,
 ): Promise<
   | { ok: true; id: string | null; responder_para: string | null }
   | { ok: false; erro: string; status: number }
@@ -238,6 +285,7 @@ async function enviarUm(
     urlAbertura: urls?.abertura ?? null,
     urlDescadastro: urls?.descadastro ?? `${PUBLIC_SITE_URL}/descadastro`,
     extras: variaveisDoExecutivo(executivo),
+    assinatura,
   });
   const responderPara = replyToDoDestinatario({
     modo: c.responder_para_modo,
@@ -289,6 +337,7 @@ export async function enviarTeste(campanhaId: string, para: string, nome?: strin
   const emailDoDono = modo === "executivo" ? await emailDoDonoPeloEmail(para) : null;
   const emailDaPessoa =
     modo === "pessoa" ? await emailDaPessoaEscolhida(c.responder_para_usuario_id) : null;
+  const linhas = await lerCatalogoDeAssinaturas();
   const r = await enviarUm(
     c,
     { email: para, nome: nome ?? null, empresa: "Empresa Exemplo" },
@@ -296,6 +345,7 @@ export async function enviarTeste(campanhaId: string, para: string, nome?: strin
     null,
     emailDoDono,
     emailDaPessoa,
+    assinaturaDoEnvio(c, emailDoDono, emailDaPessoa, linhas),
   );
   if (!r.ok) throw new Error(`Resend ${r.status}: ${r.erro}`);
   return { ok: true, responder_para: r.responder_para };
@@ -400,6 +450,7 @@ const espera = (ms: number) => new Promise((r) => setTimeout(r, ms));
 export async function processarFila(opts?: { tempoMaxMs?: number }) {
   const inicio = Date.now();
   const tempoMax = opts?.tempoMaxMs ?? 40_000;
+  const linhasAssinatura = await lerCatalogoDeAssinaturas();
 
   // Agendadas cujo horário chegou começam agora.
   const { data: agendadas } = await db()
@@ -483,13 +534,15 @@ export async function processarFila(opts?: { tempoMaxMs?: number }) {
           }
           if (saldo <= 0 || barrado) return;
           saldo--;
+          const emailDoDono = modo === "executivo" ? (donos.get(String(l.lead_id)) ?? null) : null;
           const r = await enviarUm(
             c,
             { email: String(l.email), nome: l.nome as string, empresa: l.empresa as string },
             String(l.token),
             executivos.get(String(l.lead_id)) ?? null,
-            modo === "executivo" ? (donos.get(String(l.lead_id)) ?? null) : null,
+            emailDoDono,
             emailDaPessoa,
+            assinaturaDoEnvio(c, emailDoDono, emailDaPessoa, linhasAssinatura),
           );
           if (r.ok) {
             resumo.enviados++;

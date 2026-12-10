@@ -35,6 +35,7 @@ import {
 import { avisosDoConteudo } from "@/lib/email-marketing/render";
 import { RESPONDER_PARA_PADRAO } from "@/lib/email-marketing/responder-para";
 import { useAuth } from "@/lib/use-auth";
+import { useAssinaturaNaPrevia } from "@/lib/email-marketing/assinatura-na-previa";
 import {
   Campo,
   ConteudoDoEmail,
@@ -273,6 +274,11 @@ function Editor({ campanha }: { campanha: CampanhaCompleta }) {
     staleTime: 60_000,
   });
   const pessoaEscolhida = (pessoas ?? []).find((p) => p.id === form.responder_para_usuario_id);
+  const assinaturaPrevia = useAssinaturaNaPrevia({
+    modo: form.responder_para_modo,
+    fixo: form.responder_para,
+    usuarioId: form.responder_para_usuario_id,
+  });
   const prever = useQuery({
     queryKey: [
       "email-mkt",
@@ -844,7 +850,11 @@ function Editor({ campanha }: { campanha: CampanhaCompleta }) {
       </div>
 
       <div className="min-w-0 lg:sticky lg:top-4 lg:self-start">
-        <PreviaDoEmail email={form} />
+        <PreviaDoEmail
+          email={form}
+          assinatura={assinaturaPrevia.pacote}
+          observacao={assinaturaPrevia.observacao}
+        />
       </div>
 
       <Dialog open={revisaoAberta} onOpenChange={setRevisaoAberta}>
@@ -989,6 +999,14 @@ function Painel({
   const acaoFn = useServerFn(acaoCampanha);
   const duplicarFn = useServerFn(duplicarCampanha);
   const [filtro, setFiltro] = useState("");
+  const assinaturaPrevia = useAssinaturaNaPrevia({
+    modo:
+      c.responder_para_modo === "executivo" || c.responder_para_modo === "pessoa"
+        ? c.responder_para_modo
+        : "fixo",
+    fixo: c.responder_para,
+    usuarioId: c.responder_para_usuario_id,
+  });
 
   const atualizar = () => {
     qc.invalidateQueries({ queryKey: ["email-mkt", "campanha", c.id] });
@@ -1189,7 +1207,12 @@ function Painel({
           </div>
         </Card>
         <div className="min-w-0">
-          <PreviaDoEmail email={formDe(c)} titulo="E-mail enviado" />
+          <PreviaDoEmail
+            email={formDe(c)}
+            titulo="E-mail enviado"
+            assinatura={assinaturaPrevia.pacote}
+            observacao={assinaturaPrevia.observacao}
+          />
         </div>
       </div>
     </div>

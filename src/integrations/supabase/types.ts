@@ -4381,6 +4381,40 @@ export type Database = {
         }
         Relationships: []
       }
+      email_assinaturas: {
+        Row: {
+          ativo: boolean
+          cargo: string
+          created_at: string
+          email: string
+          foto_url: string | null
+          nome_exibicao: string
+          telefone: string | null
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          ativo?: boolean
+          cargo: string
+          created_at?: string
+          email: string
+          foto_url?: string | null
+          nome_exibicao: string
+          telefone?: string | null
+          updated_at?: string
+        }
+        Update: {
+          ativo?: boolean
+          cargo?: string
+          created_at?: string
+          email?: string
+          foto_url?: string | null
+          nome_exibicao?: string
+          telefone?: string | null
+          updated_at?: string
+        }
+        Relationships: []
+      }
       email_campanhas: {
         Row: {
           agendada_para: string | null
