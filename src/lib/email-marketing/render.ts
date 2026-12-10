@@ -1,3 +1,4 @@
+import { encaixeDaAssinatura, type PacoteAssinatura } from "./assinatura";
 import { VARIAVEIS_EXECUTIVO } from "./executivo";
 /*
  * Montagem do e-mail de campanha — parte pura, sem banco (testável).
@@ -20,6 +21,10 @@ import { VARIAVEIS_EXECUTIVO } from "./executivo";
  *
  * Todo e-mail sai com rodapé de descadastro. Links passam pelo rastreio de
  * clique e uma imagem de 1px registra a abertura.
+ *
+ * A assinatura (opcoes.assinatura) entra depois do corpo e antes do
+ * descadastro. O CSS de modo escuro fica no <head>. Link da assinatura não
+ * passa pelo rastreio. Se o corpo já tiver o bloco, não cola de novo.
  */
 
 export type Contato = { nome?: string | null; empresa?: string | null; email: string };
@@ -38,6 +43,8 @@ export type OpcoesRender = {
   imagemTopo?: string | null;
   /** Variáveis além das do contato (ex.: {{responsavel}}, {{link}} nas automações). */
   extras?: Record<string, string>;
+  /** Assinatura de quem responde. Ausente = e-mail como era, sem assinatura. */
+  assinatura?: PacoteAssinatura | null;
 };
 
 /** Logo da Grou no topo de todo e-mail que não tem imagem própria. */
@@ -239,29 +246,32 @@ export function renderEmail(o: OpcoesRender): { html: string; texto: string; ass
   const assunto = trocar(o.assunto, vars);
   const pre = trocar(o.preheader ?? "", vars);
   const pessoal = o.imagemTopo?.trim() === SEM_TOPO;
+  const bloco = encaixeDaAssinatura(`${corpo}\n${miolo}`, o.assinatura);
+  const assinaturaHtml = bloco.html ? `<div style="margin-top:28px;">${bloco.html}</div>\n` : "";
+  const head = `<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(assunto)}</title>${bloco.css}</head>`;
   // Sem cabeçalho: cara de e-mail escrito à mão (fundo branco, sem moldura), só com o rodapé de descadastro.
   const html = pessoal
     ? `<!doctype html>
-<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(assunto)}</title></head>
+<html lang="pt-BR">${head}
 <body style="margin:0;padding:16px;background:#ffffff;font-family:Arial,Helvetica,sans-serif;">
 ${pre ? `<div style="display:none;max-height:0;overflow:hidden;opacity:0;">${esc(pre)}</div>` : ""}
 <div style="max-width:600px;">
 ${miolo}
-<p style="margin:28px 0 0;font-size:11px;line-height:1.5;color:#9ca3af;">Não quer mais receber? <a href="${esc(o.urlDescadastro)}" style="color:#9ca3af;text-decoration:underline;">Descadastre-se</a>.</p>
+${assinaturaHtml}<p style="margin:28px 0 0;font-size:11px;line-height:1.5;color:#9ca3af;">Não quer mais receber? <a href="${esc(o.urlDescadastro)}" style="color:#9ca3af;text-decoration:underline;">Descadastre-se</a>.</p>
 </div>
 ${o.urlAbertura ? `<img src="${esc(o.urlAbertura)}" width="1" height="1" alt="" style="display:block;border:0;width:1px;height:1px;">` : ""}
 </body></html>`
     : `<!doctype html>
-<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(assunto)}</title></head>
+<html lang="pt-BR">${head}
 <body style="margin:0;padding:0;background:#f3f5f9;">
 ${pre ? `<div style="display:none;max-height:0;overflow:hidden;opacity:0;">${esc(pre)}</div>` : ""}
 <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#f3f5f9;padding:24px 12px;">
 <tr><td align="center">
-<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:600px;background:#ffffff;border-radius:12px;overflow:hidden;font-family:-apple-system,'Segoe UI',Roboto,Arial,sans-serif;">
+<table role="presentation" width="100%" cellspacing="0" cellpadding="0"${bloco.html ? ' class="grou-cartao"' : ""} style="max-width:600px;background:#ffffff;border-radius:12px;overflow:hidden;font-family:-apple-system,'Segoe UI',Roboto,Arial,sans-serif;">
 ${topoDoEmail(o.imagemTopo)}
-<tr><td style="padding:28px;">
+<tr><td${bloco.html ? ' class="grou-miolo"' : ""} style="padding:28px;">
 ${miolo}
-</td></tr>
+${assinaturaHtml}</td></tr>
 <tr><td style="padding:18px 28px;background:#f8fafc;border-top:1px solid #e5e7eb;font-size:12px;line-height:1.5;color:#6b7280;">
 Você recebeu este e-mail porque tem relacionamento com a Grou.<br>
 Não quer mais receber? <a href="${esc(o.urlDescadastro)}" style="color:#6b7280;text-decoration:underline;">Descadastre-se</a>.
@@ -270,7 +280,7 @@ Não quer mais receber? <a href="${esc(o.urlDescadastro)}" style="color:#6b7280;
 </td></tr></table>
 ${o.urlAbertura ? `<img src="${esc(o.urlAbertura)}" width="1" height="1" alt="" style="display:block;border:0;width:1px;height:1px;">` : ""}
 </body></html>`;
-  const texto = `${corpo
+  const textoLimpo = corpo
     .replace(
       /^\s*!\[([^\]|]*)(?:\|\d{1,3}%)?\]\([^)]+\)(?:\(([^)]+)\))?\s*$/gm,
       (_, alt: string, url?: string) =>
@@ -283,13 +293,21 @@ ${o.urlAbertura ? `<img src="${esc(o.urlAbertura)}" width="1" height="1" alt="" 
     .replace(/\[([^\]]+)\]\(([^)]+)\)/g, "$1 ($2)")
     .replace(/\*\*(.+?)\*\*/g, "$1")
     .replace(/\*([^*\s](?:[^*]*?[^*\s])?)\*/g, "$1")
-    .replace(/<[^>]+>/g, "")}\n\n—\nPara não receber mais: ${o.urlDescadastro}`;
+    .replace(/<[^>]+>/g, "");
+  const texto = `${textoLimpo}${bloco.texto ? `\n\n${bloco.texto}` : ""}\n\n—\nPara não receber mais: ${o.urlDescadastro}`;
   return { html, texto, assunto };
 }
 
 /** Variáveis usadas no texto que o Compass não conhece. */
 export function variaveisDesconhecidas(texto: string, extras: string[] = []): string[] {
-  const conhecidas = new Set(["nome", "primeiro_nome", "empresa", "email", ...VARIAVEIS_EXECUTIVO, ...extras]);
+  const conhecidas = new Set([
+    "nome",
+    "primeiro_nome",
+    "empresa",
+    "email",
+    ...VARIAVEIS_EXECUTIVO,
+    ...extras,
+  ]);
   const achadas = [...texto.matchAll(/\{\{\s*([a-z_]+)/gi)].map((m) => m[1].toLowerCase());
   return [...new Set(achadas.filter((v) => !conhecidas.has(v)))];
 }

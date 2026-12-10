@@ -9,6 +9,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
 import { ImageIcon, Loader2, Monitor, Smartphone, Sparkles, X } from "lucide-react";
 import { escreverComIa, subirImagemTopo } from "@/lib/email-marketing.functions";
+import type { PacoteAssinatura } from "@/lib/email-marketing/assinatura";
 import { renderEmail, variaveisDesconhecidas } from "@/lib/email-marketing/render";
 import { BarraFormatacao, useAtalhosDoCorpo } from "@/components/email-marketing/barra-formatacao";
 import { Card } from "@/components/ui/card";
@@ -355,12 +356,17 @@ export function PreviaDoEmail({
   titulo = "Prévia",
   contato = CONTATO_EXEMPLO,
   extras,
+  assinatura = null,
+  observacao = null,
 }: {
   email: EmailConteudo & { remetente_nome: string; remetente_email: string };
   titulo?: string;
   contato?: { nome: string; empresa: string; email: string };
   /** Valores de exemplo para variáveis extras (ex.: automações). */
   extras?: Record<string, string>;
+  /** Assinatura de quem responde. Sem ela, a prévia fica como o e-mail saía antes. */
+  assinatura?: PacoteAssinatura | null;
+  observacao?: string | null;
 }) {
   const r = useMemo(
     () =>
@@ -375,8 +381,18 @@ export function PreviaDoEmail({
         urlAbertura: null,
         urlDescadastro: "#",
         imagemTopo: form.imagem_topo ?? null,
+        assinatura,
       }),
-    [form.assunto, form.preheader, form.corpo, form.formato, form.imagem_topo, contato, extras],
+    [
+      form.assunto,
+      form.preheader,
+      form.corpo,
+      form.formato,
+      form.imagem_topo,
+      contato,
+      extras,
+      assinatura,
+    ],
   );
   const [celular, setCelular] = useState(false);
   return (
@@ -409,6 +425,7 @@ export function PreviaDoEmail({
         <p className="truncate text-muted-foreground">
           De: {form.remetente_nome} &lt;{form.remetente_email}&gt;
         </p>
+        {observacao && <p className="text-[11px] text-muted-foreground">{observacao}</p>}
         <p className="truncate font-semibold">{r.assunto || "(sem assunto)"}</p>
         {form.preheader && <p className="truncate text-muted-foreground">{form.preheader}</p>}
       </div>
