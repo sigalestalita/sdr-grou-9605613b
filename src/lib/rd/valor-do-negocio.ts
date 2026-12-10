@@ -16,6 +16,12 @@ export function valorUnicoRd(raw: unknown): number {
   return Number.isFinite(n) ? n : 0;
 }
 
+/** Alguém do Compass fixou o valor. A releitura e o importador não trocam. */
+export function amountEhManual(provenance: unknown): boolean {
+  if (!provenance || typeof provenance !== "object") return false;
+  return (provenance as Record<string, unknown>).amount === "manual";
+}
+
 export function valorDoNegocioRd(opts: {
   /** `amount_unique`. Zero conta. null = o RD não mandou o campo. */
   unico: number | null;
