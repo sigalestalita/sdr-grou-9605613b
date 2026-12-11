@@ -228,6 +228,59 @@ export function FiltrosDoPipeline({
             </div>
           </Bloco>
 
+          <Bloco titulo="Data da venda (ou da perda)">
+            <div className="flex flex-wrap gap-1">
+              {ATALHOS_PERIODO.map((a) => {
+                const p = periodoAtalho(a.id);
+                const ativo = filtros.fechadoDe === p.de && filtros.fechadoAte === p.ate;
+                return (
+                  <button
+                    key={a.id}
+                    type="button"
+                    onClick={() => {
+                      onFiltros(
+                        ativo
+                          ? { ...filtros, fechadoDe: null, fechadoAte: null }
+                          : { ...filtros, fechadoDe: p.de, fechadoAte: p.ate },
+                      );
+                      if (!ativo) onMostrarFechados(true);
+                    }}
+                    className={cn(
+                      "rounded-full border px-2 py-0.5 text-[11px]",
+                      ativo
+                        ? "border-primary bg-primary/10 text-primary"
+                        : "border-border text-muted-foreground hover:text-foreground",
+                    )}
+                  >
+                    {a.rotulo}
+                  </button>
+                );
+              })}
+            </div>
+            <div className="grid grid-cols-2 gap-1.5">
+              <Input
+                type="date"
+                aria-label="Vendido de"
+                value={filtros.fechadoDe ?? ""}
+                onChange={(e) => {
+                  onFiltros({ ...filtros, fechadoDe: e.target.value || null });
+                  if (e.target.value) onMostrarFechados(true);
+                }}
+                className="h-8 text-xs"
+              />
+              <Input
+                type="date"
+                aria-label="Vendido até"
+                value={filtros.fechadoAte ?? ""}
+                onChange={(e) => {
+                  onFiltros({ ...filtros, fechadoAte: e.target.value || null });
+                  if (e.target.value) onMostrarFechados(true);
+                }}
+                className="h-8 text-xs"
+              />
+            </div>
+          </Bloco>
+
           <Bloco titulo="Valor">
             <div className="grid grid-cols-2 gap-1.5">
               <Input

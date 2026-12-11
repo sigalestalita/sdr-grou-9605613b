@@ -466,6 +466,15 @@ export const listComercialDeals = createServerFn({ method: "GET" })
           .string()
           .regex(/^\d{4}-\d{2}-\d{2}$/)
           .optional(),
+        // Data da venda (ou da perda): closed_at, dia de Brasília, inclusive.
+        fechadoDe: z
+          .string()
+          .regex(/^\d{4}-\d{2}-\d{2}$/)
+          .optional(),
+        fechadoAte: z
+          .string()
+          .regex(/^\d{4}-\d{2}-\d{2}$/)
+          .optional(),
       })
       .parse(d ?? {}),
   )
@@ -508,6 +517,8 @@ export const listComercialDeals = createServerFn({ method: "GET" })
         incluirFechados: data.somenteAbertos === false,
         criadoDesde: criadoDe ? inicioDoDiaSP(criadoDe) : null,
         criadoAntes: criadoAte ? inicioDoDiaSP(somarDiasIso(criadoAte, 1)) : null,
+        fechadoDesde: data.fechadoDe ? inicioDoDiaSP(data.fechadoDe) : null,
+        fechadoAntes: data.fechadoAte ? inicioDoDiaSP(somarDiasIso(data.fechadoAte, 1)) : null,
       },
     );
     const lista = carregados.negocios.map((d) => ({

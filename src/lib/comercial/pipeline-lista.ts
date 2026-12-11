@@ -34,6 +34,9 @@ export type FiltroNegocios = {
   criadoDesde?: string | null;
   /** created_at exclusivo, em ISO. */
   criadoAntes?: string | null;
+  /** closed_at inclusive/exclusivo, em ISO: data da venda (ou da perda). Só nos fechados. */
+  fechadoDesde?: string | null;
+  fechadoAntes?: string | null;
 };
 
 export type Pagina = { data: unknown[] | null; error: { message: string } | null };
@@ -71,6 +74,10 @@ export function consultarPagina(
   q = q.is("absorvido_por", null);
   if (filtro.criadoDesde) q = q.gte("created_at", filtro.criadoDesde);
   if (filtro.criadoAntes) q = q.lt("created_at", filtro.criadoAntes);
+  if (filtro.status === "fechado") {
+    if (filtro.fechadoDesde) q = q.gte("closed_at", filtro.fechadoDesde);
+    if (filtro.fechadoAntes) q = q.lt("closed_at", filtro.fechadoAntes);
+  }
   return q.range(de, ate);
 }
 
@@ -137,6 +144,8 @@ export async function carregarNegociosDoFunil<T>(
     incluirFechados: boolean;
     criadoDesde?: string | null;
     criadoAntes?: string | null;
+    fechadoDesde?: string | null;
+    fechadoAntes?: string | null;
     tetoFechados?: number;
     maxPaginasAbertas?: number;
   },
@@ -150,6 +159,8 @@ export async function carregarNegociosDoFunil<T>(
     executivoId: opts.executivoId,
     criadoDesde: opts.criadoDesde,
     criadoAntes: opts.criadoAntes,
+    fechadoDesde: opts.fechadoDesde,
+    fechadoAntes: opts.fechadoAntes,
   };
   const abertos = await todasAsPaginasAbertas<T>(
     (de, ate) => consultarPagina(criar, { ...base, status: "open" }, opts.cols, de, ate),

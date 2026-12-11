@@ -14,6 +14,9 @@ export type FiltrosPipeline = {
   /** YYYY-MM-DD, inclusive, no calendário de Brasília. */
   criadoDe: string | null;
   criadoAte: string | null;
+  /** Data da venda (ou da perda): closed_at, YYYY-MM-DD inclusive. Só negócios fechados. */
+  fechadoDe: string | null;
+  fechadoAte: string | null;
   valorMin: number | null;
   valorMax: number | null;
   temperaturas: string[];
@@ -32,6 +35,8 @@ export const FILTROS_VAZIOS: FiltrosPipeline = {
   busca: "",
   criadoDe: null,
   criadoAte: null,
+  fechadoDe: null,
+  fechadoAte: null,
   valorMin: null,
   valorMax: null,
   temperaturas: [],
@@ -56,6 +61,8 @@ export type NegocioFiltravel = {
   temperatura?: string | null;
   fonte?: string | null;
   created_at?: string | null;
+  closed_at?: string | null;
+  status?: string | null;
   updated_at?: string | null;
   proximo_passo?: string | null;
   proximo_passo_em?: string | null;
@@ -84,6 +91,8 @@ export function temFiltroEstruturado(f: FiltrosPipeline): boolean {
     f.busca.trim() !== "" ||
     f.criadoDe != null ||
     f.criadoAte != null ||
+    f.fechadoDe != null ||
+    f.fechadoAte != null ||
     f.valorMin != null ||
     f.valorMax != null ||
     f.temperaturas.length > 0 ||
@@ -180,6 +189,16 @@ export function chipsDoEstado(
   } else if (f.criadoAte) {
     chips.push({ id: "periodo", rotulo: `Criado até ${dataBR(f.criadoAte)}` });
   }
+  if (f.fechadoDe && f.fechadoAte) {
+    chips.push({
+      id: "fechado",
+      rotulo: `Venda/perda: ${dataBR(f.fechadoDe)} – ${dataBR(f.fechadoAte)}`,
+    });
+  } else if (f.fechadoDe) {
+    chips.push({ id: "fechado", rotulo: `Venda/perda a partir de ${dataBR(f.fechadoDe)}` });
+  } else if (f.fechadoAte) {
+    chips.push({ id: "fechado", rotulo: `Venda/perda até ${dataBR(f.fechadoAte)}` });
+  }
   if (f.valorMin != null && f.valorMax != null) {
     chips.push({ id: "valor", rotulo: `Valor: ${reais(f.valorMin)} – ${reais(f.valorMax)}` });
   } else if (f.valorMin != null) {
@@ -219,7 +238,7 @@ export function chipsDoEstado(
             .join(", ")}`,
     });
   }
-  if (estado.mostrarFechados) chips.push({ id: "fechados", rotulo: "Fechados visíveis" });
+  if (estado.mostrarFechados) chips.push({ id: "fechados", rotulo: "Com ganhos e perdas" });
   return chips;
 }
 
@@ -231,6 +250,9 @@ export function removerChip(estado: EstadoFiltros, id: string): EstadoFiltros {
   else if (id === "periodo") {
     filtros.criadoDe = null;
     filtros.criadoAte = null;
+  } else if (id === "fechado") {
+    filtros.fechadoDe = null;
+    filtros.fechadoAte = null;
   } else if (id === "valor") {
     filtros.valorMin = null;
     filtros.valorMax = null;
@@ -310,6 +332,14 @@ export function filtrarNegocios<T extends NegocioFiltravel>(
       if (!dia) return false;
       if (filtros.criadoDe && dia < filtros.criadoDe) return false;
       if (filtros.criadoAte && dia > filtros.criadoAte) return false;
+    }
+    // Data da venda: só fechados (ganhos ou perdidos), pelo dia do fechamento.
+    if (filtros.fechadoDe || filtros.fechadoAte) {
+      if ((d.status ?? "open") === "open") return false;
+      const dia = d.closed_at ? dataSP(d.closed_at) : null;
+      if (!dia) return false;
+      if (filtros.fechadoDe && dia < filtros.fechadoDe) return false;
+      if (filtros.fechadoAte && dia > filtros.fechadoAte) return false;
     }
     const valor = valorDe(d.amount);
     if (filtros.semValor) {

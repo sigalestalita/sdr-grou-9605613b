@@ -366,7 +366,7 @@ describe("chips", () => {
       "Morno",
       "Parados há 15 dias",
       "Executivo: Mariana Borges",
-      "Fechados visíveis",
+      "Com ganhos e perdas",
     ]);
     const semQuente = removerChip(estado, chips.find((c) => c.rotulo === "Quente")!.id);
     expect(semQuente.filtros.temperaturas).toEqual(["morno"]);
@@ -486,5 +486,34 @@ describe("IA com fallback", () => {
     expect(pedido).toContain("Fazer proposta");
     expect(pedido).toContain("quente");
     expect(pedido).not.toMatch(/LOVABLE|api_key|sk-/i);
+  });
+});
+
+describe("data da venda", () => {
+  it("filtra só os fechados pelo dia do fechamento", async () => {
+    const { filtrarNegocios, filtrosVazios } = await import("./filtros-pipeline");
+    const f = { ...filtrosVazios(), fechadoDe: "2026-12-01", fechadoAte: "2026-12-31" };
+    const lista = [
+      { nome: "aberto", status: "open", created_at: "2026-12-05T12:00:00Z", closed_at: null },
+      {
+        nome: "ganho dez",
+        status: "won",
+        created_at: "2026-10-01T12:00:00Z",
+        closed_at: "2026-12-03T15:00:00Z",
+      },
+      {
+        nome: "ganho nov",
+        status: "won",
+        created_at: "2026-12-02T12:00:00Z",
+        closed_at: "2026-11-28T15:00:00Z",
+      },
+      {
+        nome: "perda dez",
+        status: "lost",
+        created_at: "2026-09-01T12:00:00Z",
+        closed_at: "2026-12-10T15:00:00Z",
+      },
+    ];
+    expect(filtrarNegocios(lista, f).map((d) => d.nome)).toEqual(["ganho dez", "perda dez"]);
   });
 });
