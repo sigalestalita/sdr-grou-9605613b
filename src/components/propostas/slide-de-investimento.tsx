@@ -18,10 +18,17 @@ export function SlideDeInvestimento({ c }: { c: ConteudoProposta }) {
   const somados = !!c.totais.impostosSomados;
   const bruto = brutoDaProposta(c);
   const temImpostos = !c.semTotal && c.totais.impostos > 0;
+  // O cliente paga o bruto (a nota): é o valor em destaque quando os impostos
+  // vão somados; o líquido (serviços) e os impostos ficam nos blocos de baixo.
+  const destaqueBruto = somados && temImpostos;
   const blocos = [
     c.pagamento ? { rotulo: "Pagamento", valor: c.pagamento } : null,
     c.validadeAte ? { rotulo: "Validade", valor: `Até ${dataBr(c.validadeAte)}` } : null,
-    temImpostos ? { rotulo: "Valor bruto (nota fiscal)", valor: moedaBr(bruto) } : null,
+    temImpostos
+      ? destaqueBruto
+        ? { rotulo: "Valor dos serviços (líquido)", valor: moedaBr(c.totais.final) }
+        : { rotulo: "Valor bruto (nota fiscal)", valor: moedaBr(bruto) }
+      : null,
     temImpostos
       ? {
           rotulo: somados ? "Impostos" : "Impostos retidos",
@@ -88,7 +95,7 @@ export function SlideDeInvestimento({ c }: { c: ConteudoProposta }) {
                           : ""}
                         {" · "}
                         <strong className="font-semibold text-[#0b1437]">
-                          {moedaBr(valores[k]?.liquido ?? 0)}
+                          {moedaBr((destaqueBruto ? valores[k]?.bruto : valores[k]?.liquido) ?? 0)}
                         </strong>
                       </span>
                     </span>
@@ -108,7 +115,13 @@ export function SlideDeInvestimento({ c }: { c: ConteudoProposta }) {
                 style={{ fontSize: "0.85cqw", letterSpacing: "0.16em", padding: "0.35cqw 1cqw" }}
                 className="self-start rounded-full border border-white/50 font-medium uppercase"
               >
-                {c.semTotal ? "Opções para escolha" : "Valor total líquido"}
+                {c.semTotal
+                  ? "Opções para escolha"
+                  : destaqueBruto
+                    ? "Valor total (nota fiscal)"
+                    : temImpostos
+                      ? "Valor total líquido"
+                      : "Valor total"}
               </span>
               {c.semTotal ? (
                 <p style={{ fontSize: "1.6cqw" }} className="mt-[1.2cqw] font-semibold">
@@ -119,7 +132,7 @@ export function SlideDeInvestimento({ c }: { c: ConteudoProposta }) {
                   style={{ fontSize: "3.6cqw" }}
                   className="mt-[1cqw] font-bold leading-none tabular-nums"
                 >
-                  {moedaBr(c.totais.final)}
+                  {moedaBr(destaqueBruto ? bruto : c.totais.final)}
                 </p>
               )}
               {c.pagamento && (
@@ -130,7 +143,7 @@ export function SlideDeInvestimento({ c }: { c: ConteudoProposta }) {
               {temImpostos && (
                 <p style={{ fontSize: "1.05cqw" }} className="mt-[1.4cqw] text-white/75">
                   {somados
-                    ? "Valor dos serviços; os impostos vêm na nota"
+                    ? `Serviços ${moedaBr(c.totais.final)} + impostos ${moedaBr(c.totais.impostos)}`
                     : "Já descontados os impostos retidos"}
                 </p>
               )}

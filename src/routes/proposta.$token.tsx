@@ -13,7 +13,7 @@ import { URL_PUBLICA } from "@/lib/url-publica";
 import { DocumentoProposta, ValoresDaProposta } from "@/components/propostas/documento-proposta";
 import { ApresentacaoSlides } from "@/components/propostas/apresentacao-slides";
 import { SlideDeInvestimento } from "@/components/propostas/slide-de-investimento";
-import { dataBr, moedaBr, valorDaProposta } from "@/lib/propostas/render";
+import { dataBr, moedaBr, valorDaProposta, valorParaCliente } from "@/lib/propostas/render";
 import { useRastreioProposta } from "@/lib/propostas/use-rastreio-proposta";
 import { supabase } from "@/integrations/supabase/client";
 
@@ -132,7 +132,7 @@ function PropostaPublica() {
       <div className="sticky top-0 z-10 border-b border-black/5 bg-white/90 backdrop-blur print:hidden">
         <div className="mx-auto flex max-w-[820px] flex-wrap items-center justify-between gap-2 px-4 py-3">
           <p className="text-[13px] text-[#444]">
-            Proposta nº {d.numero} · <strong>{valorDaProposta(d.conteudo)}</strong>
+            Proposta nº {d.numero} · <strong>{valorParaCliente(d.conteudo)}</strong>
             {d.conteudo.validadeAte && <> · válida até {dataBr(d.conteudo.validadeAte)}</>}
           </p>
           <button

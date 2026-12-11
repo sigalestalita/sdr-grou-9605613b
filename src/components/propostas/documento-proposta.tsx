@@ -150,21 +150,45 @@ export function ValoresDaProposta({ c }: { c: ConteudoProposta }) {
           {c.totais.desconto > 0 && (
             <Linha rotulo="Descontos" valor={`− ${moedaBr(c.totais.desconto)}`} />
           )}
-          <Linha rotulo="Valor bruto total" valor={moedaBr(brutoDaProposta(c))} />
           {somados ? (
-            <Linha rotulo="Impostos" valor={moedaBr(c.totais.impostos)} />
+            // Regra de 08/12/2026: o cliente paga o bruto (a nota). Ele vem por
+            // último e em destaque; o líquido (serviços) e os impostos vêm antes.
+            c.totais.impostos > 0 ? (
+              <>
+                <Linha rotulo="Valor dos serviços (líquido)" valor={moedaBr(c.totais.final)} />
+                <Linha rotulo="Impostos" valor={`+ ${moedaBr(c.totais.impostos)}`} />
+                <div className="flex items-center justify-between border-t border-[#dcdee3] pt-2">
+                  <span className="text-[15px] font-bold text-[#1a1a1a]">
+                    Valor total bruto (nota fiscal)
+                  </span>
+                  <span className="text-[15px] font-bold tabular-nums text-[#1a1a1a]">
+                    {moedaBr(brutoDaProposta(c))}
+                  </span>
+                </div>
+              </>
+            ) : (
+              <div className="flex items-center justify-between">
+                <span className="text-[15px] font-bold text-[#1a1a1a]">Valor total</span>
+                <span className="text-[15px] font-bold tabular-nums text-[#1a1a1a]">
+                  {moedaBr(c.totais.final)}
+                </span>
+              </div>
+            )
           ) : (
-            <Linha
-              rotulo="Impostos retidos na fonte"
-              valor={c.totais.impostos > 0 ? `− ${moedaBr(c.totais.impostos)}` : moedaBr(0)}
-            />
+            <>
+              <Linha rotulo="Valor bruto total" valor={moedaBr(brutoDaProposta(c))} />
+              <Linha
+                rotulo="Impostos retidos na fonte"
+                valor={c.totais.impostos > 0 ? `− ${moedaBr(c.totais.impostos)}` : moedaBr(0)}
+              />
+              <div className="flex items-center justify-between border-t border-[#dcdee3] pt-2">
+                <span className="text-[15px] font-bold text-[#1a1a1a]">Valor total líquido</span>
+                <span className="text-[15px] font-bold tabular-nums text-[#1a1a1a]">
+                  {moedaBr(c.totais.final)}
+                </span>
+              </div>
+            </>
           )}
-          <div className="flex items-center justify-between border-t border-[#dcdee3] pt-2">
-            <span className="text-[15px] font-bold text-[#1a1a1a]">Valor total líquido</span>
-            <span className="text-[15px] font-bold tabular-nums text-[#1a1a1a]">
-              {moedaBr(c.totais.final)}
-            </span>
-          </div>
         </div>
       )}
     </>
