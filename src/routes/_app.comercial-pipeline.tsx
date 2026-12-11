@@ -294,6 +294,8 @@ export function PipelinePage({ meuPipeline = false }: { meuPipeline?: boolean } 
       mostrarFechados,
       filtros.criadoDe,
       filtros.criadoAte,
+      filtros.fechadoDe,
+      filtros.fechadoAte,
     ],
     queryFn: () =>
       fn({
@@ -303,6 +305,8 @@ export function PipelinePage({ meuPipeline = false }: { meuPipeline?: boolean } 
           ...(mostrarFechados ? { somenteAbertos: false } : {}),
           ...(filtros.criadoDe ? { criadoDe: filtros.criadoDe } : {}),
           ...(filtros.criadoAte ? { criadoAte: filtros.criadoAte } : {}),
+          ...(filtros.fechadoDe ? { fechadoDe: filtros.fechadoDe } : {}),
+          ...(filtros.fechadoAte ? { fechadoAte: filtros.fechadoAte } : {}),
         },
       }),
     staleTime: 30_000,
@@ -607,15 +611,31 @@ export function PipelinePage({ meuPipeline = false }: { meuPipeline?: boolean } 
               value={executivosSel}
               onChange={setExecutivosSel}
             />
-            <Button
-              size="sm"
-              variant={mostrarFechados ? "default" : "outline"}
-              className="h-8 text-xs"
-              onClick={() => setMostrarFechados((v) => !v)}
+            {/* O que aparece no quadro: escolha com o estado à vista, não um botão que inverte. */}
+            <div
+              role="radiogroup"
+              aria-label="Negócios no quadro"
+              className="flex h-8 items-center rounded-md border bg-background p-0.5 text-xs"
             >
-              <CheckCircle2 className="mr-1 h-3.5 w-3.5" />
-              {mostrarFechados ? "Ocultar fechados" : "Mostrar fechados"}
-            </Button>
+              {(
+                [
+                  [false, "Só abertos"],
+                  [true, "Com ganhos e perdas"],
+                ] as const
+              ).map(([v, rotulo]) => (
+                <button
+                  key={rotulo}
+                  type="button"
+                  role="radio"
+                  aria-checked={mostrarFechados === v}
+                  onClick={() => setMostrarFechados(v)}
+                  className={`flex h-full items-center gap-1 rounded px-2.5 ${mostrarFechados === v ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground"}`}
+                >
+                  {v && <CheckCircle2 className="h-3.5 w-3.5" />}
+                  {rotulo}
+                </button>
+              ))}
+            </div>
             {congelados.length > 0 && (
               <Button
                 size="sm"
@@ -624,7 +644,9 @@ export function PipelinePage({ meuPipeline = false }: { meuPipeline?: boolean } 
                 onClick={() => setMostrarCongelados((v) => !v)}
               >
                 <Snowflake className="mr-1 h-3.5 w-3.5" />
-                {mostrarCongelados ? "Ocultar congelados" : `Congelados (${congelados.length})`}
+                {mostrarCongelados
+                  ? `Congelados à vista (${congelados.length})`
+                  : `Ver congelados (${congelados.length})`}
               </Button>
             )}
             <FiltrosDoPipeline
