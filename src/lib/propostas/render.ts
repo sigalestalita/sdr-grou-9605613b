@@ -160,6 +160,21 @@ export function valorDaProposta(
   return c.semTotal ? "opções para escolha" : moedaBr(c.totais.final);
 }
 
+/**
+ * Valor que o cliente vê como principal: o bruto (a nota) nas propostas com os
+ * impostos somados por cima; nas antigas, o líquido de antes.
+ */
+export function valorParaCliente(
+  c: Pick<ConteudoProposta, "semTotal" | "totais"> & {
+    soApresentacao?: boolean;
+    itens?: unknown[];
+  },
+): string {
+  if (c.soApresentacao && !(c.itens ?? []).length) return "valores na apresentação";
+  if (c.semTotal) return "opções para escolha";
+  return moedaBr(c.totais.impostosSomados ? brutoDaProposta(c) : c.totais.final);
+}
+
 export function moedaBr(v: number): string {
   return (Number(v) || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 }
