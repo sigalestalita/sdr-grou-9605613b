@@ -277,6 +277,8 @@ export type ItemCalculo = {
   classificacao: Classificacao | null;
   bruto: number;
   produtoId?: string | null;
+  /** Escolhido à mão: este item fica sem imposto (ex.: só a certificação retém). */
+  semImposto?: boolean;
 };
 
 /** A regra vale para este item, cliente e valor? */
@@ -324,6 +326,16 @@ export function calcularItem(
   regras: RegraImposto[] = REGRAS_PADRAO,
 ): ResultadoItem {
   const bruto = r2(item.bruto);
+  if (item.semImposto)
+    return {
+      nome: item.nome,
+      classificacao: item.classificacao,
+      bruto,
+      impostos: [],
+      total: 0,
+      liquido: bruto,
+      regra: "Sem imposto neste item (escolhido na calculadora)",
+    };
   if (!item.classificacao && !regras.some((r) => r.produtoId && r.produtoId === item.produtoId))
     return {
       nome: item.nome,

@@ -57,6 +57,8 @@ export function CalculadoraImpostos({
   const [municipio, setMunicipio] = useState("");
   const [especial, setEspecial] = useState<boolean | null>(null);
   const [receita, setReceita] = useState<string | null>(null);
+  // Itens sem imposto (posição na lista): ex.: licença fora, só a certificação retém.
+  const [semImposto, setSemImposto] = useState<Set<number>>(new Set());
 
   useEffect(() => {
     if (!data) return;
@@ -66,6 +68,7 @@ export function CalculadoraImpostos({
     setRegime(u?.regime ?? data.empresa?.regime_tributario ?? "");
     setMunicipio(u?.municipio ?? data.empresa?.cidade ?? "");
     setEspecial(u?.categoriaEspecialIss ?? data.empresa?.iss_categoria_especial ?? null);
+    setSemImposto(new Set(data.semImposto ?? []));
   }, [data]);
 
   const poa = ehPortoAlegre(municipio);
@@ -76,10 +79,24 @@ export function CalculadoraImpostos({
     categoriaEspecialIss: poa ? !!especial : false,
   };
   const r = useMemo(
-    () => (data ? calcularSobreLiquido(data.itens, cliente, data.regras) : null),
+    () =>
+      data
+        ? calcularSobreLiquido(
+            data.itens.map((i, k) => (semImposto.has(k) ? { ...i, semImposto: true } : i)),
+            cliente,
+            data.regras,
+          )
+        : null,
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [data, tipo, regime, municipio, especial],
+    [data, tipo, regime, municipio, especial, semImposto],
   );
+  const alternarItem = (k: number) =>
+    setSemImposto((s) => {
+      const n = new Set(s);
+      if (n.has(k)) n.delete(k);
+      else n.add(k);
+      return n;
+    });
 
   const buscar = useMutation({
     mutationFn: () => cnpjFn({ data: { cnpj: doc } }),
@@ -98,7 +115,10 @@ export function CalculadoraImpostos({
   });
 
   const aplicar = useMutation({
-    mutationFn: () => aplicarFn({ data: { dealId, cliente: { documento: doc, ...cliente } } }),
+    mutationFn: () =>
+      aplicarFn({
+        data: { dealId, cliente: { documento: doc, ...cliente }, semImposto: [...semImposto] },
+      }),
     onSuccess: (x) => {
       toast.success(`Impostos de ${moedaBr(x.impostos)} aplicados na proposta`);
       qc.invalidateQueries({ queryKey: ["itens-negocio", dealId] });
@@ -223,10 +243,31 @@ export function CalculadoraImpostos({
             )}
 
             <div className="space-y-2">
+              <p className="text-[11px] text-muted-foreground">
+                Desmarque o item que não deve ter imposto (ex.: a licença, quando só a certificação
+                retém).
+              </p>
               {r.itens.map((i, idx) => (
-                <div key={idx} className="rounded-md border p-2.5 text-[12px]">
-                  <div className="flex justify-between gap-2">
-                    <span className="font-medium">{i.nome}</span>
+                <div
+                  key={idx}
+                  className={`rounded-md border p-2.5 text-[12px] ${semImposto.has(idx) ? "bg-muted/40 opacity-80" : ""}`}
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <label className="flex items-start gap-2 font-medium">
+                      <input
+                        type="checkbox"
+                        className="mt-0.5"
+                        checked={!semImposto.has(idx)}
+                        onChange={() => alternarItem(idx)}
+                        aria-label={`Calcular imposto de ${i.nome}`}
+                      />
+                      <span>
+                        {i.nome}
+                        <span className="block text-[10.5px] font-normal text-muted-foreground">
+                          {semImposto.has(idx) ? "Sem imposto" : "Calcular imposto"}
+                        </span>
+                      </span>
+                    </label>
                     <span className="tabular-nums">{moedaBr(i.bruto)}</span>
                   </div>
                   <p className="text-[11px] text-muted-foreground">
