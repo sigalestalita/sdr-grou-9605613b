@@ -68,6 +68,8 @@ type ItemForm = {
   nome: string;
   classificacao: Classificacao | null;
   valor: string;
+  /** Desmarcado: este item entra no total, mas sem imposto. */
+  semImposto?: boolean;
 };
 type ClienteForm = {
   companyId: string | null;
@@ -210,6 +212,7 @@ function Simulador({
       nome: i.nome || (i.classificacao ? ROTULO_CL[i.classificacao] : "Serviço"),
       classificacao: i.classificacao,
       produtoId: i.produtoId,
+      semImposto: !!i.semImposto,
       bruto:
         entrada.modo === "liquido" && !porItem ? paraNumero(i.valor) || 1 : paraNumero(i.valor),
     }));
@@ -424,7 +427,7 @@ function Simulador({
             {entrada.itens.map((i) => (
               <div
                 key={i.key}
-                className="grid gap-2 rounded-md border p-2 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_140px_32px]"
+                className={`grid items-center gap-2 rounded-md border p-2 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_140px_92px_32px] ${i.semImposto ? "bg-muted/40" : ""}`}
               >
                 <select
                   className={sel}
@@ -483,6 +486,17 @@ function Simulador({
                       : "Valor bruto (R$)"
                   }
                 />
+                <label
+                  className="flex items-center gap-1.5 text-[11.5px]"
+                  title="Desmarque para este item não ter imposto (ex.: só a certificação retém)"
+                >
+                  <input
+                    type="checkbox"
+                    checked={!i.semImposto}
+                    onChange={(e) => setItem(i.key, { semImposto: !e.target.checked })}
+                  />
+                  {i.semImposto ? "Sem imposto" : "Com imposto"}
+                </label>
                 <button
                   type="button"
                   title="Remover"

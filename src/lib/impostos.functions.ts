@@ -144,6 +144,8 @@ export const dadosImpostos = createServerFn({ method: "GET" })
       tipoPessoa: tipoPessoaDoDocumento(documento) ?? "CNPJ",
       itens: await itensDoNegocio(db, data.dealId),
       regras: await regrasDoBanco(db),
+      // Itens deixados sem imposto no último cálculo (posição na lista de itens).
+      semImposto: (d.impostos_calculo as { semImposto?: number[] } | null)?.semImposto ?? [],
       ultimoCliente:
         (
           d.impostos_calculo as {
@@ -214,10 +216,22 @@ const clienteZ = z.object({
  */
 export const aplicarImpostos = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d) => z.object({ dealId: z.string().uuid(), cliente: clienteZ }).parse(d))
+  .inputValidator((d) =>
+    z
+      .object({
+        dealId: z.string().uuid(),
+        cliente: clienteZ,
+        // Posições dos itens que ficam sem imposto (escolha na calculadora).
+        semImposto: z.array(z.number().int().min(0).max(500)).max(500).optional(),
+      })
+      .parse(d),
+  )
   .handler(async ({ data, context }) => {
     const db = solto(context.supabase);
-    const itens = await itensDoNegocio(db, data.dealId);
+    const fora = new Set(data.semImposto ?? []);
+    const itens = (await itensDoNegocio(db, data.dealId)).map((i, k) =>
+      fora.has(k) ? { ...i, semImposto: true } : i,
+    );
     if (itens.length === 0) throw new Error("O negócio não tem itens");
     const c: Cliente = {
       tipoPessoa: data.cliente.tipoPessoa,
@@ -238,6 +252,7 @@ export const aplicarImpostos = createServerFn({ method: "POST" })
           por: context.userId,
           cliente: data.cliente,
           base: "liquido",
+          semImposto: [...fora].filter((k) => k < itens.length).sort((a, b) => a - b),
           resultado: r,
         },
         updated_at: agora,

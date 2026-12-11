@@ -27,3 +27,28 @@ describe("calcularSobreLiquido", () => {
     expect(r.bruto).toBe(10890);
   });
 });
+
+describe("item sem imposto (escolha na calculadora)", () => {
+  it("só a certificação retém; a licença marcada fica sem imposto", async () => {
+    const { calcularSobreLiquido } = await import("./calculo");
+    const cliente = {
+      tipoPessoa: "CNPJ" as const,
+      regime: "Lucro Presumido" as const,
+      municipio: "São Paulo",
+      categoriaEspecialIss: false,
+    };
+    const r = calcularSobreLiquido(
+      [
+        { nome: "LICENÇA 1.000", classificacao: "treinamento", bruto: 57000, semImposto: true },
+        { nome: "CERTI PDA IN COMPANY", classificacao: "treinamento", bruto: 12880.1 },
+      ],
+      cliente,
+    );
+    expect(r.itens[0].total).toBe(0);
+    expect(r.itens[0].bruto).toBe(57000);
+    expect(r.itens[1].total).toBeGreaterThan(0);
+    // 6,15% sobre o bruto da certificação, por dentro: 12.880,10 ÷ 0,9385, arredondado para cima
+    expect(r.itens[1].bruto).toBe(13724.14);
+    expect(r.impostos).toBe(844.04);
+  });
+});
