@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { corpoDoEvento, urlDeAutorizacao } from "./agenda";
+import { corpoDoEvento, temPermissaoDaAgenda, urlDeAutorizacao } from "./agenda";
 
 describe("Google Agenda", () => {
   it("pede acesso offline com consentimento (para vir o refresh_token)", () => {
@@ -48,5 +48,23 @@ describe("Google Agenda", () => {
     );
     expect(c.conferenceData).toBeUndefined();
     expect(c.location).toBe("https://zoom.us/j/1");
+  });
+});
+
+describe("temPermissaoDaAgenda", () => {
+  it("conexão só com e-mail (caixa da agenda desmarcada) não serve", () => {
+    expect(temPermissaoDaAgenda("https://www.googleapis.com/auth/userinfo.email openid")).toBe(
+      false,
+    );
+    expect(temPermissaoDaAgenda(null)).toBe(false);
+  });
+
+  it("com eventos do Google Agenda serve", () => {
+    expect(
+      temPermissaoDaAgenda(
+        "https://www.googleapis.com/auth/calendar.events https://www.googleapis.com/auth/userinfo.email openid",
+      ),
+    ).toBe(true);
+    expect(temPermissaoDaAgenda("openid https://www.googleapis.com/auth/calendar")).toBe(true);
   });
 });

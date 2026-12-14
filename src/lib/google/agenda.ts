@@ -8,6 +8,23 @@ export const ESCOPOS_GOOGLE = [
   "https://www.googleapis.com/auth/calendar.events",
 ];
 
+/**
+ * Na tela de consentimento, o Google mostra a permissão da agenda numa caixa
+ * que a pessoa precisa marcar. Sem ela, a conexão vale só para o e-mail e a
+ * leitura da agenda dá 403 (Letícia, Douglas e Maicon, 14/12/2026).
+ */
+export function temPermissaoDaAgenda(escopo: string | null | undefined): boolean {
+  const lista = (escopo ?? "").split(/\s+/);
+  return lista.some(
+    (e) =>
+      e === "https://www.googleapis.com/auth/calendar.events" ||
+      e === "https://www.googleapis.com/auth/calendar",
+  );
+}
+
+export const FALTOU_PERMISSAO_DA_AGENDA =
+  "Faltou marcar a permissão da agenda na tela do Google. Conecte de novo e marque a caixa dos eventos do Google Agenda.";
+
 export function urlDeAutorizacao(opts: {
   clientId: string;
   redirectUri: string;
