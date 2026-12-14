@@ -84,6 +84,8 @@ function CaixaDeEmailPage() {
   const [q, setQ] = useState("");
   const [aberta, setAberta] = useState<string | null>(null);
   const [compondo, setCompondo] = useState<Composicao | null>(null);
+  // Caixa de outra pessoa compartilhada comigo (vazio = a minha).
+  const [dono, setDono] = useState("");
 
   useEffect(() => {
     const t = setTimeout(() => setQ(busca.trim()), 350);
@@ -91,8 +93,16 @@ function CaixaDeEmailPage() {
   }, [busca]);
 
   const { data, isLoading, error } = useQuery({
-    queryKey: ["caixa-email", caixa, pasta, q],
-    queryFn: () => listarFn({ data: { caixa, pasta, q: q || undefined } }),
+    queryKey: ["caixa-email", caixa, pasta, q, dono],
+    queryFn: () =>
+      listarFn({
+        data: {
+          caixa,
+          pasta,
+          q: q || undefined,
+          dono: caixa === "minha" && dono ? dono : undefined,
+        },
+      }),
     refetchInterval: 60_000,
   });
   const conversas = data?.conversas ?? [];
@@ -106,9 +116,11 @@ function CaixaDeEmailPage() {
             <Mail className="h-5 w-5" /> E-mails
           </h1>
           <p className="text-[12px] text-muted-foreground">
-            {data?.minhaCaixa
-              ? `Sua caixa: ${data.minhaCaixa}. Os e-mails chegam pela cópia da caixa; o que você envia daqui sai com o seu endereço.`
-              : "Sua caixa ainda não está ligada ao Compass."}{" "}
+            {data?.caixaDeOutro && data.minhaCaixa
+              ? `Caixa de ${data.minhaCaixa} (só leitura). `
+              : data?.minhaCaixa
+                ? `Sua caixa: ${data.minhaCaixa}. Os e-mails chegam pela cópia da caixa; o que você envia daqui sai com o seu endereço.`
+                : "Sua caixa ainda não está ligada ao Compass."}{" "}
             <Link to="/cs-integracoes" className="text-primary underline">
               Configurar
             </Link>
@@ -143,6 +155,24 @@ function CaixaDeEmailPage() {
             </button>
           ))}
         </div>
+        {caixa === "minha" && (data?.outrasCaixas?.length ?? 0) > 0 && (
+          <select
+            aria-label="Ver a caixa de"
+            value={dono}
+            onChange={(e) => {
+              setDono(e.target.value);
+              setAberta(null);
+            }}
+            className="h-8 rounded-full border bg-card px-3 text-[12px]"
+          >
+            <option value="">Minha caixa</option>
+            {data?.outrasCaixas.map((c) => (
+              <option key={c.id} value={c.id}>
+                Caixa de {c.nome}
+              </option>
+            ))}
+          </select>
+        )}
         <div className="flex rounded-full bg-muted p-1 text-[12px]">
           {(
             [
@@ -208,7 +238,7 @@ function CaixaDeEmailPage() {
               key={atual.threadKey}
               resumo={atual}
               minhaCaixa={data?.minhaCaixa ?? null}
-              podeMexer={caixa === "minha"}
+              podeMexer={caixa === "minha" && !data?.caixaDeOutro}
               onCompor={setCompondo}
               onArquivada={() => setAberta(null)}
             />

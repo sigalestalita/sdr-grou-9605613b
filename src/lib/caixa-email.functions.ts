@@ -109,14 +109,33 @@ export const listarCaixa = createServerFn({ method: "GET" })
         pasta: z.enum(["entrada", "enviados", "arquivados", "todos"]).default("entrada"),
         q: z.string().trim().max(120).optional(),
         clientUid: z.string().max(80).optional(),
+        /** Caixa de outra pessoa compartilhada comigo (cs_email_acessos). */
+        dono: z.string().uuid().optional(),
       })
       .parse(d ?? {}),
   )
   .handler(async ({ data, context }) => {
     const db = context.supabase as unknown as Db;
-    const eu = await minhaCaixa(context.userId);
+    /*
+     * Caixas que a pessoa pode ver além da própria (ex.: a Carolina vê as do
+     * Maicon e da Taís, 14/12/2026). A RLS de cs_emails (pode_ver_caixa) é
+     * quem garante o acesso; aqui só monta a lista e o filtro.
+     */
+    const { data: acessos } = await db
+      .from("cs_email_acessos")
+      .select("owner_user_id")
+      .eq("viewer_user_id", context.userId);
+    const donos = ((acessos ?? []) as Array<{ owner_user_id: string }>).map((a) => a.owner_user_id);
+    const outrasCaixas: Array<{ id: string; nome: string; email: string | null }> = [];
+    for (const id of donos) {
+      const c = await minhaCaixa(id);
+      outrasCaixas.push({ id, nome: c.nome, email: c.email });
+    }
+    outrasCaixas.sort((x, y) => x.nome.localeCompare(y.nome, "pt-BR"));
+    const dono = data.dono && donos.includes(data.dono) ? data.dono : context.userId;
+    const eu = await minhaCaixa(dono);
     let q = db.from("cs_emails").select(COLS).order("received_at", { ascending: false }).limit(600);
-    if (data.caixa === "minha") q = q.eq("owner_user_id", context.userId);
+    if (data.caixa === "minha") q = q.eq("owner_user_id", dono);
     else q = q.not("client_uid", "is", null);
     if (data.clientUid) q = q.eq("client_uid", data.clientUid);
     if (data.q) {
@@ -183,6 +202,9 @@ export const listarCaixa = createServerFn({ method: "GET" })
     }
     return {
       minhaCaixa: eu.email,
+      /** true quando a lista é a caixa de outra pessoa (só leitura). */
+      caixaDeOutro: dono !== context.userId,
+      outrasCaixas,
       conversas: conversas.slice(0, 200),
       naoLidos: conversas.reduce((n, c) => n + c.naoLidos, 0),
     };
