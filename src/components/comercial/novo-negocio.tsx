@@ -1,3 +1,4 @@
+import { AvisoDataPassada } from "@/components/comercial/aviso-data-passada";
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -841,6 +842,7 @@ export function NovoNegocioDialog({
                 className="text-[13px]"
               />
             </div>
+            <AvisoDataPassada valor={proximoPassoEm} onCorrigir={setProximoPassoEm} />
           </Bloco>
         </div>
 

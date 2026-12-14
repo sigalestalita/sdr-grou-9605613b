@@ -265,7 +265,10 @@ function MinhasTarefas() {
         link: { to: "/lead/$id", params: { id: f.leadId } },
       });
     }
-    for (const n of base.data?.negocios ?? [])
+    // Mesma janela do resto da lista (atrasados ficam): próximo passo para
+    // daqui a meses não entra (Taís via fevereiro em Tarefas, 14/12/2026).
+    for (const n of base.data?.negocios ?? []) {
+      if (new Date(n.em).getTime() >= new Date(fim).getTime()) continue;
       lista.push({
         key: `negocio:${n.id}`,
         origem: "negocio",
@@ -276,6 +279,7 @@ function MinhasTarefas() {
         link: { to: "/negocio/$id", params: { id: n.id } },
         negocioId: n.id,
       });
+    }
     for (const t of avulsas.data ?? [])
       lista.push({
         key: `avulsa:${t.id}`,
@@ -288,7 +292,7 @@ function MinhasTarefas() {
         avulsa: t,
       });
     return lista.sort((a, b) => a.dueAt.localeCompare(b.dueAt));
-  }, [cs.data, fup.data, base.data, avulsas.data, alvo]);
+  }, [cs.data, fup.data, base.data, avulsas.data, alvo, fim]);
 
   const hoje = diaLocal(new Date());
   const amanha = diaLocal(new Date(Date.now() + 86400000));
