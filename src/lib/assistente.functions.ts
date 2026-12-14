@@ -2,6 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { cortarMensagem } from "@/lib/assistente/conversa";
 
 /*
  * Assistente flutuante (botão no canto da tela, em todas as páginas).
@@ -16,7 +17,11 @@ import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 
 const MensagemSchema = z.object({
   role: z.enum(["user", "assistant"]),
-  content: z.string().max(8000),
+  // Mensagem longa é cortada (não recusada): ver cortarMensagem.
+  content: z
+    .string()
+    .max(200_000)
+    .transform((t) => cortarMensagem(t)),
 });
 
 export const perguntarAoAssistente = createServerFn({ method: "POST" })
