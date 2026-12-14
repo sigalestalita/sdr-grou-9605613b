@@ -48,16 +48,24 @@ export function agendasNoPeriodo(eventos: EventoParaSaude[]): number {
 }
 
 /**
- * Cliente respondeu no WhatsApp: mensagem dele que chegou (whatsapp_recebido,
- * gravada pelo gatilho da caixa) ou contato registrado à mão como respondido.
+ * Cliente respondeu (WhatsApp ou e-mail): mensagem dele que chegou
+ * (whatsapp_recebido / email_recebido, gravadas pelos gatilhos das caixas) ou
+ * contato registrado à mão como respondido. Resposta automática e newsletter
+ * não chegam a virar email_recebido (ficam fora do cliente na entrada).
  */
-export function respondeuNoWhatsapp(eventos: EventoParaSaude[]): boolean {
+export function clienteRespondeu(eventos: EventoParaSaude[]): boolean {
   return eventos.some((e) => {
-    if (e.event_type === "whatsapp_recebido") return true;
+    if (e.event_type === "whatsapp_recebido" || e.event_type === "email_recebido") return true;
     const meta = (e.metadata ?? {}) as Record<string, unknown>;
-    return e.channel === "whatsapp" && (meta["answered"] === true || meta["engajamento"] === true);
+    return (
+      (e.channel === "whatsapp" || e.channel === "email") &&
+      (meta["answered"] === true || meta["engajamento"] === true)
+    );
   });
 }
+
+/** Nome antigo (o critério era só WhatsApp). */
+export const respondeuNoWhatsapp = clienteRespondeu;
 
 export function montarEntradaDeSaude(d: {
   cliente: { tipo_servico?: string | null; tipo_lead?: string | null; login_pda?: string | null };
@@ -73,7 +81,7 @@ export function montarEntradaDeSaude(d: {
     signal: d.signal,
     hasSinaleira: temSinaleira(d.cliente, d.signal),
     agendaLast90d: agendasNoPeriodo(d.eventos90d),
-    whatsappAnswered: respondeuNoWhatsapp(d.eventos90d),
+    whatsappAnswered: clienteRespondeu(d.eventos90d),
     propostaAberta: d.propostaAberta,
     // participação registrada (a tag antiga de masterclass ainda vale)
     masterclass: d.temParticipacaoMasterclass || d.tags.some((t) => /masterclass/i.test(t)),

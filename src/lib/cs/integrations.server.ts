@@ -1,6 +1,7 @@
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import {
   ehEmailDeLista,
+  emailEhRuido,
   ehEnderecoInterno,
   htmlVazio,
   lerConvite,
@@ -385,6 +386,30 @@ export async function clientForAddress(address: string | null): Promise<string |
  * (direction = outbound) e o cliente é procurado nos destinatários — é essa
  * linha que serve de evidência para concluir tarefas de e-mail.
  */
+/** Cliente do CS ligado à empresa do CRM (cs_clients.company_id ou companies.uid). */
+export async function clienteDaEmpresa(companyId: string): Promise<string | null> {
+  const { data: direto } = await supabaseAdmin
+    .from("cs_clients")
+    .select("client_uid")
+    .eq("company_id", companyId)
+    .limit(1);
+  const d = (direto ?? [])[0] as { client_uid: string } | undefined;
+  if (d) return d.client_uid;
+  const { data: emp } = await supabaseAdmin
+    .from("companies")
+    .select("uid")
+    .eq("id", companyId)
+    .maybeSingle();
+  const uid = (emp as { uid: string | null } | null)?.uid ?? null;
+  if (!uid) return null;
+  const { data: cli } = await supabaseAdmin
+    .from("cs_clients")
+    .select("client_uid")
+    .eq("client_uid", uid)
+    .maybeSingle();
+  return (cli as { client_uid: string } | null)?.client_uid ?? null;
+}
+
 export async function storeInboundEmail(payload: InboundEmail) {
   const from = (payload.from ?? "").toLowerCase().trim() || null;
   const to = (payload.to ?? []).map((t) => t.toLowerCase().trim()).filter(Boolean);
@@ -418,9 +443,15 @@ export async function storeInboundEmail(payload: InboundEmail) {
       : (payload.mailbox ?? to.find((t) => boxOwner.has(t)) ?? to[0] ?? null)
     )?.toLowerCase() ?? null;
 
+  // Newsletter, divulgação, resposta automática e no-reply: ficam só na caixa
+  // da pessoa, sem ligar a empresa/cliente e sem contar para o CS.
+  const ruido =
+    (payload.lista && ehEmailDeLista(payload.lista)) ||
+    !!emailEhRuido({ from, subject: payload.subject, text: payload.text, html: payload.html });
+
   let clientUid: string | null = null;
-  if (payload.lista && ehEmailDeLista(payload.lista)) {
-    // Newsletter/divulgação: fica só na caixa da pessoa, não vira e-mail "de cliente".
+  if (ruido) {
+    // nada a ligar
   } else if (outbound) {
     for (const addr of [...to, ...cc]) {
       if (boxOwner.has(addr)) continue;
@@ -433,7 +464,7 @@ export async function storeInboundEmail(payload: InboundEmail) {
 
   // Empresa/contato do CRM (também quem ainda não é cliente do CS).
   let empresa: { companyId: string; contactId: string | null } | null = null;
-  if (!(payload.lista && ehEmailDeLista(payload.lista))) {
+  if (!ruido) {
     const enderecos = outbound ? [...to, ...cc].filter((a) => !boxOwner.has(a)) : [from];
     for (const addr of enderecos) {
       empresa = await empresaDoEndereco(addr);
@@ -449,6 +480,8 @@ export async function storeInboundEmail(payload: InboundEmail) {
       const x = (doCliente ?? [])[0] as { id: string } | undefined;
       if (x) empresa = { companyId: x.id, contactId: null };
     }
+    // Empresa que é cliente da carteira: o e-mail também conta para o CS.
+    if (!clientUid && empresa) clientUid = await clienteDaEmpresa(empresa.companyId);
   }
 
   let ownerUserId: string | null = mailbox ? (boxOwner.get(mailbox) ?? null) : null;

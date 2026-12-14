@@ -40,6 +40,39 @@ export function ehEmailDeLista(cabecalhos: {
   return /^(bulk|list|junk)$/i.test((cabecalhos.precedence ?? "").trim());
 }
 
+/*
+ * Ruído que não é conversa com o cliente (14/12/2026: a ficha da PUCRS mostrava
+ * newsletter do PUCRS Online e "Resposta automática"):
+ * - resposta automática, ausência, aviso de entrega e caixa desativada;
+ * - remetente de disparo (no-reply, mailer-daemon, newsletter, marketing…);
+ * - e-mail de divulgação com link de descadastro que não é resposta (RE:/Fwd:)
+ *   a uma conversa — a resposta do cliente costuma citar o e-mail da Grou, que
+ *   tem o descadastro, e por isso continua valendo.
+ * Ruído fica na caixa da pessoa, mas não liga a empresa/cliente nem conta para o CS.
+ */
+const ASSUNTO_AUTOMATICO =
+  /^\s*(\[[^\]]*\]\s*)?(resposta autom[aá]tica|respuesta autom[aá]tica|automatic reply|auto[- ]?reply|autoreply|out of office|fora do escrit[oó]rio|aus[eê]ncia|ausente|undeliverable|n[aã]o (foi )?entregue|delivery status notification|mail delivery (failed|failure|subsystem)|returned mail|this mailbox is no longer available)\b/i;
+const REMETENTE_DE_DISPARO =
+  /^(no-?reply|do-?not-?reply|nao-?responda|naoresponda|mailer-daemon|postmaster|bounces?|newsletters?|news|marketing|mkt|comunicacao|notificacoes|notifications?|mailer)([._+-].*)?$/i;
+const DESCADASTRO =
+  /(unsubscribe|descadastr|cancelar (a )?inscri|n[aã]o deseja mais receber|sair da lista|remover (seu )?e-?mail da lista)/i;
+const EH_RESPOSTA = /^\s*(re|res|ref|fw|fwd|enc|rv)\s*:/i;
+
+export function emailEhRuido(e: {
+  from?: string | null;
+  subject?: string | null;
+  text?: string | null;
+  html?: string | null;
+}): "automatico" | "disparo" | "divulgacao" | null {
+  const assunto = e.subject ?? "";
+  if (ASSUNTO_AUTOMATICO.test(assunto)) return "automatico";
+  const local = (e.from ?? "").split("@")[0]?.trim() ?? "";
+  if (local && REMETENTE_DE_DISPARO.test(local)) return "disparo";
+  if (!EH_RESPOSTA.test(assunto) && DESCADASTRO.test(`${e.text ?? ""} ${e.html ?? ""}`))
+    return "divulgacao";
+  return null;
+}
+
 export type Convite = {
   metodo: "REQUEST" | "CANCEL" | "REPLY" | string | null;
   titulo: string | null;

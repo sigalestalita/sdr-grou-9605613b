@@ -148,7 +148,7 @@ export const getCsDashboard = createServerFn({ method: "GET" })
       fetchAllRows<Record<string, unknown>>((f, t) =>
         supabase
           .from("cs_timeline_events")
-          .select("client_uid, author_id, event_type, channel, occurred_at")
+          .select("client_uid, author_id, event_type, channel, occurred_at, metadata")
           .gte("occurred_at", fromIso)
           .range(f, t),
       ),
@@ -382,6 +382,9 @@ export const getCsDashboard = createServerFn({ method: "GET" })
     for (const t of timeline) {
       const occurred = String(t["occurred_at"]);
       if (occurred > nowIso) continue; // futuro = follow-up agendado
+      // E-mail de jornada/automação não é contato feito pela pessoa.
+      const origem = ((t["metadata"] ?? {}) as Record<string, unknown>)["origem"];
+      if (origem === "jornada" || origem === "automacao") continue;
       const owner =
         (t["author_id"] as string | null) ?? ownerOfClient.get(String(t["client_uid"])) ?? null;
       const b = ensure(owner);
