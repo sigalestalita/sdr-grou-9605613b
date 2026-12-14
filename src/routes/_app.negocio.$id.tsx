@@ -1,3 +1,4 @@
+import { AvisoDataPassada } from "@/components/comercial/aviso-data-passada";
 import { createFileRoute, Link, useNavigate, useParams } from "@tanstack/react-router";
 import { NomeEditavel } from "@/components/crm/nome-editavel";
 import { Voltar, useVoltar } from "@/components/voltar";
@@ -530,6 +531,7 @@ function NegocioPage() {
                           value={proximoEm}
                           onChange={(e) => setProximoEm(e.target.value)}
                         />
+                        <AvisoDataPassada valor={proximoEm} onCorrigir={setProximoEm} />
                       </div>
                     </div>
                   )}
