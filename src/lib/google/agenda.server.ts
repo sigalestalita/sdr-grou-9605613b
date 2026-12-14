@@ -1,5 +1,11 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { corpoDoEvento, urlDeAutorizacao, type EventoCompass } from "./agenda";
+import {
+  corpoDoEvento,
+  FALTOU_PERMISSAO_DA_AGENDA,
+  temPermissaoDaAgenda,
+  urlDeAutorizacao,
+  type EventoCompass,
+} from "./agenda";
 import { eventoDaApi, type EventoApi } from "./evento-da-agenda";
 
 /*
@@ -87,6 +93,11 @@ export async function concluirAutorizacao(admin: Admin, code: string, estado: st
   };
   if (!res.ok || !tok.access_token)
     throw new Error(tok.error_description || `Google respondeu ${res.status}`);
+  // Conexão sem a caixa da agenda marcada: não grava (só daria 403 depois).
+  if (!temPermissaoDaAgenda(tok.scope))
+    throw Object.assign(new Error(FALTOU_PERMISSAO_DA_AGENDA), {
+      voltarPara: s.voltar_para || "/cs-integracoes",
+    });
 
   const { data: atual } = await admin
     .from("google_agenda_contas")
@@ -178,10 +189,15 @@ async function acessoDe(admin: Admin, userId: string): Promise<string | null> {
 export async function googleConectado(admin: Admin, userId: string) {
   const { data } = await admin
     .from("google_agenda_contas")
-    .select("email, conectado_em, ultimo_erro")
+    .select("email, conectado_em, ultimo_erro, escopo")
     .eq("user_id", userId)
     .maybeSingle();
-  return data as { email: string | null; conectado_em: string; ultimo_erro: string | null } | null;
+  return data as {
+    email: string | null;
+    conectado_em: string;
+    ultimo_erro: string | null;
+    escopo: string | null;
+  } | null;
 }
 
 export async function desconectarGoogle(admin: Admin, userId: string) {
@@ -262,9 +278,11 @@ export async function lerEventosDoGoogle(
   de: Date,
   ate: Date,
 ): Promise<{ email: string | null; eventos: import("@/lib/cs/gcal.server").GcalEvent[] } | null> {
+  const conta = await googleConectado(admin, userId);
+  // Conectou sem marcar a agenda: o Google responderia 403; diz o que fazer.
+  if (conta && !temPermissaoDaAgenda(conta.escopo)) throw new Error(FALTOU_PERMISSAO_DA_AGENDA);
   const token = await acessoDe(admin, userId);
   if (!token) return null;
-  const conta = await googleConectado(admin, userId);
   return {
     email: (conta?.email as string | null | undefined) ?? null,
     eventos: await lerEventosComToken(token, de, ate),

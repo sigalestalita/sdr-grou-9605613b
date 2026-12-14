@@ -33,7 +33,9 @@ export const Route = createFileRoute("/api/public/google/callback")({
           );
           return volta(r.voltarPara, "ok");
         } catch (e) {
-          return volta("/cs-integracoes", "erro", e instanceof Error ? e.message : String(e));
+          // Erro depois de conferir o pedido volta para a tela de onde a pessoa saiu.
+          const destino = (e as { voltarPara?: string } | null)?.voltarPara || "/cs-integracoes";
+          return volta(destino, "erro", e instanceof Error ? e.message : String(e));
         }
       },
     },
