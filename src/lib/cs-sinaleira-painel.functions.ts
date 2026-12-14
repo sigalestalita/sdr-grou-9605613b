@@ -30,7 +30,7 @@ export const painelDaSinaleira = createServerFn({ method: "GET" })
     if (!ultima) return { semana: null, rodada: null, linhas: [] as LinhaDaSinaleira[] };
     const semana = ultima.week_start as string;
 
-    const [snaps, clientes, perfis, rodada] = await Promise.all([
+    const [snaps, clientes, perfis, rodada, consultorias] = await Promise.all([
       fetchAllRows<{ client_uid: string; signal: string; metadata: unknown }>((f, t) =>
         db
           .from("cs_signal_snapshots")
@@ -43,10 +43,14 @@ export const painelDaSinaleira = createServerFn({ method: "GET" })
         nome_empresa: string | null;
         cs_responsavel_id: string | null;
         comercial_responsavel_id: string | null;
+        tipo_lead: string | null;
+        company_id: string | null;
       }>((f, t) =>
         db
           .from("cs_clients")
-          .select("client_uid, nome_empresa, cs_responsavel_id, comercial_responsavel_id")
+          .select(
+            "client_uid, nome_empresa, cs_responsavel_id, comercial_responsavel_id, tipo_lead, company_id",
+          )
           .range(f, t),
       ),
       db.from("profiles").select("id, full_name, email"),
@@ -57,7 +61,28 @@ export const painelDaSinaleira = createServerFn({ method: "GET" })
         .order("finished_at", { ascending: false, nullsFirst: false })
         .limit(1)
         .maybeSingle(),
+      fetchAllRows<{ id: string; uid: string | null }>((f, t) =>
+        db
+          .from("companies")
+          .select("id, uid")
+          .eq("tipo_lead", "consultoria" as never)
+          .range(f, t),
+      ),
     ]);
+    /*
+     * Consultoria = ficha do CS ou empresa (pela empresa ligada à ficha ou
+     * pelo uid) marcada como consultoria — a mesma regra do Kanban do CS.
+     * Quase todas vêm da empresa: a ficha costuma estar em "empresa".
+     */
+    const empresaConsultoria = new Set<string>();
+    for (const e of consultorias) {
+      empresaConsultoria.add(`id:${e.id}`);
+      if (e.uid) empresaConsultoria.add(`uid:${e.uid}`);
+    }
+    const ehConsultoria = (uid: string, c: (typeof clientes)[number] | undefined) =>
+      c?.tipo_lead === "consultoria" ||
+      empresaConsultoria.has(`uid:${uid}`) ||
+      (!!c?.company_id && empresaConsultoria.has(`id:${c.company_id}`));
     const nome = new Map(
       (perfis.data ?? []).map((p) => [p.id as string, (p.full_name || p.email || "—") as string]),
     );
@@ -96,6 +121,7 @@ export const painelDaSinaleira = createServerFn({ method: "GET" })
         ),
         tipo: (m.tipo_conta as string) || (sheet["Tipo de Conta"] as string) || null,
         motivo: (m.motivo as string) || (sheet["Motivo Sinaleira"] as string) || null,
+        consultoria: ehConsultoria(s.client_uid, c),
       };
     });
     linhas.sort((a, b) => a.conta.localeCompare(b.conta, "pt-BR"));

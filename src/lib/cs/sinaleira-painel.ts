@@ -36,7 +36,17 @@ export type LinhaDaSinaleira = {
   expConta: string | null;
   tipo: string | null;
   motivo: string | null;
+  /** Ficha do CS ou empresa ligada marcada como consultoria (mesma regra do Kanban do CS). */
+  consultoria: boolean;
 };
+
+export type PublicoDaSinaleira = "empresa" | "consultoria" | "todas";
+
+/** Filtro de público do painel: empresas (padrão), só consultorias ou todas. */
+export function passaNoPublico(l: Pick<LinhaDaSinaleira, "consultoria">, p: PublicoDaSinaleira) {
+  if (p === "todas") return true;
+  return p === "consultoria" ? l.consultoria : !l.consultoria;
+}
 
 /** "1.234,5" / "861" / "" → número (ou null). */
 export function numeroDaPlanilha(v: unknown): number | null {

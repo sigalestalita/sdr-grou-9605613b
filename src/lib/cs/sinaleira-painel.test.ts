@@ -91,6 +91,7 @@ describe("resumoDaSinaleira", () => {
       expConta: null,
       tipo: null,
       motivo: null,
+      consultoria: false,
     });
     const r = resumoDaSinaleira(
       [l("verde", "2027-03-10"), l("vermelho", null), l("vermelho", "2026-01-01")],
