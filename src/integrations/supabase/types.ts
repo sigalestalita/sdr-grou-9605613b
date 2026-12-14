@@ -4514,6 +4514,13 @@ export type Database = {
             referencedColumns: ["id"]
           },
           {
+            foreignKeyName: "email_campanhas_responder_para_usuario_id_fkey"
+            columns: ["responder_para_usuario_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
             foreignKeyName: "email_campanhas_segmento_id_fkey"
             columns: ["segmento_id"]
             isOneToOne: false
