@@ -300,7 +300,63 @@ function emailDomain(address: string | null | undefined): string | null {
   return at === -1 ? null : address.slice(at + 1).toLowerCase();
 }
 
-const FREE_MAIL = ["gmail.com", "hotmail.com", "outlook.com", "yahoo.com", "icloud.com"];
+const FREE_MAIL = [
+  "gmail.com",
+  "hotmail.com",
+  "outlook.com",
+  "yahoo.com",
+  "icloud.com",
+  "live.com",
+  "msn.com",
+  "yahoo.com.br",
+  "hotmail.com.br",
+  "outlook.com.br",
+  "bol.com.br",
+  "uol.com.br",
+  "terra.com.br",
+  "ig.com.br",
+];
+
+/**
+ * Empresa e contato do CRM de um endereço (14/12/2026): contato com esse
+ * e-mail; senão empresa com esse domínio (companies.dominio); senão empresa de
+ * um contato do mesmo domínio. Webmail e endereços da Grou não ligam por
+ * domínio. É o que põe o e-mail na linha do tempo da empresa, cliente ou não.
+ */
+export async function empresaDoEndereco(
+  address: string | null,
+): Promise<{ companyId: string; contactId: string | null } | null> {
+  if (!address || ehEnderecoInterno(address)) return null;
+  const email = address.toLowerCase().trim();
+  const { data: porEmail } = await supabaseAdmin
+    .from("contacts")
+    .select("id, company_id")
+    .or(`email.ilike.${email.replace(/[,()]/g, "")},emails.cs.{${email.replace(/[,(){}"]/g, "")}}`)
+    .is("absorvido_por", null)
+    .not("company_id", "is", null)
+    .limit(1);
+  const c = (porEmail ?? [])[0] as { id: string; company_id: string } | undefined;
+  if (c) return { companyId: c.company_id, contactId: c.id };
+  const domain = emailDomain(email);
+  if (!domain || FREE_MAIL.includes(domain)) return null;
+  const { data: porDominio } = await supabaseAdmin
+    .from("companies")
+    .select("id")
+    .eq("dominio", domain)
+    .is("absorvido_por", null)
+    .limit(1);
+  const e = (porDominio ?? [])[0] as { id: string } | undefined;
+  if (e) return { companyId: e.id, contactId: null };
+  const { data: mesmoDominio } = await supabaseAdmin
+    .from("contacts")
+    .select("company_id")
+    .ilike("email", `%@${domain}`)
+    .is("absorvido_por", null)
+    .not("company_id", "is", null)
+    .limit(1);
+  const d = (mesmoDominio ?? [])[0] as { company_id: string } | undefined;
+  return d ? { companyId: d.company_id, contactId: null } : null;
+}
 
 /** Cliente dono de um endereço: contato exato, senão domínio corporativo. */
 export async function clientForAddress(address: string | null): Promise<string | null> {
@@ -375,6 +431,26 @@ export async function storeInboundEmail(payload: InboundEmail) {
     clientUid = await clientForAddress(from);
   }
 
+  // Empresa/contato do CRM (também quem ainda não é cliente do CS).
+  let empresa: { companyId: string; contactId: string | null } | null = null;
+  if (!(payload.lista && ehEmailDeLista(payload.lista))) {
+    const enderecos = outbound ? [...to, ...cc].filter((a) => !boxOwner.has(a)) : [from];
+    for (const addr of enderecos) {
+      empresa = await empresaDoEndereco(addr);
+      if (empresa) break;
+    }
+    if (!empresa && clientUid) {
+      const { data: doCliente } = await supabaseAdmin
+        .from("companies")
+        .select("id")
+        .eq("uid", clientUid)
+        .is("absorvido_por", null)
+        .limit(1);
+      const x = (doCliente ?? [])[0] as { id: string } | undefined;
+      if (x) empresa = { companyId: x.id, contactId: null };
+    }
+  }
+
   let ownerUserId: string | null = mailbox ? (boxOwner.get(mailbox) ?? null) : null;
   if (!ownerUserId && clientUid) {
     const { data: client } = await supabaseAdmin
@@ -419,6 +495,8 @@ export async function storeInboundEmail(payload: InboundEmail) {
       referencias: payload.references?.length ? payload.references : null,
       anexos: payload.anexos?.length ? payload.anexos.map((nome) => ({ nome })) : null,
       convite,
+      company_id: empresa?.companyId ?? null,
+      contact_id: empresa?.contactId ?? null,
       raw: { ...payload, convite: undefined } as never,
     } as never,
     { onConflict: "message_id" },
