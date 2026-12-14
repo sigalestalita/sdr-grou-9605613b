@@ -845,7 +845,7 @@ function GerarPropostaDialog({
   const [pdf, setPdf] = useState<File | null>(null);
   const { anexar, progresso } = useAnexarApresentacao();
   // Apresentação: da apresentação comercial (acervo, com valores editáveis) ou PDF próprio.
-  const [modoAp, setModoAp] = useState<"acervo" | "pdf">("acervo");
+  const [modoAp, setModoAp] = useState<"acervo" | "pdf" | "nenhuma">("acervo");
   const [apAcervo, setApAcervo] = useState<Apresentacao | null>(null);
   const [vendoValores, setVendoValores] = useState(false);
   const salvarApFn = useServerFn(salvarApresentacao);
@@ -936,6 +936,7 @@ function GerarPropostaDialog({
         semTotal,
         soApresentacao,
         valoresNoFim: soApresentacao && valoresNoFim,
+        semApresentacao: modoAp === "nenhuma",
         creditosItens: alinharCreditos(
           itens.linhas.map((l) => l.nome),
           creditosItens.filter((c): c is CreditoEditado => !!c),
@@ -996,19 +997,21 @@ function GerarPropostaDialog({
 
   // Por que o botão não gera (aparece ao lado dele).
   const faltaParaGerar =
-    precisaEscolher && !anteriores
-      ? `Escolha se esta substitui a ${numerosAbertas} ou é outra proposta`
-      : !itens.linhas.some((l) => l.nome.trim()) && comItens
-        ? soApresentacao
-          ? "Adicione os itens ou desmarque “Mostrar os valores no fim”"
-          : "Adicione um item ou marque “Só a apresentação em slides”"
-        : modelos.length === 0 && !soApresentacao
-          ? "Escolha ao menos um modelo de proposta"
-          : soApresentacao &&
-              !editar?.conteudo.apresentacao &&
-              (modoAp === "acervo" ? !apAcervo : !pdf)
-            ? "Escolha os slides da apresentação (e clique em “Usar estes slides”)"
-            : null;
+    modoAp === "nenhuma" && soApresentacao
+      ? "Sem slides não combina com “Só a apresentação em slides”: desmarque uma das duas"
+      : precisaEscolher && !anteriores
+        ? `Escolha se esta substitui a ${numerosAbertas} ou é outra proposta`
+        : !itens.linhas.some((l) => l.nome.trim()) && comItens
+          ? soApresentacao
+            ? "Adicione os itens ou desmarque “Mostrar os valores no fim”"
+            : "Adicione um item ou marque “Só a apresentação em slides”"
+          : modelos.length === 0 && !soApresentacao
+            ? "Escolha ao menos um modelo de proposta"
+            : soApresentacao &&
+                !editar?.conteudo.apresentacao &&
+                (modoAp === "acervo" ? !apAcervo : !pdf)
+              ? "Escolha os slides da apresentação (e clique em “Usar estes slides”)"
+              : null;
 
   const alterna = (id: string) =>
     setModelos((m) => (m.includes(id) ? m.filter((x) => x !== id) : [...m, id]));
@@ -1287,6 +1290,26 @@ function GerarPropostaDialog({
                 />
               </>
             )}
+            {editar &&
+              editar.status !== "rascunho" &&
+              !!editar.conteudo.apresentacao?.slides?.length && (
+                <label className="flex items-start gap-2 rounded-md border px-3 py-2 text-[12.5px]">
+                  <input
+                    type="checkbox"
+                    className="mt-0.5"
+                    checked={modoAp === "nenhuma"}
+                    disabled={gerar.isPending}
+                    onChange={(e) => setModoAp(e.target.checked ? "nenhuma" : "acervo")}
+                  />
+                  <span>
+                    <strong>Tirar os slides desta proposta</strong>
+                    <span className="block text-muted-foreground">
+                      Hoje ela tem {editar.conteudo.apresentacao.slides.length} slides. Marcando, o
+                      cliente vê só o documento, no mesmo link.
+                    </span>
+                  </span>
+                </label>
+              )}
             {(!editar || editar.status === "rascunho") && (
               <div className="space-y-2">
                 <Label className="text-[11px]">
@@ -1298,6 +1321,7 @@ function GerarPropostaDialog({
                     [
                       ["acervo", "Da apresentação comercial"],
                       ["pdf", "PDF próprio"],
+                      ["nenhuma", "Sem slides"],
                     ] as const
                   ).map(([m, rotulo]) => (
                     <button
@@ -1311,7 +1335,15 @@ function GerarPropostaDialog({
                     </button>
                   ))}
                 </div>
-                {modoAp === "pdf" ? (
+                {modoAp === "nenhuma" ? (
+                  <p className="text-[12px] text-muted-foreground">
+                    A proposta vai só com o documento
+                    {editar?.conteudo.apresentacao?.slides?.length || !editar
+                      ? " (os slides da versão anterior, se houver, saem)"
+                      : ""}
+                    .
+                  </p>
+                ) : modoAp === "pdf" ? (
                   <>
                     <EscolherPdf arquivo={pdf} onArquivo={setPdf} desabilitado={gerar.isPending} />
                     {progresso && <p className="text-[12px] text-muted-foreground">{progresso}</p>}

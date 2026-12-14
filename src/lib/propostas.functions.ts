@@ -444,6 +444,12 @@ export const GerarPropostaSchema = z.object({
   /** Só slides com os valores dos itens no fim, depois dos slides. */
   valoresNoFim: z.boolean().optional(),
   /**
+   * Sem slides: a proposta não herda (nova versão) nem mantém (edição) a
+   * apresentação — fica só o documento. Antes não havia como tirar os slides
+   * de uma proposta já enviada (Maicon, Lupeon nº 1040, 14/12/2026).
+   */
+  semApresentacao: z.boolean().optional(),
+  /**
    * Proposta alternativa: as outras do negócio continuam valendo (ex.: uma de
    * Licença PDA e outra de Assessment para o mesmo cliente). Sem isso, a nova
    * versão substitui as que ainda não foram respondidas.
@@ -555,7 +561,8 @@ export async function gerarPropostaNucleo(
   } | null;
   const versao = (anterior?.versao ?? 0) + 1;
   // A nova versão herda a apresentação em slides da anterior (dá para trocar no rascunho).
-  if (anterior?.apresentacao?.slides?.length) conteudo.apresentacao = anterior.apresentacao;
+  if (!data.semApresentacao && anterior?.apresentacao?.slides?.length)
+    conteudo.apresentacao = anterior.apresentacao;
 
   const { data: nova, error } = await db
     .from("propostas")
@@ -788,7 +795,8 @@ export const editarProposta = createServerFn({ method: "POST" })
       ...resto,
       dealId: p.deal_id,
     });
-    if (p.conteudo?.apresentacao?.slides?.length) conteudo.apresentacao = p.conteudo.apresentacao;
+    if (!data.semApresentacao && p.conteudo?.apresentacao?.slides?.length)
+      conteudo.apresentacao = p.conteudo.apresentacao;
     const { error } = await db
       .from("propostas")
       .update({
