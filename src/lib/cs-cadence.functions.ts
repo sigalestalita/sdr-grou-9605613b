@@ -58,7 +58,22 @@ export const getCsCadence = createServerFn({ method: "GET" })
       .parse(d ?? {}),
   )
   .handler(async ({ data, context }): Promise<CsCadenceData> => {
-    const { supabase } = context;
+    /*
+     * Leitura com a sessão passava pela RLS linha a linha (cs_can_see_client
+     * OU pode_ver_empresas) em ~45 mil eventos de timeline paginados por
+     * offset: a última página levava 28 s e a tela ficava em "Calculando"
+     * para quem não é gestão (Taís, 14/12/2026). Quem pode ver empresas — a
+     * mesma permissão da política de leitura — lê com o cliente de serviço;
+     * os demais continuam com a sessão.
+     */
+    const { data: podeVer } = await context.supabase.rpc("pode_ver_empresas", {
+      _user_id: context.userId,
+    });
+    const supabase =
+      podeVer === true
+        ? ((await import("@/integrations/supabase/client.server"))
+            .supabaseAdmin as unknown as typeof context.supabase)
+        : context.supabase;
     const { fetchAllRows, getInicioOperacao } = await import("@/lib/cs/cs-core.server");
     const { computeCadence, historicoDaCadencia, URGENCY_ORDER } = await import("@/lib/cs/cadence");
     const { lastNWeeks } = await import("@/lib/cs-types");

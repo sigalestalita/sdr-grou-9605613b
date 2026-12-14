@@ -198,9 +198,10 @@ function CsCadenciaPage() {
       );
   };
 
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, error, refetch } = useQuery({
     queryKey: ["cs-cadence", tipo],
     queryFn: () => fetchCadence({ data: { tipo, weeks: 12 } }),
+    retry: 1,
   });
 
   // Filtros menos o de vencimento: a base das contagens de cada faixa.
@@ -407,6 +408,14 @@ function CsCadenciaPage() {
       {isLoading ? (
         <Card className="p-6 text-sm text-muted-foreground">
           Calculando cadência da carteira...
+        </Card>
+      ) : error ? (
+        <Card className="flex flex-wrap items-center gap-2 p-6 text-sm text-destructive">
+          <AlertTriangle className="h-4 w-4" />
+          Não deu para calcular a cadência: {error.message}
+          <button type="button" className="underline" onClick={() => refetch()}>
+            Tentar de novo
+          </button>
         </Card>
       ) : rows.length === 0 ? (
         <Card className="flex items-center gap-2 p-6 text-sm text-muted-foreground">
