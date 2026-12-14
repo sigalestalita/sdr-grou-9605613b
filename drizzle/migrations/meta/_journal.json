@@ -379,6 +379,13 @@
       "when": 1797279854962,
       "tag": "0053_cs_email_acessos_compartilhamento",
       "breakpoints": true
+    },
+    {
+      "idx": 54,
+      "version": "7",
+      "when": 1797281539261,
+      "tag": "0054_cs_emails_empresa_contato",
+      "breakpoints": true
     }
   ]
 }

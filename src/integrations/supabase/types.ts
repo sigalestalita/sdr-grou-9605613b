@@ -2640,6 +2640,8 @@ export type Database = {
           body_text: string | null
           cc_emails: string[]
           client_uid: string | null
+          company_id: string | null
+          contact_id: string | null
           convite: Json | null
           created_at: string
           direction: string
@@ -2668,6 +2670,8 @@ export type Database = {
           body_text?: string | null
           cc_emails?: string[]
           client_uid?: string | null
+          company_id?: string | null
+          contact_id?: string | null
           convite?: Json | null
           created_at?: string
           direction?: string
@@ -2695,6 +2699,8 @@ export type Database = {
           body_text?: string | null
           cc_emails?: string[]
           client_uid?: string | null
+          company_id?: string | null
+          contact_id?: string | null
           convite?: Json | null
           created_at?: string
           direction?: string
@@ -2722,6 +2728,20 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "cs_clients"
             referencedColumns: ["client_uid"]
+          },
+          {
+            foreignKeyName: "cs_emails_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "cs_emails_contact_id_fkey"
+            columns: ["contact_id"]
+            isOneToOne: false
+            referencedRelation: "contacts"
+            referencedColumns: ["id"]
           },
         ]
       }
