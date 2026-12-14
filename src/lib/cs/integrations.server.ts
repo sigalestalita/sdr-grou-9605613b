@@ -341,6 +341,20 @@ export async function storeInboundEmail(payload: InboundEmail) {
   const boxOwner = new Map(
     (teamBoxes ?? []).map((b) => [String(b.email_address).toLowerCase(), b.user_id] as const),
   );
+  /*
+   * Quem não ligou a caixa nas integrações ainda é dono do e-mail do próprio
+   * perfil (@grougp.com.br). Sem isso, a cópia da CipNet de uma caixa nova
+   * ia para o responsável do cliente ou ficava sem dono, e o enviado virava
+   * recebido (Taís, Letícia e Mariana, 14/12/2026).
+   */
+  const { data: perfis } = await supabaseAdmin
+    .from("profiles")
+    .select("id, email")
+    .ilike("email", "%@grougp.com.br");
+  for (const p of (perfis ?? []) as Array<{ id: string; email: string | null }>) {
+    const e = (p.email ?? "").toLowerCase();
+    if (e && !boxOwner.has(e)) boxOwner.set(e, p.id);
+  }
   const outbound = !!from && boxOwner.has(from);
   const mailbox =
     (outbound
