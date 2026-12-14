@@ -5,6 +5,7 @@ import { useNavigate, useRouterState } from "@tanstack/react-router";
 import ReactMarkdown from "react-markdown";
 import { Loader2, RotateCcw, Send, Sparkles, X } from "lucide-react";
 import { perguntarAoAssistente } from "@/lib/assistente.functions";
+import { cortarMensagem } from "@/lib/assistente/conversa";
 
 /*
  * Botão flutuante do assistente, em todas as telas. Responde sobre os dados
@@ -51,7 +52,13 @@ export function AssistenteFlutuante() {
   }, [msgs, aberto]);
 
   const perguntar = useMutation({
-    mutationFn: (conversa: Mensagem[]) => fn({ data: { mensagens: conversa.slice(-20), tela } }),
+    mutationFn: (conversa: Mensagem[]) =>
+      fn({
+        data: {
+          mensagens: conversa.slice(-20).map((m) => ({ ...m, content: cortarMensagem(m.content) })),
+          tela,
+        },
+      }),
     onSuccess: (r) => setMsgs((m) => [...m, { role: "assistant", content: r.resposta }]),
     onError: (e) =>
       setMsgs((m) => [
