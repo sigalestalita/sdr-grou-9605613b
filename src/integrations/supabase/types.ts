@@ -2613,6 +2613,25 @@ export type Database = {
         }
         Relationships: []
       }
+      cs_email_acessos: {
+        Row: {
+          created_at: string
+          owner_user_id: string
+          viewer_user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          owner_user_id: string
+          viewer_user_id: string
+        }
+        Update: {
+          created_at?: string
+          owner_user_id?: string
+          viewer_user_id?: string
+        }
+        Relationships: []
+      }
       cs_emails: {
         Row: {
           anexos: Json | null
@@ -10304,6 +10323,10 @@ export type Database = {
       pode_faturar: { Args: { _user_id: string }; Returns: boolean }
       pode_mesclar_registros: { Args: { _user_id?: string }; Returns: boolean }
       pode_propor: { Args: { _user_id: string }; Returns: boolean }
+      pode_ver_caixa: {
+        Args: { _owner: string; _viewer: string }
+        Returns: boolean
+      }
       pode_ver_conversa_wa: {
         Args: { _account_id: string; _assigned: string; _lead_id: string }
         Returns: boolean

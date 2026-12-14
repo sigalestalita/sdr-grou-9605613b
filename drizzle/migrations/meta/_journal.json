@@ -372,6 +372,13 @@
       "when": 1796947200000,
       "tag": "0052_email_assinaturas",
       "breakpoints": true
+    },
+    {
+      "idx": 53,
+      "version": "7",
+      "when": 1797279854962,
+      "tag": "0053_cs_email_acessos_compartilhamento",
+      "breakpoints": true
     }
   ]
 }
