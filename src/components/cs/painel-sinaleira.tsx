@@ -8,7 +8,9 @@ import { painelDaSinaleira } from "@/lib/cs-sinaleira-painel.functions";
 import {
   FAIXAS_DE_VENCIMENTO,
   faixaDeVencimento,
+  passaNoPublico,
   resumoDaSinaleira,
+  type PublicoDaSinaleira,
   type CorDaSinaleira,
   type FaixaDeVencimento,
   type LinhaDaSinaleira,
@@ -92,6 +94,8 @@ export function PainelDaSinaleira() {
     staleTime: 5 * 60_000,
   });
   const [cor, setCor] = useState<CorDaSinaleira | "">("");
+  // Consultoria não é acompanhada pela sinaleira: por padrão só empresas.
+  const [publico, setPublico] = useState<PublicoDaSinaleira>("empresa");
   // Vários CS e responsáveis de uma vez; vazio = todos.
   const [cs, setCs] = useState<string[]>([]);
   const [resp, setResp] = useState<string[]>([]);
@@ -102,7 +106,12 @@ export function PainelDaSinaleira() {
   const [limite, setLimite] = useState(200);
 
   const hoje = new Date().toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" });
-  const linhas = useMemo(() => data?.linhas ?? [], [data]);
+  const todas = useMemo(() => data?.linhas ?? [], [data]);
+  const contagem = useMemo(() => {
+    const consultoria = todas.filter((l) => l.consultoria).length;
+    return { empresa: todas.length - consultoria, consultoria, todas: todas.length };
+  }, [todas]);
+  const linhas = useMemo(() => todas.filter((l) => passaNoPublico(l, publico)), [todas, publico]);
   const resumo = useMemo(() => resumoDaSinaleira(linhas, hoje), [linhas, hoje]);
   const opcoes = (k: "cs" | "responsavel") =>
     [...new Set(linhas.map((l) => l[k]).filter((v): v is string => !!v))].sort((a, b) =>
@@ -186,10 +195,40 @@ export function PainelDaSinaleira() {
             </a>
           )}
         </div>
-        <Button variant="outline" size="sm" onClick={() => refetch()} disabled={isFetching}>
-          <RefreshCw className={`mr-1.5 h-3.5 w-3.5 ${isFetching ? "animate-spin" : ""}`} />
-          Atualizar
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <div
+            role="radiogroup"
+            aria-label="Mostrar empresas ou consultorias"
+            className="inline-flex rounded-lg border p-0.5 text-[13px]"
+          >
+            {(
+              [
+                ["empresa", "Empresas"],
+                ["consultoria", "Consultorias"],
+                ["todas", "Todas"],
+              ] as const
+            ).map(([id, rotulo]) => (
+              <button
+                key={id}
+                type="button"
+                role="radio"
+                aria-checked={publico === id}
+                onClick={() => setPublico(id)}
+                className={`rounded-md px-2.5 py-1 ${
+                  publico === id
+                    ? "bg-primary text-primary-foreground"
+                    : "text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                {rotulo} <span className="tabular-nums opacity-70">{n(contagem[id])}</span>
+              </button>
+            ))}
+          </div>
+          <Button variant="outline" size="sm" onClick={() => refetch()} disabled={isFetching}>
+            <RefreshCw className={`mr-1.5 h-3.5 w-3.5 ${isFetching ? "animate-spin" : ""}`} />
+            Atualizar
+          </Button>
+        </div>
       </header>
 
       <section className="rounded-xl border">
