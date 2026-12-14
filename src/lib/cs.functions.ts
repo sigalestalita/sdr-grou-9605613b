@@ -240,6 +240,20 @@ export const getCsClient = createServerFn({ method: "GET" })
     if (!client.data) throw new Error("Cliente não encontrado");
 
     // Canais de atendimento: e-mails redirecionados, agenda (Calendly) e WhatsApp.
+    // E-mail ligado à empresa do cliente (pelo contato do CRM ou pelo domínio)
+    // também entra, não só o ligado pelo contato do CS (14/12/2026).
+    const companyIdDoCliente =
+      ((client.data as { company_id?: string | null }).company_id ?? null) ||
+      ((
+        await supabase
+          .from("companies")
+          .select("id")
+          .eq("uid", data.clientUid)
+          .is("absorvido_por", null)
+          .limit(1)
+          .maybeSingle()
+      ).data?.id as string | undefined) ||
+      null;
 
     const [emailsRes, agendaRes] = await Promise.all([
       supabase
@@ -247,7 +261,11 @@ export const getCsClient = createServerFn({ method: "GET" })
         .select(
           "id, direction, from_email, from_name, to_emails, cc_emails, subject, snippet, body_text, received_at, owner_user_id",
         )
-        .eq("client_uid", data.clientUid)
+        .or(
+          companyIdDoCliente
+            ? `client_uid.eq.${data.clientUid},company_id.eq.${companyIdDoCliente}`
+            : `client_uid.eq.${data.clientUid}`,
+        )
         .order("received_at", { ascending: false })
         .limit(200),
       supabase

@@ -3,6 +3,7 @@ import { createFileRoute, Link, useNavigate, useParams } from "@tanstack/react-r
 import { NomeEditavel } from "@/components/crm/nome-editavel";
 import { Voltar, useVoltar } from "@/components/voltar";
 import { ReunioesDoNegocio } from "@/components/reunioes-analisadas";
+import { EmailsDoNegocio } from "@/components/comercial/emails-do-negocio";
 import { AgendaDoNegocio } from "@/components/comercial/agenda-do-negocio";
 import { MarcoAgendaNoHistorico } from "@/components/comercial/marco-agenda";
 import { comemorarVenda } from "@/components/comemoracao/comemoracao";
@@ -563,6 +564,8 @@ function NegocioPage() {
             }
 
             <ReunioesDoNegocio dealId={id} />
+
+            <EmailsDoNegocio dealId={id} />
 
             {/* histórico */}
             <Recolhivel id="negocio:Histórico" titulo="Histórico" essencial>

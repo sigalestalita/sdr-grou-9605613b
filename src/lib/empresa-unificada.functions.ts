@@ -84,6 +84,38 @@ export const abrirFichaDaEmpresa = createServerFn({ method: "GET" })
 
 export type TudoDaEmpresa = Awaited<ReturnType<typeof tudoDaEmpresaHandler>>;
 
+/** Um e-mail da caixa como item da linha do tempo da empresa. */
+export function linhaDeEmailDaEmpresa(
+  m: {
+    id: string;
+    direction: string;
+    from_email: string | null;
+    from_name: string | null;
+    to_emails: string[] | null;
+    subject: string | null;
+    snippet: string | null;
+    received_at: string;
+    owner_user_id: string | null;
+  },
+  nome: Map<string, string>,
+) {
+  const enviado = m.direction === "outbound";
+  const dono = m.owner_user_id ? (nome.get(m.owner_user_id) ?? null) : null;
+  const quem = enviado
+    ? `Enviado para ${(m.to_emails ?? []).join(", ") || "—"}`
+    : `Recebido de ${m.from_name || m.from_email || "—"}`;
+  const assunto = (m.subject ?? "").trim() || "(sem assunto)";
+  const trecho = (m.snippet ?? "").trim().slice(0, 220);
+  return {
+    id: `email:${m.id}`,
+    tipo: "email",
+    descricao: `${quem} · ${assunto}${trecho ? `\n${trecho}` : ""}`,
+    quando: new Date(m.received_at).toISOString(),
+    autor: enviado ? dono : dono ? `caixa de ${dono}` : null,
+    funil: null as string | null,
+  };
+}
+
 async function tudoDaEmpresaHandler(
   sb: import("@supabase/supabase-js").SupabaseClient,
   companyId: string,
@@ -151,6 +183,19 @@ async function tudoDaEmpresaHandler(
         .order("occurred_at", { ascending: false })
         .limit(200),
     ]);
+  /*
+   * E-mails trocados com a empresa (cópia das caixas da CipNet, ligada pelo
+   * contato ou pelo domínio): entram na linha do tempo como "E-mail". A RLS
+   * de cs_emails decide o que a pessoa vê (14/12/2026).
+   */
+  const { data: emailsDaEmpresa } = await sb
+    .from("cs_emails")
+    .select(
+      "id, direction, from_email, from_name, to_emails, subject, snippet, received_at, owner_user_id",
+    )
+    .eq("company_id" as never, companyId)
+    .order("received_at", { ascending: false })
+    .limit(200);
 
   const etapa = new Map(
     ((stages.data ?? []) as Array<{ id: string; nome: string }>).map((s) => [s.id, s.nome]),
@@ -334,14 +379,31 @@ async function tudoDaEmpresaHandler(
         rd_autor: string | null;
         rd_funil: string | null;
       }>
-    ).map((a) => ({
-      id: a.id,
-      tipo: a.tipo,
-      descricao: a.descricao,
-      quando: a.occurred_at,
-      autor: (a.author_id ? nome.get(a.author_id) : null) ?? a.rd_autor ?? null,
-      funil: a.rd_funil,
-    })),
+    )
+      .map((a) => ({
+        id: a.id,
+        tipo: a.tipo,
+        descricao: a.descricao,
+        quando: a.occurred_at,
+        autor: (a.author_id ? nome.get(a.author_id) : null) ?? a.rd_autor ?? null,
+        funil: a.rd_funil,
+      }))
+      .concat(
+        (
+          (emailsDaEmpresa ?? []) as Array<{
+            id: string;
+            direction: string;
+            from_email: string | null;
+            from_name: string | null;
+            to_emails: string[] | null;
+            subject: string | null;
+            snippet: string | null;
+            received_at: string;
+            owner_user_id: string | null;
+          }>
+        ).map((m) => linhaDeEmailDaEmpresa(m, nome)),
+      )
+      .sort((x, y) => y.quando.localeCompare(x.quando)),
     contatos: (contatos.data ?? []) as Array<{
       id: string;
       nome: string | null;
