@@ -253,6 +253,8 @@ export const getCsCadence = createServerFn({ method: "GET" })
         meta["engajamento"] === true ||
         // mensagem do cliente que chegou pela caixa de WhatsApp também é resposta
         e["event_type"] === "whatsapp_recebido" ||
+        // e-mail do cliente que chegou pela cópia da caixa também é resposta
+        e["event_type"] === "email_recebido" ||
         e["event_type"] === "agenda" ||
         e["event_type"] === "reuniao_realizada" ||
         e["event_type"] === "reuniao";

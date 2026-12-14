@@ -7,6 +7,7 @@ import {
 } from "@/lib/cs-types";
 import {
   montarEntradaDeSaude,
+  clienteRespondeu,
   respondeuNoWhatsapp,
   sinalUsadoNaSaude,
   temSinaleira,
@@ -80,6 +81,17 @@ describe("sinal usado no recálculo", () => {
     expect(sinalUsadoNaSaude("empresa", "sem_dado", "azul")).toBe("azul");
     expect(sinalUsadoNaSaude("empresa", "verde", null)).toBe("verde");
     expect(sinalUsadoNaSaude(null, "amarelo", "vermelho")).toBe("vermelho");
+  });
+});
+
+describe("clienteRespondeu", () => {
+  it("e-mail do cliente que chegou conta como resposta; e-mail enviado não", () => {
+    expect(
+      clienteRespondeu([{ event_type: "email_recebido", channel: "email", metadata: {} }]),
+    ).toBe(true);
+    expect(
+      clienteRespondeu([{ event_type: "email_enviado", channel: "email", metadata: {} }]),
+    ).toBe(false);
   });
 });
 

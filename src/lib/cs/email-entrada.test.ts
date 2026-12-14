@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   ehEmailDeLista,
+  emailEhRuido,
   ehEnderecoInterno,
   htmlVazio,
   lerConvite,
@@ -87,6 +88,42 @@ describe("vínculo com cliente", () => {
     expect(ehEmailDeLista({ listUnsubscribe: "<mailto:x@y>" })).toBe(true);
     expect(ehEmailDeLista({ precedence: "bulk" })).toBe(true);
     expect(ehEmailDeLista({ listUnsubscribe: "", precedence: "" })).toBe(false);
+  });
+});
+
+describe("emailEhRuido", () => {
+  it("resposta automática e caixa desativada são ruído", () => {
+    expect(emailEhRuido({ subject: "Resposta automática: Seu presente de Natal" })).toBe(
+      "automatico",
+    );
+    expect(emailEhRuido({ subject: "Automatic reply: Tabela 2026" })).toBe("automatico");
+    expect(emailEhRuido({ subject: "[EXTERNAL] Out of Office" })).toBe("automatico");
+    expect(emailEhRuido({ subject: "Delivery Status Notification (Delay)" })).toBe("automatico");
+  });
+  it("remetente de disparo é ruído", () => {
+    expect(emailEhRuido({ from: "noreply.autoresponder.br_02@kaefer.com", subject: "x" })).toBe(
+      "disparo",
+    );
+    expect(emailEhRuido({ from: "mailer-daemon@googlemail.com" })).toBe("disparo");
+    expect(emailEhRuido({ from: "comunicacao@amchambrasil.com.br" })).toBe("disparo");
+  });
+  it("divulgação com descadastro é ruído; resposta que cita o descadastro não", () => {
+    const html = "<p>Para não receber mais, clique em descadastrar</p>";
+    expect(
+      emailEhRuido({ from: "atendimento.online@pucrs.br", subject: "Conheça o segredo", html }),
+    ).toBe("divulgacao");
+    expect(emailEhRuido({ from: "ana@guarida.com.br", subject: "RE: Tabela 2026", html })).toBe(
+      null,
+    );
+  });
+  it("conversa normal não é ruído", () => {
+    expect(
+      emailEhRuido({
+        from: "rafael.guerra@3tentos.com.br",
+        subject: "Re: Kickoff PDA",
+        text: "ok",
+      }),
+    ).toBe(null);
   });
 });
 

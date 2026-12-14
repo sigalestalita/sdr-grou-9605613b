@@ -23,7 +23,7 @@ export function EmailsDoNegocio({ dealId }: { dealId: string }) {
   const emails = data?.emails ?? [];
   if (isLoading || emails.length === 0) return null;
   return (
-    <Recolhivel id="negocio:E-mails" titulo="E-mails">
+    <Recolhivel id="negocio:E-mails" titulo="E-mails" essencial>
       <section className="surface-panel p-4">
         <div className="mb-3 flex items-center justify-between gap-2">
           <p className="section-label flex items-center gap-1.5">

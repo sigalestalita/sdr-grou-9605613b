@@ -898,6 +898,8 @@ async function executar(
           title: `E-mail automático: ${t(p.assunto)}`,
           description: `Para ${para}`,
           occurred_at: new Date().toISOString(),
+          // Automático: não conta como contato humano do CS (último contato, tarefas, cards).
+          metadata: { origem: "automacao" },
         });
       return `E-mail "${t(p.assunto)}" enviado para ${para}`;
     }

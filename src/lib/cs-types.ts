@@ -436,7 +436,7 @@ export type HealthBreakdown = {
 export const HEALTH_CRITERIA_LABEL: Record<keyof HealthWeights, string> = {
   sinaleira: "Sinaleira PDA",
   agenda: "Agenda realizada (90 d)",
-  whatsapp: "WhatsApp respondido",
+  whatsapp: "Cliente respondeu (WhatsApp ou e-mail)",
   proposta_aberta: "Proposta em aberto",
   masterclass: "Masterclass realizada",
   analista_pda: "Analista PDA certificado",
