@@ -1,6 +1,6 @@
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { mondayOf, type CsSignal } from "@/lib/cs-types";
-import { normalizarCorSinaleira } from "@/lib/cs/sinaleira-cor";
+import { corFinalDaSinaleira, normalizarCorSinaleira } from "@/lib/cs/sinaleira-cor";
 import { atualizarCardsAbertosDaSemana } from "./cards-da-semana.server";
 import { recomputeHealth } from "./cs-core.server";
 import { camposDaSinaleira, tipoLeadDaPlanilha } from "./sinaleira-campos";
@@ -287,11 +287,15 @@ export async function syncSignalFromSheet(opts?: {
         uid,
         login,
         tipoRaw: txt(row, colTipo),
-        // Conta desabilitada ou expirada = preto, independente da leitura de consumo.
-        signal:
-          desabilitada || (!!expConta && expConta < hoje)
-            ? "preto"
-            : parseSignal(colSignal >= 0 ? row[colSignal] : null, consumo),
+        // Preto só quando expirou (conta desabilitada, conta ou créditos
+        // vencidos); conta válida com saldo zerado fica verde.
+        signal: corFinalDaSinaleira({
+          daPlanilha: parseSignal(colSignal >= 0 ? row[colSignal] : null, consumo),
+          desabilitada,
+          expConta,
+          expCreditos: expCred,
+          hoje,
+        }),
         consumo_pct: consumo,
         cadastro: {
           login_pda: login || null,

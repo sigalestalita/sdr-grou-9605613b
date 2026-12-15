@@ -302,10 +302,13 @@ export function PainelDaSinaleira() {
               <p>Comparativo = consumo do último mês ÷ meta mensal</p>
             </div>
             <ul className="space-y-0.5">
-              <li>🟢 Verde: consumo acima da meta (acelerando, provavelmente vai recarregar)</li>
+              <li>
+                🟢 Verde: consumo acima da meta (acelerando, provavelmente vai recarregar), ou saldo
+                zerado com a conta ainda válida
+              </li>
               <li>🟡 Amarelo: consumo perto da meta (ritmo exato)</li>
               <li>🔴 Vermelho: consumo abaixo da meta (vai sobrar saldo)</li>
-              <li>⚫ Preto: saldo zerado ou conta classificada como preto na planilha</li>
+              <li>⚫ Preto: conta ou créditos expirados (ou conta desabilitada)</li>
               <li>🔵 Azul: licença ilimitada (Sicredi)</li>
               <li>⚪ Sem dado: conta sem base ou sem dados na rodada</li>
             </ul>

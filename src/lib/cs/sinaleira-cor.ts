@@ -31,3 +31,28 @@ export function normalizarCorSinaleira(raw: unknown, consumo: number | null = nu
   }
   return "sem_dado";
 }
+
+/*
+ * Cor final da sinaleira (regra da Talita, 15/12/2026):
+ * - Preto é só o que já expirou: conta desabilitada, conta vencida ou créditos
+ *   vencidos.
+ * - Conta válida com saldo zerado consumiu tudo dentro do prazo: é verde (a
+ *   planilha marcava preto por "Saldo zerado/negativo").
+ * - O resto segue a cor da planilha.
+ * Datas em AAAA-MM-DD.
+ */
+export function corFinalDaSinaleira(d: {
+  daPlanilha: CsSignal;
+  desabilitada: boolean;
+  expConta: string | null;
+  expCreditos: string | null;
+  hoje: string;
+}): CsSignal {
+  const expirou =
+    d.desabilitada ||
+    (!!d.expConta && d.expConta < d.hoje) ||
+    (!!d.expCreditos && d.expCreditos < d.hoje);
+  if (expirou) return "preto";
+  if (d.daPlanilha === "preto") return "verde";
+  return d.daPlanilha;
+}
