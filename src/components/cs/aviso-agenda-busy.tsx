@@ -56,45 +56,12 @@ export function AvisoAgendaBusy({
 
   const soBusy = pessoas.filter((p) => p.gcalLastError?.includes("Busy"));
   /*
-   * Erro real da leitura pelo Google Workspace. Quem ainda não conectou a
-   * própria conta Google ganha o botão aqui; a sincronização usa essa conta
-   * quando a delegação falha.
+   * Erro de leitura da agenda de outras pessoas (agenda não vinculada, sem
+   * permissão) não aparece mais aqui: o quadro vermelho saiu a pedido da
+   * gestão (15/12/2026). Cada pessoa ainda vê o próprio erro no cartão da
+   * Google Agenda em Integrações.
    */
-  const comErro = pessoas.filter((p) => p.gcalLastError && !p.gcalLastError.includes("Busy"));
-  if (!soBusy.length && !comErro.length) return null;
-  if (!soBusy.length) {
-    const euErro = comErro.find((p) => p.userId === euId);
-    return (
-      <div className="flex flex-wrap items-start gap-3 rounded-lg border border-destructive/50 bg-destructive/5 p-3 text-[13px]">
-        <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-destructive" />
-        <div className="min-w-0 flex-1 space-y-1">
-          <p>
-            <b>Google Agenda não sincronizou</b>
-            {comErro.length > 1 ? ` para ${comErro.length} pessoas` : ""}:
-          </p>
-          {comErro.map((p) => (
-            <p key={p.userId} className="text-muted-foreground">
-              {p.userId === euId ? "Você" : p.name}: {p.gcalLastError}
-            </p>
-          ))}
-          {euErro && !euErro.gcalOauth && (
-            <p>
-              Conecte a sua conta Google (@grougp.com.br). Enquanto o Workspace recusar a delegação,
-              é essa conexão que traz título e convidados.
-            </p>
-          )}
-        </div>
-        <Button size="sm" variant="outline" onClick={sincronizar}>
-          Tentar de novo
-        </Button>
-        {euErro && !euErro.gcalOauth && (
-          <Button size="sm" disabled={conectar.isPending} onClick={() => conectar.mutate()}>
-            Conectar minha conta Google
-          </Button>
-        )}
-      </div>
-    );
-  }
+  if (!soBusy.length) return null;
   const eu = soBusy.find((p) => p.userId === euId);
   const outros = soBusy.filter((p) => p.userId !== euId);
   return (
