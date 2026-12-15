@@ -500,7 +500,7 @@ function NegocioDialog({
                 <dl className="space-y-1">
                   <Campo rotulo="Valor bruto" valor={moeda(Number(n.amount ?? 0))} />
                   <Campo
-                    rotulo="CNPJ de faturamento"
+                    rotulo="CNPJ/CPF de faturamento"
                     valor={formatarCnpj(
                       (n.cnpj_faturamento as string | null) ?? data.empresa?.cnpj ?? "",
                     )}
@@ -822,7 +822,7 @@ function EmitirNota({
           <Input type="date" value={emissao} onChange={(e) => setEmissao(e.target.value)} />
         </div>
         <div className="space-y-1">
-          <Label className="text-[11px]">CNPJ</Label>
+          <Label className="text-[11px]">CNPJ/CPF</Label>
           <Input value={cnpjNota} onChange={(e) => setCnpjNota(e.target.value)} />
         </div>
       </div>
@@ -1295,7 +1295,7 @@ function Relatorio() {
         NF: l.numeroNf,
         Emissão: dataBr(l.emitidaEm),
         Empresa: l.empresa ?? "",
-        CNPJ: formatarCnpj(l.cnpj),
+        "CNPJ/CPF": formatarCnpj(l.cnpj),
         Negócio: l.negocio ?? "",
         Executivo: l.executivo ?? "",
         "Tipo de venda": l.tipoVenda ?? "",

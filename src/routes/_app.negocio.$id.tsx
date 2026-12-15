@@ -46,6 +46,7 @@ import { hojeSP } from "@/lib/datas-sp";
 import { getFaturamentoNegocio } from "@/lib/faturamento.functions";
 import {
   cnpjValido,
+  documentoValido,
   conferirGanho,
   formatarCnpj,
   primeiroVencimento,
@@ -1184,11 +1185,12 @@ function FecharDialog({
                 />
               </div>
               <div className="space-y-1">
-                <Label>CNPJ de faturamento</Label>
+                <Label>CNPJ ou CPF de faturamento</Label>
                 <Input
                   value={cnpjEfetivo}
                   onChange={(e) => setCnpj(e.target.value)}
-                  placeholder="00.000.000/0000-00"
+                  onBlur={() => cnpj && setCnpj(formatarCnpj(cnpj))}
+                  placeholder="CNPJ ou CPF (venda para pessoa física)"
                   list={`cnpjs-rede-${dealId}`}
                   disabled={dividir}
                 />
@@ -1199,8 +1201,8 @@ function FecharDialog({
                     </option>
                   ))}
                 </datalist>
-                {cnpjEfetivo && !dividir && !cnpjValido(cnpjEfetivo) && (
-                  <p className="text-[11px] text-destructive">CNPJ inválido</p>
+                {cnpjEfetivo && !dividir && !documentoValido(cnpjEfetivo) && (
+                  <p className="text-[11px] text-destructive">CNPJ ou CPF inválido</p>
                 )}
               </div>
             </div>

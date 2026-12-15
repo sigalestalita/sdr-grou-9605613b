@@ -194,3 +194,24 @@ describe("cortesia", () => {
     expect(p.some((x) => x.campo === "valor" && x.bloqueia)).toBe(true);
   });
 });
+
+describe("venda para CPF", () => {
+  it("CPF válido passa na conferência do ganho e é formatado", async () => {
+    const { cpfValido, documentoValido, formatarCnpj } = await import("./politica");
+    expect(cpfValido("529.982.247-25")).toBe(true);
+    expect(cpfValido("111.111.111-11")).toBe(false);
+    expect(cpfValido("529.982.247-24")).toBe(false);
+    expect(documentoValido("52998224725")).toBe(true);
+    expect(formatarCnpj("52998224725")).toBe("529.982.247-25");
+    const pend = conferirGanho(
+      { ...GANHO_OK, cnpjFaturamento: "529.982.247-25" },
+      resolverPolitica(null),
+    );
+    expect(pend.find((p) => p.campo === "cnpj")).toBeUndefined();
+    const inv = conferirGanho(
+      { ...GANHO_OK, cnpjFaturamento: "529.982.247-24" },
+      resolverPolitica(null),
+    );
+    expect(inv.find((p) => p.campo === "cnpj")?.bloqueia).toBe(true);
+  });
+});
