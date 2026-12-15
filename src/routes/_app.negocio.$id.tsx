@@ -30,6 +30,8 @@ import {
   XCircle,
 } from "lucide-react";
 import {
+  funisDoNegocio,
+  trocarFunilDoNegocio,
   fecharNegocio,
   getNegocio,
   atualizarHistoricoRdDoNegocio,
@@ -222,6 +224,23 @@ function NegocioPage() {
     mutationFn: (stageId: string) => moverFn({ data: { dealId: id, stageId } }),
     onSuccess: () => {
       toast.success("Etapa atualizada");
+      recarrega();
+    },
+    onError: (e) => toast.error(e instanceof Error ? e.message : "Erro"),
+  });
+
+  // Trocar de funil (ex.: entrou em Novos Negócios e é recompra).
+  const funisFn = useServerFn(funisDoNegocio);
+  const trocarFunilFn = useServerFn(trocarFunilDoNegocio);
+  const funis = useQuery({
+    queryKey: ["negocio", "funis"],
+    queryFn: () => funisFn(),
+    staleTime: 10 * 60_000,
+  });
+  const trocarFunil = useMutation({
+    mutationFn: (pipelineId: string) => trocarFunilFn({ data: { dealId: id, pipelineId } }),
+    onSuccess: () => {
+      toast.success("Funil alterado");
       recarrega();
     },
     onError: (e) => toast.error(e instanceof Error ? e.message : "Erro"),
@@ -662,6 +681,39 @@ function NegocioPage() {
                   </select>
                   <p className="text-[11px] text-muted-foreground">
                     O negócio entra na carteira, na agenda e nas metas de quem está aqui.
+                  </p>
+                </div>
+
+                <div className="space-y-1">
+                  <Label className="text-[11px]">Funil</Label>
+                  <select
+                    className="h-9 w-full rounded-md border bg-background px-2 text-[13px]"
+                    value={String(n.pipeline_id ?? "")}
+                    disabled={trocarFunil.isPending || !funis.data}
+                    onChange={(e) => {
+                      const destino = (funis.data ?? []).find((f) => f.id === e.target.value);
+                      if (
+                        destino &&
+                        destino.id !== n.pipeline_id &&
+                        window.confirm(
+                          `Mudar este negócio para o funil "${destino.nome}"? A etapa vai para a equivalente no novo funil e o tipo de venda acompanha.`,
+                        )
+                      )
+                        trocarFunil.mutate(destino.id);
+                    }}
+                  >
+                    {!(funis.data ?? []).some((f) => f.id === n.pipeline_id) && (
+                      <option value={String(n.pipeline_id ?? "")}>Funil atual</option>
+                    )}
+                    {(funis.data ?? []).map((f) => (
+                      <option key={f.id} value={f.id}>
+                        {f.nome}
+                      </option>
+                    ))}
+                  </select>
+                  <p className="text-[11px] text-muted-foreground">
+                    Novo negócio, recompra, cross sell ou indicação. Vale também para venda já
+                    fechada.
                   </p>
                 </div>
 

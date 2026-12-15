@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useNavigate } from "@tanstack/react-router";
 import { toast } from "sonner";
 import { CalendarClock } from "lucide-react";
 import { useAuth } from "@/lib/use-auth";
-import { getCsFollowUpAgenda } from "@/lib/cs-follow-ups.functions";
+import { getCsFollowUpAgenda, rescheduleCsFollowUp } from "@/lib/cs-follow-ups.functions";
 
 const SOUND_KEY = "cs-fup:sound";
 
@@ -37,9 +37,13 @@ function playChime() {
 }
 
 /** Aviso na topbar quando chega a hora de um follow-up de CS do usuário logado. */
+const AVISADOS_KEY = "cs-fup:avisados";
+
 export function CsFollowUpNotifier() {
   const { user } = useAuth();
   const fn = useServerFn(getCsFollowUpAgenda);
+  const adiarFn = useServerFn(rescheduleCsFollowUp);
+  const qc = useQueryClient();
   const navigate = useNavigate();
   const alerted = useRef<Set<string>>(new Set());
   const [sound, setSound] = useState(true);
@@ -69,11 +73,37 @@ export function CsFollowUpNotifier() {
   const due = mine.filter((i) => i.dueAt <= nowIso);
 
   useEffect(() => {
+    /*
+     * Cada follow-up avisa uma vez por dia neste navegador (15/12/2026): antes
+     * o mesmo aviso voltava a cada recarga da página ("continua avisando").
+     * "Adiar 7 dias" tira o aviso até a nova data (cliente pediu para depois).
+     */
+    const hoje = new Date().toLocaleDateString("en-CA");
+    let jaAvisados: string[] = [];
+    try {
+      const salvo = JSON.parse(window.localStorage.getItem(AVISADOS_KEY) ?? "{}") as {
+        dia?: string;
+        chaves?: string[];
+      };
+      if (salvo.dia === hoje && Array.isArray(salvo.chaves)) jaAvisados = salvo.chaves;
+    } catch {
+      /* sem armazenamento: avisa de novo */
+    }
+    for (const k of jaAvisados) alerted.current.add(k);
     const fresh = due.filter((i) => !alerted.current.has(i.key));
     if (fresh.length === 0) return;
     for (const i of fresh) alerted.current.add(i.key);
+    try {
+      window.localStorage.setItem(
+        AVISADOS_KEY,
+        JSON.stringify({ dia: hoje, chaves: [...alerted.current].slice(-500) }),
+      );
+    } catch {
+      /* best-effort */
+    }
     if (sound) playChime();
     for (const i of fresh.slice(0, 3)) {
+      const podeAdiar = !!i.refId && ["tarefa", "reuniao", "alerta", "timeline"].includes(i.kind);
       toast(`⏰ Follow-up de CS: ${i.clientName}`, {
         description: i.title,
         duration: 20000,
@@ -81,9 +111,35 @@ export function CsFollowUpNotifier() {
           label: "Abrir agenda",
           onClick: () => navigate({ to: "/tarefas" }),
         },
+        ...(podeAdiar
+          ? {
+              cancel: {
+                label: "Adiar 7 dias",
+                onClick: () => {
+                  adiarFn({
+                    data: {
+                      kind: i.kind,
+                      refId: i.refId,
+                      clientUid: i.clientUid,
+                      title: i.title,
+                      nextAt: new Date(Date.now() + 7 * 86400000).toISOString(),
+                      notes: "Adiado 7 dias pelo aviso",
+                    },
+                  })
+                    .then(() => {
+                      toast.success("Adiado 7 dias");
+                      qc.invalidateQueries({ queryKey: ["cs-fup-pulse"] });
+                    })
+                    .catch((e) =>
+                      toast.error(e instanceof Error ? e.message : "Não foi possível adiar"),
+                    );
+                },
+              },
+            }
+          : {}),
       });
     }
-  }, [due, sound, navigate]);
+  }, [due, sound, navigate, adiarFn, qc]);
 
   const count = due.length;
 

@@ -1,6 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { contemTodas, ordemDaBusca, padraoDaPalavra, palavrasDaBusca } from "@/lib/busca/termos";
 
 /*
  * Busca global da barra do topo.
@@ -13,7 +14,45 @@ import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
  *
  * Agora a consulta vai ao banco, por ilike, e cobre as três visões da mesma
  * empresa: o lead do SDR, a empresa do comercial e o cliente do CS.
+ *
+ * 15/12/2026 (revisão com o CS): cada palavra é procurada separada, em
+ * qualquer ordem e sem acento ("Milena Goulart" acha "Milena Pimentel
+ * Fernandes Goulart"), e o cliente também é achado pelo nome da base PDA
+ * (login): "Gente e Gestão" leva à Hyundai - CAOA. Regras em busca/termos.ts.
  */
+
+/** Uma condição por palavra (E entre palavras, OU entre campos). */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function porPalavras<T extends { or: (f: string) => any }>(
+  consulta: T,
+  campos: string[],
+  palavras: string[],
+): T {
+  let q = consulta;
+  for (const p of palavras) {
+    const padrao = padraoDaPalavra(p);
+    q = q.or(campos.map((c) => `${c}.ilike.${padrao}`).join(","));
+  }
+  return q;
+}
+
+/** Confere sem acento, ordena por proximidade e corta. */
+function melhores<T>(
+  linhas: T[],
+  texto: (l: T) => string,
+  /** Um ou mais rótulos (nome, base PDA…): vale o que chega mais perto da busca. */
+  titulo: (l: T) => string | string[],
+  palavras: string[],
+  q: string,
+  n = 6,
+): T[] {
+  const nota = (l: T) => Math.min(...[titulo(l)].flat().map((t) => ordemDaBusca(t, q)));
+  return linhas
+    .filter((l) => contemTodas(texto(l), palavras))
+    .sort((a, b) => nota(a) - nota(b))
+    .slice(0, n);
+}
+const LER = 40;
 
 export type ResultadoBusca = {
   tipo: "lead" | "empresa" | "cliente" | "contato" | "negocio";
@@ -44,45 +83,58 @@ export const buscaGlobal = createServerFn({ method: "GET" })
   .handler(async ({ data, context }) => {
     const { supabase } = context;
     const termo = termoSeguro(data.q);
-    if (termo.length < 2) return { resultados: [] as ResultadoBusca[] };
-    const alvo = `%${termo}%`;
+    const palavras = palavrasDaBusca(data.q);
+    if (termo.length < 2 || palavras.length === 0) return { resultados: [] as ResultadoBusca[] };
+    const txt = (...v: unknown[]) => v.filter(Boolean).join(" ");
     const incluirArquivados = data.incluirArquivados === true;
 
     const [leads, empresas, clientes, contatos, negocios] = await Promise.all([
-      supabase
-        .from("leads")
-        .select("id, name, company_name, email, position")
-        .eq("oculto_sdr", false)
-        .or(`name.ilike.${alvo},company_name.ilike.${alvo},email.ilike.${alvo}`)
-        .limit(6),
+      porPalavras(
+        supabase
+          .from("leads")
+          .select("id, name, company_name, email, position")
+          .eq("oculto_sdr", false),
+        ["name", "company_name", "email"],
+        palavras,
+      ).limit(LER),
       // Também pelo nome antigo: a empresa renomeada no RD continua sendo achada.
-      supabase
-        .from("companies")
-        .select("id, uid, nome, segmento, cnpj, provenance")
-        .eq("ativo", true)
-        .or(`nome.ilike.${alvo},provenance->>nome_anterior.ilike.${alvo}`)
-        .limit(6),
-      supabase
-        .from("cs_clients")
-        .select("client_uid, nome_empresa, current_signal")
-        .ilike("nome_empresa", alvo)
-        .eq("ativo", true)
-        .limit(6),
+      porPalavras(
+        supabase
+          .from("companies")
+          .select("id, uid, nome, segmento, cnpj, provenance")
+          .eq("ativo", true),
+        ["nome", "provenance->>nome_anterior"],
+        palavras,
+      ).limit(LER),
+      // Também pelo nome da base PDA (login), que costuma ser diferente do da empresa.
+      porPalavras(
+        supabase
+          .from("cs_clients")
+          .select("client_uid, nome_empresa, current_signal, login_pda")
+          .eq("ativo", true),
+        ["nome_empresa", "login_pda"],
+        palavras,
+      ).limit(LER),
       // Contato da empresa (quem participa da reunião, não só quem virou lead).
-      supabase
-        .from("contacts")
-        .select("id, nome, email, cargo, company_id, ativo, companies:company_id(nome)")
-        .or(`nome.ilike.${alvo},email.ilike.${alvo}`)
-        .eq("ativo", true)
-        .limit(6),
-      supabase
-        .from("deals")
-        .select("id, nome, status, companies:company_id(nome)")
-        .ilike("nome", alvo)
-        .eq("exemplo", false)
-        .is("absorvido_por", null)
+      porPalavras(
+        supabase
+          .from("contacts")
+          .select("id, nome, email, cargo, company_id, ativo, companies:company_id(nome)")
+          .eq("ativo", true),
+        ["nome", "email"],
+        palavras,
+      ).limit(LER),
+      porPalavras(
+        supabase
+          .from("deals")
+          .select("id, nome, status, companies:company_id(nome)")
+          .eq("exemplo", false)
+          .is("absorvido_por", null),
+        ["nome"],
+        palavras,
+      )
         .order("updated_at", { ascending: false })
-        .limit(6),
+        .limit(LER),
     ]);
 
     const resultados: ResultadoBusca[] = [];
@@ -92,27 +144,46 @@ export const buscaGlobal = createServerFn({ method: "GET" })
      * ativo = false ficam de fora. "Mostrar arquivados" é que os traz, e a
      * leitura do lead oculto usa a chave do servidor porque a RLS esconde.
      */
-    const visiveis = leads.data ?? [];
+    type LeadLinha = NonNullable<typeof leads.data>[number];
+    const textoLead = (l: LeadLinha) => txt(l.name, l.company_name, l.email);
+    const tituloLead = (l: LeadLinha) => String(l.name ?? "");
+    const visiveis = melhores(leads.data ?? [], textoLead, tituloLead, palavras, termo);
     let foraDoKanban: typeof visiveis = [];
     let contatosArquivados: NonNullable<typeof contatos.data> = [];
     if (incluirArquivados) {
       const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
       const [ocultos, inativos] = await Promise.all([
-        supabaseAdmin
-          .from("leads")
-          .select("id, name, company_name, email, position")
-          .eq("oculto_sdr", true)
-          .or(`name.ilike.${alvo},company_name.ilike.${alvo},email.ilike.${alvo}`)
-          .limit(6),
-        supabase
-          .from("contacts")
-          .select("id, nome, email, cargo, company_id, ativo, companies:company_id(nome)")
-          .or(`nome.ilike.${alvo},email.ilike.${alvo}`)
-          .eq("ativo", false)
-          .limit(6),
+        porPalavras(
+          supabaseAdmin
+            .from("leads")
+            .select("id, name, company_name, email, position")
+            .eq("oculto_sdr", true),
+          ["name", "company_name", "email"],
+          palavras,
+        ).limit(LER),
+        porPalavras(
+          supabase
+            .from("contacts")
+            .select("id, nome, email, cargo, company_id, ativo, companies:company_id(nome)")
+            .eq("ativo", false),
+          ["nome", "email"],
+          palavras,
+        ).limit(LER),
       ]);
-      foraDoKanban = (ocultos.data ?? []) as typeof visiveis;
-      contatosArquivados = inativos.data ?? [];
+      foraDoKanban = melhores(
+        (ocultos.data ?? []) as typeof visiveis,
+        textoLead,
+        tituloLead,
+        palavras,
+        termo,
+      );
+      contatosArquivados = melhores(
+        inativos.data ?? [],
+        (c) => txt(c.nome, c.email),
+        (c) => String(c.nome ?? ""),
+        palavras,
+        termo,
+      );
     }
 
     for (const l of visiveis) {
@@ -143,7 +214,14 @@ export const buscaGlobal = createServerFn({ method: "GET" })
       });
     }
 
-    for (const e of empresas.data ?? []) {
+    const empresasAchadas = melhores(
+      empresas.data ?? [],
+      (e) => txt(e.nome, (e.provenance as { nome_anterior?: string } | null)?.nome_anterior),
+      (e) => String(e.nome ?? ""),
+      palavras,
+      termo,
+    );
+    for (const e of empresasAchadas) {
       const anterior = (e.provenance as { nome_anterior?: string } | null)?.nome_anterior;
       resultados.push({
         tipo: "empresa",
@@ -159,7 +237,14 @@ export const buscaGlobal = createServerFn({ method: "GET" })
     }
 
     const nomeDaEmpresa = (x: unknown) => (x as { nome?: string | null } | null)?.nome ?? null;
-    for (const c of [...(contatos.data ?? []), ...contatosArquivados]) {
+    const contatosAchados = melhores(
+      contatos.data ?? [],
+      (c) => txt(c.nome, c.email),
+      (c) => String(c.nome ?? ""),
+      palavras,
+      termo,
+    );
+    for (const c of [...contatosAchados, ...contatosArquivados]) {
       const arquivado = c.ativo === false;
       resultados.push({
         tipo: "contato",
@@ -180,7 +265,10 @@ export const buscaGlobal = createServerFn({ method: "GET" })
     }
 
     const STATUS: Record<string, string> = { open: "aberto", won: "ganho", lost: "perdido" };
-    for (const d of negocios.data ?? []) {
+    const negociosAchados = (negocios.data ?? [])
+      .filter((d) => contemTodas(String(d.nome ?? ""), palavras))
+      .slice(0, 6);
+    for (const d of negociosAchados) {
       resultados.push({
         tipo: "negocio",
         id: d.id as string,
@@ -193,12 +281,22 @@ export const buscaGlobal = createServerFn({ method: "GET" })
       });
     }
 
-    for (const c of clientes.data ?? []) {
+    const clientesAchados = melhores(
+      clientes.data ?? [],
+      (c) => txt(c.nome_empresa, c.login_pda),
+      (c) => [String(c.nome_empresa ?? ""), String(c.login_pda ?? "")].filter(Boolean),
+      palavras,
+      termo,
+    );
+    for (const c of clientesAchados) {
+      const login = String(c.login_pda ?? "").trim();
+      const baseDiferente =
+        login && login.toLowerCase() !== String(c.nome_empresa ?? "").toLowerCase();
       resultados.push({
         tipo: "cliente",
         id: c.client_uid as string,
         titulo: (c.nome_empresa as string) || "Cliente sem nome",
-        subtitulo: `Customer Success · sinaleira ${c.current_signal}`,
+        subtitulo: `Customer Success${baseDiferente ? ` · base PDA ${login}` : ""} · sinaleira ${c.current_signal}`,
         to: `/empresas/${c.client_uid}`,
       });
     }

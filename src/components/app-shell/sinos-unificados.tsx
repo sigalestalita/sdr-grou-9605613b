@@ -3,10 +3,11 @@ import { useQuery, useQueryClient, useMutation } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useNavigate } from "@tanstack/react-router";
 import { Bell } from "lucide-react";
+import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/lib/use-auth";
 import { getInboxNotificationPulse } from "@/lib/inbox-alerts.functions";
-import { getCsFollowUpAgenda } from "@/lib/cs-follow-ups.functions";
+import { getCsFollowUpAgenda, rescheduleCsFollowUp } from "@/lib/cs-follow-ups.functions";
 import { listarNotificacoes, marcarNotificacoes } from "@/lib/notificacoes.functions";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 
@@ -70,6 +71,29 @@ export function SinosUnificados({ mostraCs }: { mostraCs: boolean }) {
   );
   const naoLidasAvisos = avisos.data?.naoLidas ?? 0;
   const total = naoLidasWa + followups.length + naoLidasAvisos;
+
+  // Adiar um follow-up (cliente pediu para falar depois): some do sino até a data.
+  const adiarFn = useServerFn(rescheduleCsFollowUp);
+  const adiar = useMutation({
+    mutationFn: (v: { item: (typeof followups)[number]; dias: number }) =>
+      adiarFn({
+        data: {
+          kind: v.item.kind,
+          refId: v.item.refId,
+          clientUid: v.item.clientUid,
+          title: v.item.title,
+          nextAt: new Date(Date.now() + v.dias * 86400000).toISOString(),
+          notes: `Adiado ${v.dias} dias pelo sino de avisos`,
+        },
+      }),
+    onSuccess: (_r, v) => {
+      toast.success(`Adiado ${v.dias} dias`);
+      qc.invalidateQueries({ queryKey: ["cs-fup-pulse"] });
+    },
+    onError: (e) => toast.error(e instanceof Error ? e.message : "Não foi possível adiar"),
+  });
+  const podeAdiar = (i: (typeof followups)[number]) =>
+    !!i.refId && ["tarefa", "reuniao", "alerta", "timeline"].includes(i.kind);
 
   const ir = (to: string) => {
     setAberto(false);
@@ -152,6 +176,7 @@ export function SinosUnificados({ mostraCs }: { mostraCs: boolean }) {
                   if (i.clientUid) navigate({ to: "/empresas/$uid", params: { uid: i.clientUid } });
                   else navigate({ to: "/tarefas" });
                 },
+                adiar: podeAdiar(i) ? (dias: number) => adiar.mutate({ item: i, dias }) : undefined,
               }))}
             />
           )}
@@ -195,6 +220,7 @@ function Lista({
     detalhe?: string | null;
     lida: boolean;
     onClick: () => void;
+    adiar?: (dias: number) => void;
   }[];
 }) {
   if (itens.length === 0) {
@@ -207,13 +233,28 @@ function Lista({
           <button
             type="button"
             onClick={item.onClick}
-            className={`w-full border-b px-3 py-2 text-left text-[12px] hover:bg-muted ${
+            className={`w-full px-3 py-2 text-left text-[12px] hover:bg-muted ${item.adiar ? "" : "border-b"} ${
               item.lida ? "text-muted-foreground" : ""
             }`}
           >
             <p className={item.lida ? "" : "font-medium"}>{item.titulo}</p>
             {item.detalhe && <p className="line-clamp-2 text-muted-foreground">{item.detalhe}</p>}
           </button>
+          {item.adiar && (
+            <p className="-mt-1 flex gap-2 border-b px-3 pb-1.5 text-[11px] text-muted-foreground">
+              Adiar:
+              {[7, 30].map((d) => (
+                <button
+                  key={d}
+                  type="button"
+                  className="underline hover:text-foreground"
+                  onClick={() => item.adiar?.(d)}
+                >
+                  {d} dias
+                </button>
+              ))}
+            </p>
+          )}
         </li>
       ))}
     </ul>
