@@ -1,4 +1,5 @@
 import { CicloDeVidaDaEmpresa } from "@/components/empresa/ciclo-de-vida";
+import { PapelENotaDoContato } from "@/components/crm/papel-e-nota-do-contato";
 import { BotaoMesclar, FaixaArquivado } from "@/components/mescla/mesclar-dialog";
 import { useMemo, useState } from "react";
 import { Link } from "@tanstack/react-router";
@@ -807,6 +808,14 @@ export function FichaDaEmpresa({ companyId }: { companyId: string }) {
                           <p className="text-[11px] text-muted-foreground">
                             {c.cargo || "Cargo não informado"}
                           </p>
+                          <PapelENotaDoContato
+                            key={`${c.id}:${c.papel ?? ""}:${c.notaInternaEm ?? ""}`}
+                            contactId={c.id}
+                            papel={c.papel}
+                            nota={c.notaInterna}
+                            notaEm={c.notaInternaEm}
+                            notaPorNome={c.notaInternaPor ? nomePessoa(c.notaInternaPor) : null}
+                          />
                         </td>
                         <td>
                           {c.email ? (
