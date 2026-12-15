@@ -407,6 +407,13 @@
       "when": 1797361075937,
       "tag": "0057_deals_emails_faturamento",
       "breakpoints": true
+    },
+    {
+      "idx": 58,
+      "version": "7",
+      "when": 1797377201166,
+      "tag": "0058_cache_calculos_cs_cadencia_impressao",
+      "breakpoints": true
     }
   ]
 }

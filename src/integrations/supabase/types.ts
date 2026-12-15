@@ -1062,6 +1062,28 @@ export type Database = {
           },
         ]
       }
+      cache_calculos: {
+        Row: {
+          atualizado_em: string
+          chave: string
+          impressao: string
+          valor: NonNullable<Json>
+        }
+        ComputedFields: never
+        Insert: {
+          atualizado_em?: string
+          chave: string
+          impressao: string
+          valor: NonNullable<Json>
+        }
+        Update: {
+          atualizado_em?: string
+          chave?: string
+          impressao?: string
+          valor?: NonNullable<Json>
+        }
+        Relationships: []
+      }
       comissao_eventos: {
         Row: {
           acao: string
@@ -9919,6 +9941,10 @@ export type Database = {
         Returns: undefined
       }
       cs_ausente_hoje: { Args: { _user: string }; Returns: boolean }
+      cs_cadencia_impressao: {
+        Args: Record<PropertyKey, never>
+        Returns: string
+      }
       cs_can_see_client: { Args: { _client_uid: string }; Returns: boolean }
       cs_channel_requires_evidence: {
         Args: { _channel: string }
