@@ -41,9 +41,13 @@ import {
   alinharCreditos,
   dataBr,
   moedaBr,
+  MOSTRAR_TUDO,
+  mostrarDaProposta,
+  ROTULOS_MOSTRAR,
   STATUS_PROPOSTA,
   type Apresentacao,
   type CreditoEditado,
+  type MostrarNaProposta,
 } from "@/lib/propostas/render";
 import { propostasParaBasear } from "@/lib/propostas/basear.functions";
 import { EditorDeItens, useItensDoNegocio } from "@/components/catalogo/editor-de-itens";
@@ -829,6 +833,8 @@ function GerarPropostaDialog({
   const [validade, setValidade] = useState(10);
   const [obs, setObs] = useState("");
   const [semTotal, setSemTotal] = useState(false);
+  // O que aparece nos valores da proposta (colunas e resumo).
+  const [mostrar, setMostrar] = useState<MostrarNaProposta>(MOSTRAR_TUDO);
   const [soApresentacao, setSoApresentacao] = useState(false);
   // Só slides: mostrar os valores dos itens no fim, depois dos slides.
   const [valoresNoFim, setValoresNoFim] = useState(false);
@@ -888,6 +894,7 @@ function GerarPropostaDialog({
       setValidade(Number.isFinite(dias) && dias > 0 ? dias : data.validadeDias);
       setObs(editar.conteudo.observacoes ?? "");
       setSemTotal(!!editar.conteudo.semTotal);
+      setMostrar(mostrarDaProposta(editar.conteudo));
       setSoApresentacao(!!editar.conteudo.soApresentacao);
       setValoresNoFim(!!editar.conteudo.soApresentacao && (editar.conteudo.itens ?? []).length > 0);
       setIntroTexto(editar.conteudo.textoEditado?.introducao ?? "");
@@ -934,6 +941,7 @@ function GerarPropostaDialog({
         introducao: introTexto,
         condicoes: condTexto,
         semTotal,
+        mostrar,
         soApresentacao,
         valoresNoFim: soApresentacao && valoresNoFim,
         semApresentacao: modoAp === "nenhuma",
@@ -1098,6 +1106,27 @@ function GerarPropostaDialog({
                     }}
                   />
                 )}
+                <fieldset className="rounded-md border px-3 py-2 text-[13px]">
+                  <legend className="px-1 text-[12px] font-semibold">
+                    O que aparece nos valores da proposta
+                  </legend>
+                  <div className="grid gap-x-4 gap-y-1 sm:grid-cols-2">
+                    {ROTULOS_MOSTRAR.map(({ chave, rotulo }) => (
+                      <label key={chave} className="flex items-center gap-2">
+                        <input
+                          type="checkbox"
+                          checked={mostrar[chave]}
+                          onChange={(e) => setMostrar((m) => ({ ...m, [chave]: e.target.checked }))}
+                        />
+                        {rotulo}
+                      </label>
+                    ))}
+                  </div>
+                  <p className="mt-1 text-[11px] text-muted-foreground">
+                    Sem o bruto, o total de cada item e o valor total mostram o líquido. Ex.:
+                    cliente que não precisa ver os impostos de cara.
+                  </p>
+                </fieldset>
                 {itens.linhas.length > 1 && (
                   <label className="flex items-start gap-2 rounded-md border border-dashed px-3 py-2 text-[13px]">
                     <input

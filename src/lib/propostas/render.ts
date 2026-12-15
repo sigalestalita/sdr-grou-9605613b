@@ -122,11 +122,59 @@ export type ConteudoProposta = {
    * mostra a soma (valor bruto/líquido total), só o valor de cada opção.
    */
   semTotal?: boolean;
+  /**
+   * O que aparece nos valores (15/12/2026): o comercial escolhe na geração.
+   * Ausente = tudo, como sempre foi. Ex.: proposta sem o bruto de cara.
+   */
+  mostrar?: Partial<MostrarNaProposta>;
   /** Preenchido na importação do RD Station CRM. */
   origem?: "rd" | "compass";
   rd_proposal_id?: string | null;
   rd_public_url?: string | null;
 };
+
+export type MostrarNaProposta = {
+  desconto: boolean;
+  unitLiquido: boolean;
+  unitBruto: boolean;
+  totalItem: boolean;
+  /** Impostos e valor bruto no resumo (sem eles, o total é o líquido). */
+  impostos: boolean;
+  total: boolean;
+};
+
+export const MOSTRAR_TUDO: MostrarNaProposta = {
+  desconto: true,
+  unitLiquido: true,
+  unitBruto: true,
+  totalItem: true,
+  impostos: true,
+  total: true,
+};
+
+export const ROTULOS_MOSTRAR: Array<{ chave: keyof MostrarNaProposta; rotulo: string }> = [
+  { chave: "desconto", rotulo: "Desconto" },
+  { chave: "unitLiquido", rotulo: "Valor unitário líquido" },
+  { chave: "unitBruto", rotulo: "Valor unitário bruto" },
+  { chave: "totalItem", rotulo: "Total de cada item" },
+  { chave: "impostos", rotulo: "Impostos e valor bruto no total" },
+  { chave: "total", rotulo: "Valor total" },
+];
+
+export function mostrarDaProposta(c: { mostrar?: Partial<MostrarNaProposta> }): MostrarNaProposta {
+  return { ...MOSTRAR_TUDO, ...(c.mostrar ?? {}) };
+}
+
+/** Só guarda o que foi desligado (proposta com tudo visível não muda). */
+export function mostrarParaGuardar(
+  m: Partial<MostrarNaProposta> | null | undefined,
+): Partial<MostrarNaProposta> | undefined {
+  if (!m) return undefined;
+  const fora = Object.fromEntries(
+    Object.entries(m).filter(([k, v]) => k in MOSTRAR_TUDO && v === false),
+  ) as Partial<MostrarNaProposta>;
+  return Object.keys(fora).length ? fora : undefined;
+}
 
 export const VARIAVEIS: Array<{ chave: string; descricao: string }> = [
   { chave: "contato.nome", descricao: "Nome do contato" },
@@ -172,7 +220,8 @@ export function valorParaCliente(
 ): string {
   if (c.soApresentacao && !(c.itens ?? []).length) return "valores na apresentação";
   if (c.semTotal) return "opções para escolha";
-  return moedaBr(c.totais.impostosSomados ? brutoDaProposta(c) : c.totais.final);
+  const semBruto = (c as { mostrar?: Partial<MostrarNaProposta> }).mostrar?.impostos === false;
+  return moedaBr(c.totais.impostosSomados && !semBruto ? brutoDaProposta(c) : c.totais.final);
 }
 
 export function moedaBr(v: number): string {
@@ -251,6 +300,8 @@ export type DadosProposta = {
   creditosItens?: Array<CreditoEditado | null> | null;
   /** Proposta de opções: não mostra o total. */
   semTotal?: boolean | null;
+  /** O que aparece nos valores; ausente = tudo. */
+  mostrar?: Partial<MostrarNaProposta> | null;
   impostos: number;
   negocio: string;
   cliente: ConteudoProposta["cliente"];
@@ -363,6 +414,7 @@ export function montarConteudo(modelos: ModeloTexto[], d: DadosProposta): Conteu
     codigosNfse: [...new Set(modelos.map((m) => m.codigo_nfse).filter((c): c is string => !!c))],
     ...(Object.keys(textoEditado).length ? { textoEditado } : {}),
     ...(d.semTotal ? { semTotal: true } : {}),
+    ...(mostrarParaGuardar(d.mostrar) ? { mostrar: mostrarParaGuardar(d.mostrar) } : {}),
     ...(editados.some(Boolean)
       ? { creditosEditados: editados.filter((e): e is CreditoEditado => !!e) }
       : {}),

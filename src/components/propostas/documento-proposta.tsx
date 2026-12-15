@@ -8,6 +8,7 @@ import {
   trechos,
   brutoDaProposta,
   valoresDosItens,
+  mostrarDaProposta,
   type ConteudoProposta,
 } from "@/lib/propostas/render";
 
@@ -81,6 +82,11 @@ export function ValoresDaProposta({ c }: { c: ConteudoProposta }) {
   const valores = valoresDosItens(c);
   // Desde 08/12/2026 os impostos somam aos serviços; as anteriores descontavam.
   const somados = !!c.totais.impostosSomados;
+  // O que o comercial escolheu mostrar (15/12/2026). Sem o bruto, o total do
+  // item é o líquido.
+  const m = mostrarDaProposta(c);
+  const totalBruto = m.unitBruto || m.impostos;
+  const semImpostos = !m.impostos;
   return (
     <>
       <div className="mt-6 overflow-x-auto">
@@ -89,10 +95,14 @@ export function ValoresDaProposta({ c }: { c: ConteudoProposta }) {
             <tr className="border-b border-[#ddd] text-left text-[10.5px] font-semibold uppercase tracking-wide text-[#555]">
               <th className="py-2 pr-2">Produto ou serviço</th>
               <th className="px-2 py-2 text-center">Qtd.</th>
-              <th className="px-2 py-2 text-right">Desconto</th>
-              <th className="px-2 py-2 text-right">Valor unitário líquido</th>
-              <th className="px-2 py-2 text-right">Valor unitário bruto</th>
-              <th className="py-2 pl-2 text-right">Total bruto</th>
+              {m.desconto && <th className="px-2 py-2 text-right">Desconto</th>}
+              {m.unitLiquido && <th className="px-2 py-2 text-right">Valor unitário líquido</th>}
+              {m.unitBruto && <th className="px-2 py-2 text-right">Valor unitário bruto</th>}
+              {m.totalItem && (
+                <th className="py-2 pl-2 text-right">
+                  {totalBruto ? "Total bruto" : "Total líquido"}
+                </th>
+              )}
             </tr>
           </thead>
           <tbody>
@@ -111,19 +121,27 @@ export function ValoresDaProposta({ c }: { c: ConteudoProposta }) {
                 <td className="px-2 py-3 text-center tabular-nums">
                   {i.quantidade.toLocaleString("pt-BR")}
                 </td>
-                <td className="px-2 py-3 text-right tabular-nums">{i.desconto_rotulo}</td>
-                <td className="px-2 py-3 text-right tabular-nums">
-                  {moedaBr(valores[idx].liquidoUnit)}
-                </td>
-                <td className="px-2 py-3 text-right tabular-nums">
-                  {moedaBr(somados ? valores[idx].brutoUnit : i.valor_unitario)}
-                </td>
-                <td className="py-3 pl-2 text-right">
-                  <span className="font-semibold tabular-nums text-[#222]">
-                    {moedaBr(valores[idx].bruto)}
-                  </span>
-                  <span className="block text-[11px] text-[#888]">{i.recorrencia}</span>
-                </td>
+                {m.desconto && (
+                  <td className="px-2 py-3 text-right tabular-nums">{i.desconto_rotulo}</td>
+                )}
+                {m.unitLiquido && (
+                  <td className="px-2 py-3 text-right tabular-nums">
+                    {moedaBr(valores[idx].liquidoUnit)}
+                  </td>
+                )}
+                {m.unitBruto && (
+                  <td className="px-2 py-3 text-right tabular-nums">
+                    {moedaBr(somados ? valores[idx].brutoUnit : i.valor_unitario)}
+                  </td>
+                )}
+                {m.totalItem && (
+                  <td className="py-3 pl-2 text-right">
+                    <span className="font-semibold tabular-nums text-[#222]">
+                      {moedaBr(totalBruto ? valores[idx].bruto : valores[idx].liquido)}
+                    </span>
+                    <span className="block text-[11px] text-[#888]">{i.recorrencia}</span>
+                  </td>
+                )}
               </tr>
             ))}
           </tbody>
@@ -145,12 +163,19 @@ export function ValoresDaProposta({ c }: { c: ConteudoProposta }) {
             </p>
           )}
         </div>
-      ) : (
+      ) : !m.total ? null : (
         <div className="mt-4 space-y-1 rounded-lg bg-[#f2f3f5] px-5 py-4">
-          {c.totais.desconto > 0 && (
+          {c.totais.desconto > 0 && m.desconto && (
             <Linha rotulo="Descontos" valor={`− ${moedaBr(c.totais.desconto)}`} />
           )}
-          {somados ? (
+          {semImpostos ? (
+            <div className="flex items-center justify-between">
+              <span className="text-[15px] font-bold text-[#1a1a1a]">Valor total</span>
+              <span className="text-[15px] font-bold tabular-nums text-[#1a1a1a]">
+                {moedaBr(c.totais.final)}
+              </span>
+            </div>
+          ) : somados ? (
             // Regra de 08/12/2026: o cliente paga o bruto (a nota). Ele vem por
             // último e em destaque; o líquido (serviços) e os impostos vêm antes.
             c.totais.impostos > 0 ? (
