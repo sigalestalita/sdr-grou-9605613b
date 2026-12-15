@@ -314,6 +314,9 @@ function CsKanbanPage() {
   const cadenceQ = useQuery({
     queryKey: ["cs-cadence", tipo],
     queryFn: () => fetchCadence({ data: { tipo, weeks: 12 } }),
+    // Sair e voltar em menos de 1 min reaproveita o que já está na tela; o que
+    // a pessoa muda (check, contato) invalida a consulta na hora.
+    staleTime: 60_000,
   });
   const tasksQ = useQuery({
     queryKey: ["cs-cadence-tasks", weekStart],
