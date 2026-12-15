@@ -1,4 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
+import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import {
   corDaSinaleira,
@@ -27,7 +28,8 @@ export const painelDaSinaleira = createServerFn({ method: "GET" })
       .order("week_start", { ascending: false })
       .limit(1)
       .maybeSingle();
-    if (!ultima) return { semana: null, rodada: null, linhas: [] as LinhaDaSinaleira[] };
+    const ocultas = await lerOcultas(db);
+    if (!ultima) return { semana: null, rodada: null, linhas: [] as LinhaDaSinaleira[], ocultas };
     const semana = ultima.week_start as string;
 
     const [snaps, clientes, perfis, rodada, consultorias] = await Promise.all([
@@ -135,5 +137,53 @@ export const painelDaSinaleira = createServerFn({ method: "GET" })
           }
         : null,
       linhas,
+      ocultas,
     };
+  });
+
+/*
+ * Contas tiradas da visualização da sinaleira (15/12/2026): lista do time
+ * todo, em app_settings.sinaleira_ocultas, com quem tirou e quando. Saem da
+ * lista e dos totais; a aba "Ocultas" mostra e devolve.
+ */
+export type OcultaNaSinaleira = { clientUid: string; por: string | null; em: string };
+const CHAVE_OCULTAS = "sinaleira_ocultas";
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+async function lerOcultas(db: any): Promise<OcultaNaSinaleira[]> {
+  const { data } = await db
+    .from("app_settings")
+    .select("value")
+    .eq("key", CHAVE_OCULTAS)
+    .maybeSingle();
+  const itens = (data?.value as { itens?: OcultaNaSinaleira[] } | null)?.itens;
+  return Array.isArray(itens) ? itens.filter((i) => i && typeof i.clientUid === "string") : [];
+}
+
+export const ocultarNaSinaleira = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) =>
+    z.object({ clientUid: z.string().min(1).max(200), ocultar: z.boolean() }).parse(d),
+  )
+  .handler(async ({ data, context }) => {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const db = supabaseAdmin;
+    const { data: perfil } = await db
+      .from("profiles")
+      .select("full_name, email")
+      .eq("id", context.userId)
+      .maybeSingle();
+    const por =
+      (perfil as { full_name: string | null; email: string | null } | null)?.full_name ||
+      (perfil as { email: string | null } | null)?.email ||
+      null;
+    const atuais = (await lerOcultas(db)).filter((i) => i.clientUid !== data.clientUid);
+    const itens = data.ocultar
+      ? [...atuais, { clientUid: data.clientUid, por, em: new Date().toISOString() }]
+      : atuais;
+    const { error } = await db
+      .from("app_settings")
+      .upsert({ key: CHAVE_OCULTAS, value: { itens } as never }, { onConflict: "key" });
+    if (error) throw new Error(error.message);
+    return { ocultas: itens };
   });

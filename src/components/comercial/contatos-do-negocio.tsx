@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { PapelENotaDoContato } from "@/components/crm/papel-e-nota-do-contato";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
@@ -200,7 +201,13 @@ export function ContatosDoNegocio({ dealId }: { dealId: string }) {
                       </span>
                     )}
                   </p>
-                  {c.cargo && <p className="text-muted-foreground">{c.cargo}</p>}
+                  {(c.cargo || c.papelNaConta) && (
+                    <p className="text-muted-foreground">
+                      {[c.cargo, c.papelNaConta ? `${c.papelNaConta} na conta` : null]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </p>
+                  )}
                   <div className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5">
                     {c.email && (
                       <a
@@ -294,6 +301,15 @@ export function ContatosDoNegocio({ dealId }: { dealId: string }) {
                       </span>
                     )}
                   </div>
+                  <PapelENotaDoContato
+                    key={`${c.id}:${c.nota_interna_em ?? ""}`}
+                    contactId={c.id}
+                    papel={c.papelNaConta}
+                    nota={c.nota_interna}
+                    notaEm={c.nota_interna_em}
+                    somenteLeitura={!pode}
+                    semPapel
+                  />
                 </div>
                 <div className="flex shrink-0 items-center gap-1">
                   <select

@@ -40,6 +40,11 @@ export type ContatoDono = {
   ownerUserId: string | null;
   sdrUserId: string | null;
   ownerOriginal: string | null;
+  /** Papel na conta e nota interna do time (colunas de 15/12/2026). */
+  papel: string | null;
+  notaInterna: string | null;
+  notaInternaPor: string | null;
+  notaInternaEm: string | null;
 };
 
 export type LeadDono = {
@@ -116,12 +121,25 @@ export async function quadroDaFichaNucleo(supabase: DB, companyId: string): Prom
       return (data ?? []) as Linha[];
     }),
     emLotes<Linha>(dealIds, async (parte) => {
-      const { data, error } = await sb.from("deal_products").select("deal_id, nome").in("deal_id", parte);
+      const { data, error } = await sb
+        .from("deal_products")
+        .select("deal_id, nome")
+        .in("deal_id", parte);
       if (error) throw new Error(error.message);
       return (data ?? []) as Linha[];
     }),
     sb.from("pipeline_stages").select("id, nome"),
     (async () => {
+      const comPapel = await sb
+        .from("contacts")
+        .select(
+          "id, nome, email, telefone, cargo, owner_user_id, sdr_user_id, owner_original, papel, nota_interna, nota_interna_por, nota_interna_em",
+        )
+        .eq("company_id", companyId)
+        .eq("ativo", true)
+        .order("nome")
+        .limit(300);
+      if (!comPapel.error) return { data: (comPapel.data ?? []) as Linha[], error: null };
       const cheio = await sb
         .from("contacts")
         .select("id, nome, email, telefone, cargo, owner_user_id, sdr_user_id, owner_original")
@@ -146,7 +164,9 @@ export async function quadroDaFichaNucleo(supabase: DB, companyId: string): Prom
     })(),
     sb
       .from("leads")
-      .select("id, name, position, assigned_to, executivo_id, rd_owner, contact_id, last_touch_at, created_at")
+      .select(
+        "id, name, position, assigned_to, executivo_id, rd_owner, contact_id, last_touch_at, created_at",
+      )
       .eq("company_id", companyId)
       .order("created_at", { ascending: false })
       .limit(80),
@@ -163,7 +183,10 @@ export async function quadroDaFichaNucleo(supabase: DB, companyId: string): Prom
     itensPorDeal.set(id, lista);
   }
   const etapa = new Map(
-    (((etapas as { data: Linha[] | null }).data ?? []) as Linha[]).map((e) => [String(e.id), s(e.nome)]),
+    (((etapas as { data: Linha[] | null }).data ?? []) as Linha[]).map((e) => [
+      String(e.id),
+      s(e.nome),
+    ]),
   );
 
   const idsHistorico = [
@@ -231,6 +254,10 @@ export async function quadroDaFichaNucleo(supabase: DB, companyId: string): Prom
       ownerUserId: s(c.owner_user_id),
       sdrUserId: s(c.sdr_user_id),
       ownerOriginal: s(c.owner_original),
+      papel: s(c.papel),
+      notaInterna: s(c.nota_interna),
+      notaInternaPor: s(c.nota_interna_por),
+      notaInternaEm: s(c.nota_interna_em),
     })),
     leads: ((leads.data ?? []) as Linha[]).map((l) => ({
       id: String(l.id),

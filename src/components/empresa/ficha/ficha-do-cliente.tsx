@@ -1,4 +1,5 @@
 import { SaudeExplicada } from "@/components/cs/saude-explicada";
+import { PapelENotaDoContato } from "@/components/crm/papel-e-nota-do-contato";
 import { Voltar } from "@/components/voltar";
 import { CicloDeVidaDaEmpresa } from "@/components/empresa/ciclo-de-vida";
 import { AnalistasPdaTab } from "@/components/cs/analistas-pda-tab";
@@ -1085,6 +1086,21 @@ export function FichaDoCliente({ clientUid }: { clientUid: string }) {
                             <p className="text-[11px] text-muted-foreground">
                               {c.cargo || "Cargo não informado"}
                             </p>
+                            {crm && (
+                              <PapelENotaDoContato
+                                key={`${crm.id}:${crm.papel ?? ""}:${crm.notaInternaEm ?? ""}`}
+                                contactId={crm.id}
+                                papel={crm.papel}
+                                nota={crm.notaInterna}
+                                notaEm={crm.notaInternaEm}
+                                notaPorNome={
+                                  crm.notaInternaPor
+                                    ? (pessoas.find((p) => p.id === crm.notaInternaPor)?.nome ??
+                                      null)
+                                    : null
+                                }
+                              />
+                            )}
                           </td>
                           <td>
                             <p>{c.email || "—"}</p>

@@ -1,10 +1,20 @@
 import { Link } from "@tanstack/react-router";
 import { MultiSelectPessoas } from "@/components/crm/multi-select-pessoas";
 import { useMemo, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
 import { useServerFn } from "@tanstack/react-start";
-import { ChevronDown, ChevronRight, ExternalLink, Loader2, RefreshCw, Search } from "lucide-react";
-import { painelDaSinaleira } from "@/lib/cs-sinaleira-painel.functions";
+import {
+  ChevronDown,
+  ChevronRight,
+  ExternalLink,
+  Eye,
+  EyeOff,
+  Loader2,
+  RefreshCw,
+  Search,
+} from "lucide-react";
+import { ocultarNaSinaleira, painelDaSinaleira } from "@/lib/cs-sinaleira-painel.functions";
 import {
   FAIXAS_DE_VENCIMENTO,
   faixaDeVencimento,
@@ -104,9 +114,39 @@ export function PainelDaSinaleira() {
   const [ordem, setOrdem] = useState<Ordem>({ coluna: "conta", desc: false });
   const [explicar, setExplicar] = useState(false);
   const [limite, setLimite] = useState(200);
+  // Contas tiradas da visualização (lista do time, com quem tirou).
+  const [verOcultas, setVerOcultas] = useState(false);
+  const qc = useQueryClient();
+  const ocultarFn = useServerFn(ocultarNaSinaleira);
+  const [mexendo, setMexendo] = useState<string | null>(null);
+  const ocultas = useMemo(
+    () => new Map((data?.ocultas ?? []).map((o) => [o.clientUid, o])),
+    [data],
+  );
+  const alternarOculta = async (clientUid: string, conta: string, ocultar: boolean) => {
+    setMexendo(clientUid);
+    try {
+      const r = await ocultarFn({ data: { clientUid, ocultar } });
+      qc.setQueryData(["cs-sinaleira-painel"], (old: typeof data) =>
+        old ? { ...old, ocultas: r.ocultas } : old,
+      );
+      toast.success(
+        ocultar
+          ? `${conta} saiu da sinaleira (veja em "Ocultas")`
+          : `${conta} voltou para a sinaleira`,
+      );
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Não foi possível salvar");
+    } finally {
+      setMexendo(null);
+    }
+  };
 
   const hoje = new Date().toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" });
-  const todas = useMemo(() => data?.linhas ?? [], [data]);
+  const todas = useMemo(
+    () => (data?.linhas ?? []).filter((l) => ocultas.has(l.clientUid) === verOcultas),
+    [data, ocultas, verOcultas],
+  );
   const contagem = useMemo(() => {
     const consultoria = todas.filter((l) => l.consultoria).length;
     return { empresa: todas.length - consultoria, consultoria, todas: todas.length };
@@ -224,6 +264,15 @@ export function PainelDaSinaleira() {
               </button>
             ))}
           </div>
+          <Button
+            variant={verOcultas ? "default" : "outline"}
+            size="sm"
+            onClick={() => setVerOcultas((v) => !v)}
+            title="Contas tiradas da visualização pelo time"
+          >
+            <EyeOff className="mr-1.5 h-3.5 w-3.5" />
+            {verOcultas ? "Voltar à sinaleira" : `Ocultas ${n(ocultas.size)}`}
+          </Button>
           <Button variant="outline" size="sm" onClick={() => refetch()} disabled={isFetching}>
             <RefreshCw className={`mr-1.5 h-3.5 w-3.5 ${isFetching ? "animate-spin" : ""}`} />
             Atualizar
@@ -423,6 +472,9 @@ export function PainelDaSinaleira() {
                 <Th c="expCreditos">Exp. créditos</Th>
                 <Th c="expConta">Exp. conta</Th>
                 <Th c="tipo">Tipo</Th>
+                <th className="px-2 py-2">
+                  <span className="sr-only">Ocultar</span>
+                </th>
               </tr>
             </thead>
             <tbody>
@@ -467,12 +519,35 @@ export function PainelDaSinaleira() {
                     {dataBr(l.expConta)}
                   </td>
                   <td className="px-2 py-1.5 text-muted-foreground">{l.tipo ?? "—"}</td>
+                  <td className="whitespace-nowrap px-2 py-1.5 text-right">
+                    {verOcultas && ocultas.get(l.clientUid)?.por && (
+                      <span className="mr-1 text-[11px] text-muted-foreground">
+                        por {ocultas.get(l.clientUid)?.por}
+                      </span>
+                    )}
+                    <button
+                      type="button"
+                      disabled={mexendo === l.clientUid}
+                      onClick={() => alternarOculta(l.clientUid, l.conta, !verOcultas)}
+                      title={verOcultas ? "Mostrar de novo na sinaleira" : "Tirar da sinaleira"}
+                      aria-label={
+                        verOcultas ? `Mostrar ${l.conta} de novo` : `Tirar ${l.conta} da sinaleira`
+                      }
+                      className="rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-50"
+                    >
+                      {verOcultas ? (
+                        <Eye className="h-3.5 w-3.5" />
+                      ) : (
+                        <EyeOff className="h-3.5 w-3.5" />
+                      )}
+                    </button>
+                  </td>
                 </tr>
               ))}
               {filtradas.length === 0 && (
                 <tr>
-                  <td colSpan={14} className="px-3 py-6 text-center text-muted-foreground">
-                    Nenhuma conta nesse filtro.
+                  <td colSpan={15} className="px-3 py-6 text-center text-muted-foreground">
+                    {verOcultas ? "Nenhuma conta oculta." : "Nenhuma conta nesse filtro."}
                   </td>
                 </tr>
               )}

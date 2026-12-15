@@ -1,7 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
-import { PAPEIS_NO_NEGOCIO } from "@/lib/negocio/papeis";
+import { PAPEIS_NA_CONTA, PAPEIS_NO_NEGOCIO } from "@/lib/negocio/papeis";
 
 /*
  * Com quem a negociação foi tratada.
@@ -29,8 +29,14 @@ type ContatoRow = {
   phones: string[] | null;
   linkedin_url: string | null;
   ativo?: boolean | null;
+  /** Papel na conta (não no negócio) e nota interna do time. */
+  papel?: string | null;
+  nota_interna?: string | null;
+  nota_interna_por?: string | null;
+  nota_interna_em?: string | null;
 };
-const COLS = "id, nome, cargo, email, telefone, phones, linkedin_url, ativo";
+const COLS =
+  "id, nome, cargo, email, telefone, phones, linkedin_url, ativo, papel, nota_interna, nota_interna_por, nota_interna_em";
 
 /** Endereço do LinkedIn aceito: só linkedin.com, com https na frente. */
 export function linkedinValido(v: string | null | undefined): string | null {
@@ -128,6 +134,7 @@ export const listarContatosDoNegocio = createServerFn({ method: "GET" })
       .map((l) => ({
         ...(l.contato as ContatoRow),
         principal: !!l.principal || l.contato?.id === deal.contact_id,
+        papelNaConta: l.contato?.papel ?? null,
         papel: l.papel,
         // Já ligado: sai da lista de novos, mas fica no negócio marcado.
         arquivado: l.contato?.ativo === false,
@@ -144,6 +151,7 @@ export const listarContatosDoNegocio = createServerFn({ method: "GET" })
         vinculados.push({
           ...(c as ContatoRow),
           principal: true,
+          papelNaConta: (c as ContatoRow).papel ?? null,
           papel: null,
           arquivado: (c as ContatoRow).ativo === false,
         });
@@ -329,6 +337,13 @@ export const atualizarContatoDoNegocio = createServerFn({ method: "POST" })
         .eq("deal_id", data.dealId)
         .eq("contact_id", data.contactId);
       if (e) throw new Error(e.message);
+      // Sem papel na conta ainda: o do negócio vira o da conta (não sobrescreve).
+      if (data.papel && (PAPEIS_NA_CONTA as readonly string[]).includes(data.papel))
+        await db
+          .from("contacts")
+          .update({ papel: data.papel })
+          .eq("id", data.contactId)
+          .is("papel", null);
     }
     if (data.principal) await definirPrincipal(db, data.dealId, data.contactId);
     return { ok: true };
@@ -554,4 +569,67 @@ export const editarDadosDoContato = createServerFn({ method: "POST" })
         `Dados do contato ${data.nome} atualizados.`,
       );
     return { ok: true };
+  });
+
+/**
+ * Papel do contato na conta e nota interna do time (15/12/2026). Fica no
+ * contato (vale para a empresa, a ficha do cliente e os negócios) e é só do
+ * time: nenhuma tela pública, proposta ou e-mail lê esses campos.
+ */
+export const papelENotaDoContato = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) =>
+    z
+      .object({
+        contactId: z.string().uuid(),
+        papel: z.enum(PAPEIS_NA_CONTA).nullable().optional(),
+        notaInterna: z.string().trim().max(2000).nullable().optional(),
+      })
+      .parse(d),
+  )
+  .handler(async ({ data, context }) => {
+    const db = context.supabase as Db;
+    if (!(await podeEditar(db, context.userId)))
+      throw new Error("Só gestão, comercial e CS editam contatos.");
+    const patch: Record<string, unknown> = { updated_at: new Date().toISOString() };
+    if (data.papel !== undefined) patch.papel = data.papel;
+    if (data.notaInterna !== undefined) {
+      patch.nota_interna = data.notaInterna || null;
+      patch.nota_interna_por = data.notaInterna ? context.userId : null;
+      patch.nota_interna_em = data.notaInterna ? new Date().toISOString() : null;
+    }
+    const { error } = await db.from("contacts").update(patch).eq("id", data.contactId);
+    if (error) throw new Error(error.message);
+    return { ok: true };
+  });
+
+export type PapelENota = {
+  papel: string | null;
+  notaInterna: string | null;
+  notaInternaPor: string | null;
+  notaInternaEm: string | null;
+};
+
+/** Papel na conta e nota interna de vários contatos (fichas que leem cs_contacts). */
+export const papeisENotasDosContatos = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => z.object({ ids: z.array(z.string().uuid()).max(500) }).parse(d))
+  .handler(async ({ data, context }): Promise<Record<string, PapelENota>> => {
+    if (!data.ids.length) return {};
+    const db = context.supabase as Db;
+    const { data: linhas, error } = await db
+      .from("contacts")
+      .select("id, papel, nota_interna, nota_interna_por, nota_interna_em")
+      .in("id", data.ids);
+    // Antes da migração as colunas não existem: a ficha abre sem papel/nota.
+    if (error) return {};
+    const out: Record<string, PapelENota> = {};
+    for (const l of (linhas ?? []) as Array<Record<string, string | null>>)
+      out[String(l.id)] = {
+        papel: l.papel ?? null,
+        notaInterna: l.nota_interna ?? null,
+        notaInternaPor: l.nota_interna_por ?? null,
+        notaInternaEm: l.nota_interna_em ?? null,
+      };
+    return out;
   });
