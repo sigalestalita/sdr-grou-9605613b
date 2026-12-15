@@ -1,4 +1,5 @@
 import { SaudeExplicada } from "@/components/cs/saude-explicada";
+import { dataDaPlanilha, expiracaoDeCreditosDaSinaleira } from "@/lib/cs/sinaleira-painel";
 import { PapelENotaDoContato } from "@/components/crm/papel-e-nota-do-contato";
 import { Voltar } from "@/components/voltar";
 import { CicloDeVidaDaEmpresa } from "@/components/empresa/ciclo-de-vida";
@@ -352,12 +353,29 @@ export function FichaDoCliente({ clientUid }: { clientUid: string }) {
   }
 
   const health = healthLabel(client.health_score ?? 0);
+  const hojeIso = new Date().toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" });
   const history = (data?.weeks ?? []).map(
     (w) =>
       ((data?.snapshots ?? []).find((s) => s.week_start === w)?.signal ?? "sem_dado") as CsSignal,
   );
   const trend = analyzeSignalTrend(history);
   const openAlerts = (data?.alerts ?? []).filter((a) => a.status === "open");
+  // Vencimento da base PDA no topo (15/12/2026): expiração da conta e dos
+  // créditos da última leitura da sinaleira; sem ela, a renovação da ficha.
+  const vencimentoDaBase = (() => {
+    const snaps = data?.snapshots ?? [];
+    const meta = ((snaps[snaps.length - 1] as { metadata?: unknown } | undefined)?.metadata ??
+      {}) as Record<string, unknown>;
+    const sheet = (
+      meta["sheet"] && typeof meta["sheet"] === "object" ? meta["sheet"] : {}
+    ) as Record<string, unknown>;
+    const conta = dataDaPlanilha(
+      meta["data_expiracao_conta"] ?? sheet["Data Expiracao da Conta (informativo)"],
+    );
+    const creditos = expiracaoDeCreditosDaSinaleira(meta) ?? client?.data_renovacao ?? null;
+    const semPrazo = !!conta && conta.startsWith("2100");
+    return { conta: semPrazo ? null : conta, creditos, semPrazo };
+  })();
   const latestSheet = (() => {
     const snaps = data?.snapshots ?? [];
     const last = snaps[snaps.length - 1] as { metadata?: unknown } | undefined;
@@ -614,6 +632,40 @@ export function FichaDoCliente({ clientUid }: { clientUid: string }) {
             <CampoCabeca rotulo="Saúde">
               <p className={`flex h-8 items-center text-[13px] font-semibold ${health.cls}`}>
                 {client.health_score ?? 0} {health.label}
+              </p>
+            </CampoCabeca>
+            <CampoCabeca rotulo="Base PDA (login)">
+              <p className="flex h-8 max-w-[14rem] items-center truncate text-[13px] font-medium">
+                {client.login_pda || "—"}
+              </p>
+            </CampoCabeca>
+            <CampoCabeca rotulo="Vencimento da base">
+              <p
+                className={`flex h-8 items-center text-[13px] font-medium ${
+                  vencimentoDaBase.conta && vencimentoDaBase.conta < hojeIso
+                    ? "text-destructive"
+                    : ""
+                }`}
+                title={
+                  vencimentoDaBase.creditos
+                    ? `Créditos vencem em ${fmtDate(vencimentoDaBase.creditos)}`
+                    : undefined
+                }
+              >
+                {vencimentoDaBase.conta
+                  ? fmtDate(vencimentoDaBase.conta)
+                  : vencimentoDaBase.semPrazo
+                    ? "Sem prazo"
+                    : vencimentoDaBase.creditos
+                      ? fmtDate(vencimentoDaBase.creditos)
+                      : "—"}
+                {vencimentoDaBase.conta &&
+                vencimentoDaBase.creditos &&
+                vencimentoDaBase.creditos !== vencimentoDaBase.conta ? (
+                  <span className="ml-1 text-[11px] font-normal text-muted-foreground">
+                    · créditos {fmtDate(vencimentoDaBase.creditos)}
+                  </span>
+                ) : null}
               </p>
             </CampoCabeca>
 

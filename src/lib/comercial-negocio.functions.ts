@@ -1392,3 +1392,94 @@ export const atualizarHistoricoRdDoNegocio = createServerFn({ method: "POST" })
     const r = await puxarHistoricoRdDoNegocio(data.dealId);
     return { gravadas: r.gravadas, pulou: false };
   });
+
+/** Funis comerciais para onde um negócio pode ir (os que têm etapa de venda). */
+export const funisDoNegocio = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const db = context.supabase as any;
+    const [{ data: pipelines }, { data: ganhos }] = await Promise.all([
+      db.from("pipelines").select("id, nome").eq("ativo", true).order("ordem"),
+      db.from("pipeline_stages").select("pipeline_id").eq("kind", "won"),
+    ]);
+    const comVenda = new Set(
+      ((ganhos ?? []) as Array<{ pipeline_id: string }>).map((e) => e.pipeline_id),
+    );
+    return ((pipelines ?? []) as Array<{ id: string; nome: string }>).filter((p) =>
+      comVenda.has(p.id),
+    );
+  });
+
+/**
+ * Troca o funil do negócio (ex.: entrou em Novos Negócios e é recompra). A
+ * etapa vai para a equivalente no novo funil, o tipo de venda acompanha e os
+ * três campos ficam marcados como manuais, para a releitura do RD não desfazer.
+ */
+export const trocarFunilDoNegocio = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) =>
+    z.object({ dealId: z.string().uuid(), pipelineId: z.string().uuid() }).parse(d),
+  )
+  .handler(async ({ data, context }) => {
+    const { etapaNoNovoFunil, tipoDeVendaDoFunil } = await import("@/lib/comercial/trocar-funil");
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const db = context.supabase as any;
+    const { data: negocio } = await db
+      .from("deals")
+      .select("id, status, pipeline_id, stage_id, tipo_venda, provenance")
+      .eq("id", data.dealId)
+      .maybeSingle();
+    if (!negocio) throw new Error("Negócio não encontrado");
+    if (negocio.pipeline_id === data.pipelineId) return { ok: true, mudou: false };
+    const [{ data: funis }, { data: etapas }] = await Promise.all([
+      db.from("pipelines").select("id, nome").in("id", [negocio.pipeline_id, data.pipelineId]),
+      db
+        .from("pipeline_stages")
+        .select("id, pipeline_id, nome, slug, ordem, kind")
+        .in("pipeline_id", [negocio.pipeline_id, data.pipelineId]),
+    ]);
+    const nomeDoFunil = (id: string | null) =>
+      ((funis ?? []) as Array<{ id: string; nome: string }>).find((f) => f.id === id)?.nome ?? "—";
+    const todas = (etapas ?? []) as Array<{
+      id: string;
+      pipeline_id: string;
+      nome: string;
+      slug: string | null;
+      ordem: number;
+      kind: string;
+    }>;
+    const destino = todas.filter((e) => e.pipeline_id === data.pipelineId);
+    if (!destino.some((e) => e.kind === "won")) throw new Error("Este funil não é de vendas");
+    const atual = todas.find((e) => e.id === negocio.stage_id) ?? null;
+    const nova = etapaNoNovoFunil(String(negocio.status), atual, destino);
+    if (!nova) throw new Error("O funil de destino não tem etapa para este negócio");
+    const tipo = tipoDeVendaDoFunil(nomeDoFunil(data.pipelineId), negocio.tipo_venda ?? null);
+    const provenance = {
+      ...((negocio.provenance as Record<string, unknown> | null) ?? {}),
+      pipeline_id: "manual",
+      stage_id: "manual",
+      tipo_venda: "manual",
+    };
+    const { data: gravado, error } = await db
+      .from("deals")
+      .update({
+        pipeline_id: data.pipelineId,
+        stage_id: nova.id,
+        tipo_venda: tipo,
+        provenance,
+        updated_at: new Date().toISOString(),
+      })
+      .eq("id", data.dealId)
+      .select("id");
+    if (error) throw new Error(error.message);
+    if (!gravado?.length) throw new Error("Você não tem permissão para mudar este negócio");
+    await db.from("deal_activities").insert({
+      deal_id: data.dealId,
+      tipo: "nota",
+      descricao: `Funil alterado: ${nomeDoFunil(negocio.pipeline_id)} → ${nomeDoFunil(data.pipelineId)} (etapa ${nova.nome}).`,
+      author_id: context.userId,
+      occurred_at: new Date().toISOString(),
+    });
+    return { ok: true, mudou: true };
+  });
