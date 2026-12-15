@@ -1825,8 +1825,12 @@ export type Database = {
           linkedin_url: string | null
           modulos: string[]
           nome: string
+          nota_interna: string | null
+          nota_interna_em: string | null
+          nota_interna_por: string | null
           owner_original: string | null
           owner_user_id: string | null
+          papel: string | null
           phones: string[]
           provenance: NonNullable<Json>
           rd_contact_id: string | null
@@ -1864,8 +1868,12 @@ export type Database = {
           linkedin_url?: string | null
           modulos?: string[]
           nome: string
+          nota_interna?: string | null
+          nota_interna_em?: string | null
+          nota_interna_por?: string | null
           owner_original?: string | null
           owner_user_id?: string | null
+          papel?: string | null
           phones?: string[]
           provenance?: NonNullable<Json>
           rd_contact_id?: string | null
@@ -1902,8 +1910,12 @@ export type Database = {
           linkedin_url?: string | null
           modulos?: string[]
           nome?: string
+          nota_interna?: string | null
+          nota_interna_em?: string | null
+          nota_interna_por?: string | null
           owner_original?: string | null
           owner_user_id?: string | null
+          papel?: string | null
           phones?: string[]
           provenance?: NonNullable<Json>
           rd_contact_id?: string | null
