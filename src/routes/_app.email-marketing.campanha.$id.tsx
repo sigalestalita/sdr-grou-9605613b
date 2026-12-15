@@ -278,6 +278,7 @@ function Editor({ campanha }: { campanha: CampanhaCompleta }) {
     modo: form.responder_para_modo,
     fixo: form.responder_para,
     usuarioId: form.responder_para_usuario_id,
+    remetente: form.remetente_email,
   });
   const prever = useQuery({
     queryKey: [
@@ -1006,6 +1007,7 @@ function Painel({
         : "fixo",
     fixo: c.responder_para,
     usuarioId: c.responder_para_usuario_id,
+    remetente: c.remetente_email,
   });
 
   const atualizar = () => {

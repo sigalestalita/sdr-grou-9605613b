@@ -241,6 +241,7 @@ function assinaturaDoEnvio(
     fixo: c.responder_para,
     emailDoDono,
     emailDaPessoa,
+    remetente: c.remetente_email,
     linhas,
   });
 }

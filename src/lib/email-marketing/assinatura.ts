@@ -202,6 +202,23 @@ export function escolherAssinatura(
 }
 
 /**
+ * Assinatura própria do remetente (15/12/2026): quem aparece no "De" assina o
+ * e-mail, mesmo que as respostas vão para outro endereço (ex.: sai pela
+ * Mariana e as respostas vão para marketing@). Só vale com linha ativa daquele
+ * e-mail; marketing@ como remetente não conta, para o modo executivo/pessoa
+ * continuar assinando por quem responde.
+ */
+export function assinaturaDoRemetente(
+  remetente: string | null | undefined,
+  linhas: LinhaAssinatura[],
+): LinhaAssinatura | null {
+  const email = (remetente ?? "").trim().toLowerCase();
+  if (!email || email === RESPONDER_PARA_PADRAO) return null;
+  const linha = linhas.find((l) => l.email.trim().toLowerCase() === email);
+  return linha?.ativo ? linha : null;
+}
+
+/**
  * linhas null = a tabela ainda não existe (ou a leitura falhou de um jeito
  * que o envio trata como "sem assinatura"). Não inventa HTML.
  */
@@ -210,10 +227,13 @@ export function pacoteParaEnvio(opts: {
   fixo?: string | null;
   emailDoDono?: string | null;
   emailDaPessoa?: string | null;
+  remetente?: string | null;
   linhas: LinhaAssinatura[] | null;
 }): PacoteAssinatura | null {
   if (!opts.linhas) return null;
-  const linha = escolherAssinatura(emailEfetivoDaAssinatura(opts), opts.linhas);
+  const linha =
+    assinaturaDoRemetente(opts.remetente, opts.linhas) ??
+    escolherAssinatura(emailEfetivoDaAssinatura(opts), opts.linhas);
   return linha ? pacoteDaAssinatura(linha) : null;
 }
 

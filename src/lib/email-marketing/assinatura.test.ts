@@ -13,6 +13,7 @@ import {
   htmlDaAssinatura,
   pacoteDaAssinatura,
   pacoteParaEnvio,
+  assinaturaDoRemetente,
   tabelaDeAssinaturaAusente,
   type LinhaAssinatura,
 } from "./assinatura";
@@ -348,5 +349,55 @@ describe("migração e imagens", () => {
         message: "permission denied for table email_assinaturas",
       }),
     ).toBe(false);
+  });
+});
+
+describe("assinatura do remetente", () => {
+  const linhas = [
+    {
+      email: "marketing@grougp.com.br",
+      nome_exibicao: "Marketing Grou",
+      cargo: "Marketing",
+      telefone: null,
+      foto_url: null,
+      ativo: true,
+    },
+    {
+      email: "mariana@grougp.com.br",
+      nome_exibicao: "Mariana Uebel",
+      cargo: "CEO",
+      telefone: null,
+      foto_url: null,
+      ativo: true,
+    },
+    {
+      email: "inativa@grougp.com.br",
+      nome_exibicao: "Inativa",
+      cargo: "X",
+      telefone: null,
+      foto_url: null,
+      ativo: false,
+    },
+  ];
+  it("remetente com assinatura assina, mesmo com respostas para marketing@", () => {
+    const p = pacoteParaEnvio({
+      modo: "fixo",
+      fixo: null,
+      remetente: "Mariana@grougp.com.br",
+      linhas,
+    });
+    expect(p?.html).toContain("Mariana Uebel");
+  });
+  it("remetente marketing@, sem assinatura ou inativo: vale quem responde", () => {
+    expect(assinaturaDoRemetente("marketing@grougp.com.br", linhas)).toBeNull();
+    expect(assinaturaDoRemetente("ninguem@grougp.com.br", linhas)).toBeNull();
+    expect(assinaturaDoRemetente("inativa@grougp.com.br", linhas)).toBeNull();
+    const p = pacoteParaEnvio({
+      modo: "fixo",
+      fixo: null,
+      remetente: "ninguem@grougp.com.br",
+      linhas,
+    });
+    expect(p?.html).toContain("Marketing Grou");
   });
 });
