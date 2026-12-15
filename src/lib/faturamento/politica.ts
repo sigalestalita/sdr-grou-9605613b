@@ -34,8 +34,28 @@ export function cnpjValido(v: string | null | undefined): boolean {
   return d.endsWith(`${d1}${d2}`);
 }
 
+/** Dígitos verificadores do CPF (venda para pessoa física). */
+export function cpfValido(v: string | null | undefined): boolean {
+  const d = soDigitos(v);
+  if (d.length !== 11 || /^(\d)\1{10}$/.test(d)) return false;
+  const dv = (n: number) => {
+    let soma = 0;
+    for (let i = 0; i < n; i++) soma += Number(d[i]) * (n + 1 - i);
+    const r = (soma * 10) % 11;
+    return r === 10 ? 0 : r;
+  };
+  return dv(9) === Number(d[9]) && dv(10) === Number(d[10]);
+}
+
+/** Documento de faturamento: CNPJ (empresa) ou CPF (pessoa física). */
+export function documentoValido(v: string | null | undefined): boolean {
+  return cnpjValido(v) || cpfValido(v);
+}
+
+/** Formata CNPJ (14 dígitos) ou CPF (11 dígitos); outro tamanho volta como veio. */
 export function formatarCnpj(v: string | null | undefined): string {
   const d = soDigitos(v);
+  if (d.length === 11) return `${d.slice(0, 3)}.${d.slice(3, 6)}.${d.slice(6, 9)}-${d.slice(9)}`;
   if (d.length !== 14) return v ?? "";
   return `${d.slice(0, 2)}.${d.slice(2, 5)}.${d.slice(5, 8)}/${d.slice(8, 12)}-${d.slice(12)}`;
 }
@@ -345,9 +365,9 @@ export function conferirGanho(g: DadosGanho, p: PoliticaEfetiva): Pendencia[] {
     });
 
   if (!g.cnpjFaturamento)
-    out.push({ campo: "cnpj", mensagem: "Falta o CNPJ de faturamento", bloqueia: false });
-  else if (!cnpjValido(g.cnpjFaturamento))
-    out.push({ campo: "cnpj", mensagem: "CNPJ de faturamento inválido", bloqueia: true });
+    out.push({ campo: "cnpj", mensagem: "Falta o CNPJ ou CPF de faturamento", bloqueia: false });
+  else if (!documentoValido(g.cnpjFaturamento))
+    out.push({ campo: "cnpj", mensagem: "CNPJ/CPF de faturamento inválido", bloqueia: true });
 
   if ((g.parcelas ?? 1) > 1 && p.aceita_parcelamento === false)
     out.push({

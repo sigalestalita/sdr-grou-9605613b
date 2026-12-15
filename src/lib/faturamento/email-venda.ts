@@ -74,11 +74,12 @@ export function dataBr(v: string | null | undefined): string {
   return `${p(sp.getUTCDate())}/${p(sp.getUTCMonth() + 1)}/${sp.getUTCFullYear()}`;
 }
 
-/** 00.000.000/0000-00; fora de 14 dígitos, mostra como veio. */
+/** 00.000.000/0000-00 (CNPJ) ou 000.000.000-00 (CPF); outro tamanho, mostra como veio. */
 export function cnpjBr(v: string | null | undefined): string {
   const t = (v ?? "").trim();
   if (!t) return VAZIO;
   const d = t.replace(/\D/g, "");
+  if (d.length === 11) return `${d.slice(0, 3)}.${d.slice(3, 6)}.${d.slice(6, 9)}-${d.slice(9)}`;
   if (d.length !== 14) return esc(t);
   return `${d.slice(0, 2)}.${d.slice(2, 5)}.${d.slice(5, 8)}/${d.slice(8, 12)}-${d.slice(12)}`;
 }
@@ -165,7 +166,7 @@ export function montarEmailDaVenda(d: DadosDaVenda): {
 
   const cliente = tabela(
     linha("Empresa", texto(d.empresa)) +
-      linha("CNPJ", cnpjBr(d.cnpj)) +
+      linha(d.cnpj?.replace(/\D/g, "").length === 11 ? "CPF" : "CNPJ", cnpjBr(d.cnpj)) +
       linha("Contato", texto(d.contatoNome)) +
       linha("E-mail do contato", texto(d.contatoEmail)) +
       linha("Telefone do contato", texto(d.contatoTelefone)) +
