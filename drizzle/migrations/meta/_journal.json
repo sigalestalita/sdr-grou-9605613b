@@ -400,6 +400,13 @@
       "when": 1797338887890,
       "tag": "0056_contacts_papel_nota_interna",
       "breakpoints": true
+    },
+    {
+      "idx": 57,
+      "version": "7",
+      "when": 1797361075937,
+      "tag": "0057_deals_emails_faturamento",
+      "breakpoints": true
     }
   ]
 }

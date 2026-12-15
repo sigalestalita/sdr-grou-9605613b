@@ -4127,6 +4127,7 @@ export type Database = {
           currency: string
           devolutiva_em: string | null
           devolutiva_user_id: string | null
+          emails_faturamento: string[]
           emissao_prevista_em: string | null
           esteira: string
           executivo_user_id: string | null
@@ -4214,6 +4215,7 @@ export type Database = {
           currency?: string
           devolutiva_em?: string | null
           devolutiva_user_id?: string | null
+          emails_faturamento?: string[]
           emissao_prevista_em?: string | null
           esteira?: string
           executivo_user_id?: string | null
@@ -4299,6 +4301,7 @@ export type Database = {
           currency?: string
           devolutiva_em?: string | null
           devolutiva_user_id?: string | null
+          emails_faturamento?: string[]
           emissao_prevista_em?: string | null
           esteira?: string
           executivo_user_id?: string | null
