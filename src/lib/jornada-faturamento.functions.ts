@@ -72,6 +72,65 @@ async function familia(adm: SupabaseClient, companyId: string) {
   };
 }
 
+/*
+ * Base PDA (login) onde os créditos são carregados (15/12/2026, pedido do
+ * faturamento): a da empresa do negócio e as das outras empresas da rede,
+ * porque a mesma empresa pode ter bases diferentes em filiais.
+ */
+export type BasePda = {
+  login: string;
+  empresa: string;
+  companyId: string | null;
+  daEmpresaDoNegocio: boolean;
+  sinaleira: string | null;
+};
+
+async function basesPdaDaRede(
+  adm: SupabaseClient,
+  companyId: string,
+  empresas: Array<{ id: string; nome: string }>,
+): Promise<BasePda[]> {
+  const ids = [...new Set([companyId, ...empresas.map((e) => e.id)])];
+  const { data: comps } = await adm.from("companies").select("id, nome, uid").in("id", ids);
+  const lista = (comps ?? []) as Array<{ id: string; nome: string; uid: string | null }>;
+  const porUid = new Map(lista.filter((c) => c.uid).map((c) => [c.uid as string, c]));
+  const porId = new Map(lista.map((c) => [c.id, c]));
+  const filtros = [`company_id.in.(${ids.join(",")})`];
+  if (porUid.size)
+    filtros.push(`client_uid.in.(${[...porUid.keys()].map((u) => `"${u}"`).join(",")})`);
+  const { data: fichas } = await adm
+    .from("cs_clients")
+    .select("client_uid, company_id, nome_empresa, login_pda, current_signal")
+    .eq("ativo", true)
+    .or(filtros.join(","));
+  const vistos = new Set<string>();
+  const out: BasePda[] = [];
+  for (const f of (fichas ?? []) as Array<{
+    client_uid: string;
+    company_id: string | null;
+    nome_empresa: string | null;
+    login_pda: string | null;
+    current_signal: string | null;
+  }>) {
+    const login = (f.login_pda ?? "").trim();
+    if (!login || vistos.has(login.toLowerCase())) continue;
+    vistos.add(login.toLowerCase());
+    const emp = (f.company_id ? porId.get(f.company_id) : null) ?? porUid.get(f.client_uid) ?? null;
+    out.push({
+      login,
+      empresa: emp?.nome ?? f.nome_empresa ?? "—",
+      companyId: emp?.id ?? null,
+      daEmpresaDoNegocio: emp?.id === companyId,
+      sinaleira: f.current_signal,
+    });
+  }
+  return out.sort(
+    (a, b) =>
+      Number(b.daEmpresaDoNegocio) - Number(a.daEmpresaDoNegocio) ||
+      a.empresa.localeCompare(b.empresa, "pt-BR"),
+  );
+}
+
 export const getJornadaDoNegocio = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d) => z.object({ dealId: z.string().uuid() }).parse(d))
@@ -176,6 +235,9 @@ export const getJornadaDoNegocio = createServerFn({ method: "GET" })
 
     let fam: Awaited<ReturnType<typeof familia>> = { raiz: null, empresas: [] };
     if (deal.company_id) fam = await familia(adm, deal.company_id);
+    const basesPda = deal.company_id
+      ? await basesPdaDaRede(adm, deal.company_id, fam.empresas)
+      : [];
 
     return {
       ficha: f ? { enviadaEm: f.enviada_em, confirmadaEm: f.confirmada_em } : null,
@@ -201,6 +263,7 @@ export const getJornadaDoNegocio = createServerFn({ method: "GET" })
       })),
       familia: fam.empresas.map((e) => ({ id: e.id, nome: e.nome, cnpj: e.cnpj })),
       contaMae: fam.raiz ? { id: fam.raiz.id, nome: fam.raiz.nome } : null,
+      basesPda,
       podeEditarRateio: podeEditar || deal.executivo_user_id === context.userId,
     };
   });
