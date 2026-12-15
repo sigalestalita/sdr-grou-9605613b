@@ -317,3 +317,27 @@ describe("só a apresentação, sem itens", () => {
     ).toBe("valores na apresentação");
   });
 });
+
+describe("o que aparece nos valores", () => {
+  it("guarda só o que foi desligado e o valor para o cliente fica no líquido sem o bruto", async () => {
+    const r = await import("./render");
+    expect(r.mostrarParaGuardar(r.MOSTRAR_TUDO)).toBeUndefined();
+    expect(r.mostrarParaGuardar({ ...r.MOSTRAR_TUDO, unitBruto: false })).toEqual({
+      unitBruto: false,
+    });
+    expect(r.mostrarDaProposta({ mostrar: { impostos: false } }).impostos).toBe(false);
+    expect(r.mostrarDaProposta({}).total).toBe(true);
+    const totais = {
+      subtotal: 100,
+      desconto: 0,
+      total: 100,
+      impostos: 10,
+      final: 100,
+      impostosSomados: true,
+    };
+    expect(r.valorParaCliente({ totais, itens: [] } as never)).toBe(r.moedaBr(110));
+    expect(r.valorParaCliente({ totais, itens: [], mostrar: { impostos: false } } as never)).toBe(
+      r.moedaBr(100),
+    );
+  });
+});

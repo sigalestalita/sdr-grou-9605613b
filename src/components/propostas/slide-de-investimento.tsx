@@ -3,6 +3,7 @@ import {
   dataBr,
   moedaBr,
   valoresDosItens,
+  mostrarDaProposta,
   type ConteudoProposta,
 } from "@/lib/propostas/render";
 
@@ -17,7 +18,9 @@ export function SlideDeInvestimento({ c }: { c: ConteudoProposta }) {
   const valores = valoresDosItens(c);
   const somados = !!c.totais.impostosSomados;
   const bruto = brutoDaProposta(c);
-  const temImpostos = !c.semTotal && c.totais.impostos > 0;
+  const m = mostrarDaProposta(c);
+  // Sem "impostos e bruto" escolhido, o slide mostra só o líquido.
+  const temImpostos = !c.semTotal && m.impostos && c.totais.impostos > 0;
   // O cliente paga o bruto (a nota): é o valor em destaque quando os impostos
   // vão somados; o líquido (serviços) e os impostos ficam nos blocos de baixo.
   const destaqueBruto = somados && temImpostos;
@@ -93,10 +96,16 @@ export function SlideDeInvestimento({ c }: { c: ConteudoProposta }) {
                         {i.desconto_rotulo && !/^0(%|,00)?$|^—$/.test(i.desconto_rotulo)
                           ? ` · desconto ${i.desconto_rotulo}`
                           : ""}
-                        {" · "}
-                        <strong className="font-semibold text-[#0b1437]">
-                          {moedaBr((destaqueBruto ? valores[k]?.bruto : valores[k]?.liquido) ?? 0)}
-                        </strong>
+                        {m.totalItem && (
+                          <>
+                            {" · "}
+                            <strong className="font-semibold text-[#0b1437]">
+                              {moedaBr(
+                                (destaqueBruto ? valores[k]?.bruto : valores[k]?.liquido) ?? 0,
+                              )}
+                            </strong>
+                          </>
+                        )}
                       </span>
                     </span>
                   </li>
@@ -117,17 +126,19 @@ export function SlideDeInvestimento({ c }: { c: ConteudoProposta }) {
               >
                 {c.semTotal
                   ? "Opções para escolha"
-                  : destaqueBruto
-                    ? "Valor total (nota fiscal)"
-                    : temImpostos
-                      ? "Valor total líquido"
-                      : "Valor total"}
+                  : !m.total
+                    ? "Condições"
+                    : destaqueBruto
+                      ? "Valor total (nota fiscal)"
+                      : temImpostos
+                        ? "Valor total líquido"
+                        : "Valor total"}
               </span>
               {c.semTotal ? (
                 <p style={{ fontSize: "1.6cqw" }} className="mt-[1.2cqw] font-semibold">
                   O valor final é o da opção escolhida.
                 </p>
-              ) : (
+              ) : !m.total ? null : (
                 <p
                   style={{ fontSize: "3.6cqw" }}
                   className="mt-[1cqw] font-bold leading-none tabular-nums"
