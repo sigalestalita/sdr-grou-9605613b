@@ -428,6 +428,8 @@ export const fecharNegocioSchema = z.discriminatedUnion("resultado", [
     formaPagamento: z.string().trim().max(60).optional(),
     parcelas: z.number().int().min(1).max(24).optional(),
     contatoFaturamentoId: z.string().uuid().optional(),
+    /** Mais e-mails que recebem nota e boleto (outro contato ou digitado). */
+    emailsFaturamento: z.array(z.string().trim().toLowerCase().email()).max(10).optional(),
     /** Cortesia: ganho sem cobrança (R$ 0); não passa pelas regras de faturamento. */
     cortesia: z.boolean().optional(),
   }),
@@ -495,6 +497,9 @@ export async function fecharNegocioNucleo(
           forma_pagamento: data.formaPagamento || null,
           parcelas: data.parcelas ?? null,
           contato_faturamento_id: data.contatoFaturamentoId ?? null,
+          ...(data.emailsFaturamento
+            ? { emails_faturamento: [...new Set(data.emailsFaturamento)] }
+            : {}),
           contrato_assinado_em: data.contratoAssinadoEm ?? null,
           closed_at: data.ordemCompraEm,
           ...(data.cortesia

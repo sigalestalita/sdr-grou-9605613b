@@ -940,6 +940,21 @@ function FecharDialog({
   const [prazo, setPrazo] = useState("");
   const [parcelas, setParcelas] = useState("1");
   const [contatoId, setContatoId] = useState("");
+  // Mais e-mails para nota e boleto (outro contato ou digitado).
+  const [emailsExtras, setEmailsExtras] = useState<string[]>([]);
+  const [novoEmail, setNovoEmail] = useState("");
+  const addEmail = () => {
+    const e = novoEmail
+      .trim()
+      .toLowerCase()
+      .replace(/^.*<([^>]+)>.*$/, "$1");
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)) {
+      toast.error("E-mail inválido");
+      return;
+    }
+    setEmailsExtras((xs) => (xs.includes(e) ? xs : [...xs, e].slice(0, 10)));
+    setNovoEmail("");
+  };
   // CNPJs da rede (conta-mãe e filiais): sugestões e faturamento dividido.
   const { data: jornada } = useJornada(dealId);
   const rede = (jornada?.familia ?? []).filter((e) => e.cnpj);
@@ -997,7 +1012,8 @@ function FecharDialog({
           emissaoPrevistaEm: emissao || null,
           parcelas: Number(parcelas) || 1,
           valor: valor || 0,
-          contatoFaturamento: !!contatoId || (politica.emails_nf ?? []).length > 0,
+          contatoFaturamento:
+            !!contatoId || emailsExtras.length > 0 || (politica.emails_nf ?? []).length > 0,
           clienteNovo: false,
           cortesia,
         },
@@ -1033,6 +1049,7 @@ function FecharDialog({
               prazoPagamento: prazo.trim() || undefined,
               parcelas: Number(parcelas) || undefined,
               contatoFaturamentoId: contatoId || undefined,
+              emailsFaturamento: emailsExtras.length ? emailsExtras : undefined,
               cortesia,
             },
           })
@@ -1385,6 +1402,60 @@ function FecharDialog({
                     </option>
                   ))}
                 </select>
+                {emailsExtras.length > 0 && (
+                  <div className="flex flex-wrap gap-1 pt-1">
+                    {emailsExtras.map((e) => (
+                      <span
+                        key={e}
+                        className="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px]"
+                      >
+                        {e}
+                        <button
+                          type="button"
+                          aria-label={`Tirar ${e}`}
+                          className="text-muted-foreground hover:text-foreground"
+                          onClick={() => setEmailsExtras((xs) => xs.filter((x) => x !== e))}
+                        >
+                          ×
+                        </button>
+                      </span>
+                    ))}
+                  </div>
+                )}
+                <div className="flex gap-1 pt-1">
+                  <Input
+                    value={novoEmail}
+                    onChange={(e) => setNovoEmail(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") {
+                        e.preventDefault();
+                        addEmail();
+                      }
+                    }}
+                    list={`emails-fat-${dealId}`}
+                    placeholder="Mais um contato: escolha ou digite o e-mail"
+                    className="h-8 text-[12px]"
+                  />
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    className="h-8"
+                    disabled={!novoEmail.trim()}
+                    onClick={addEmail}
+                  >
+                    Adicionar
+                  </Button>
+                </div>
+                <datalist id={`emails-fat-${dealId}`}>
+                  {(fat?.contatos ?? [])
+                    .filter((c) => c.email && c.id !== contatoId)
+                    .map((c) => (
+                      <option key={c.id} value={c.email!}>
+                        {c.nome ?? ""}
+                      </option>
+                    ))}
+                </datalist>
               </div>
             </div>
 

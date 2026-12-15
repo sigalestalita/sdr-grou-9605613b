@@ -27,7 +27,7 @@ import { hojeSP } from "@/lib/datas-sp";
 const solto = (s: unknown) => s as Db;
 
 const DEAL_FAT_COLS =
-  "id, nome, company_id, executivo_user_id, status, amount, tipo_venda, produtos_texto, observacao_adm, ordem_compra_em, ordem_compra_numero, oc_situacao, oc_anexo_url, cnpj_faturamento, emissao_prevista_em, prazo_pagamento, forma_pagamento, parcelas, valor_liquido, contato_faturamento_id, adm_checked_at, adm_checked_by, adm_pendencia, adm_pendencia_em, faturado_em, cs_entregue_em, esteira, closed_at, ca_venda_numero, ca_situacao, ca_nf_status, ca_nf_numeros, ca_valor_faturado";
+  "id, nome, company_id, executivo_user_id, status, amount, tipo_venda, produtos_texto, observacao_adm, ordem_compra_em, ordem_compra_numero, oc_situacao, oc_anexo_url, cnpj_faturamento, emissao_prevista_em, prazo_pagamento, forma_pagamento, parcelas, valor_liquido, contato_faturamento_id, emails_faturamento, adm_checked_at, adm_checked_by, adm_pendencia, adm_pendencia_em, faturado_em, cs_entregue_em, esteira, closed_at, ca_venda_numero, ca_situacao, ca_nf_status, ca_nf_numeros, ca_valor_faturado";
 
 async function exigeFaturamento(db: Db, userId: string) {
   if (!(await podeFaturar(db, userId)))

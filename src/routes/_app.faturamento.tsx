@@ -536,9 +536,14 @@ function NegocioDialog({
                   <Campo
                     rotulo="Recebe nota e boleto"
                     valor={
-                      contato
-                        ? `${contato.nome ?? ""}${contato.email ? ` · ${contato.email}` : ""}${contato.arquivado ? " · arquivado" : ""}`
-                        : data.politica.emails_nf.join(", ")
+                      [
+                        contato
+                          ? `${contato.nome ?? ""}${contato.email ? ` · ${contato.email}` : ""}${contato.arquivado ? " · arquivado" : ""}`
+                          : data.politica.emails_nf.join(", "),
+                        ...((n.emails_faturamento as unknown as string[] | null) ?? []),
+                      ]
+                        .filter(Boolean)
+                        .join(", ") || null
                     }
                   />
                   <Campo rotulo="Tipo de venda" valor={n.tipo_venda as string | null} />
