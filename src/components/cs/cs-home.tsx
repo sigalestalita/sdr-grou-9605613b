@@ -76,6 +76,7 @@ export function CsHomeSections() {
     queryKey: ["cs-cadence", "home", user?.id],
     queryFn: () => cadenceFn({ data: { tipo: "all" } }),
     enabled: !!user,
+    staleTime: 60_000,
   });
 
   const me = user?.id ?? null;
@@ -230,7 +231,12 @@ export function CsHomeSections() {
           )}
 
           {/* Alertas */}
-          <Section icon={Bell} title="Alertas da minha carteira" to="/empresas" toLabel="Ver carteira">
+          <Section
+            icon={Bell}
+            title="Alertas da minha carteira"
+            to="/empresas"
+            toLabel="Ver carteira"
+          >
             {home.isLoading ? (
               <Empty>Carregando…</Empty>
             ) : myAlerts.length === 0 ? (

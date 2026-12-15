@@ -11,6 +11,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/integrations/supabase/types";
 import { normalizeLeadType } from "./lead-type";
 import { notifyNewLead } from "./lead-notify.server";
+import { impressaoDaPlanilha, podePularRodada } from "./sheets-rodada";
 
 export const SPREADSHEET_ID = "1gGib1CJCUaS-1xNKBrexP7OzuY87u_ZDWehsJdz1U5A";
 type SheetColumns = {
@@ -303,6 +304,9 @@ export async function sincronizarPlanilha(
   const prevState = (prev?.value ?? null) as null | {
     last_sync_at?: string;
     last_attempt_at?: string;
+    sheet_hash?: string;
+    status?: string;
+    last_full_at?: string;
   };
   const lastAttempt = prevState?.last_attempt_at ?? prevState?.last_sync_at;
   if (lastAttempt) {
@@ -359,6 +363,24 @@ export async function sincronizarPlanilha(
   }
   const rows = sheetResult.rows;
   const total = rows.length;
+
+  const impressao = await impressaoDaPlanilha(rows);
+  if (!data.limit && podePularRodada(prevState, impressao, Date.now())) {
+    await supabase.from("app_settings").upsert(
+      {
+        key: "sheets_sync_state",
+        value: {
+          ...(prevState ?? {}),
+          last_attempt_at: startedAt,
+          last_sync_at: new Date().toISOString(),
+          status: "ok",
+          total_rows: total,
+        } as never,
+      } as never,
+      { onConflict: "key" },
+    );
+    return { total, parsed: 0, inserted: 0, skipped: 0, sem_mudanca: true };
+  }
 
   const parsed: LeadRow[] = [];
   const seen = new Set<string>();
@@ -461,6 +483,8 @@ export async function sincronizarPlanilha(
     desocultados,
     skipped_existing: existingIds.size,
     insert_errors: insertErrors,
+    sheet_hash: impressao,
+    last_full_at: new Date().toISOString(),
   };
   await supabase
     .from("app_settings")

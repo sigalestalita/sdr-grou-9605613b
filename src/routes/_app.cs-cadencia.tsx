@@ -202,6 +202,7 @@ function CsCadenciaPage() {
     queryKey: ["cs-cadence", tipo],
     queryFn: () => fetchCadence({ data: { tipo, weeks: 12 } }),
     retry: 1,
+    staleTime: 60_000,
   });
 
   // Filtros menos o de vencimento: a base das contagens de cada faixa.

@@ -1,6 +1,8 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import type { Database } from "@/integrations/supabase/types";
 import type { CadencePlan } from "@/lib/cs/cadence";
 
 export type CsCadenceRow = {
@@ -69,11 +71,26 @@ export const getCsCadence = createServerFn({ method: "GET" })
     const { data: podeVer } = await context.supabase.rpc("pode_ver_empresas", {
       _user_id: context.userId,
     });
-    const supabase =
-      podeVer === true
-        ? ((await import("@/integrations/supabase/client.server"))
-            .supabaseAdmin as unknown as typeof context.supabase)
-        : context.supabase;
+    if (podeVer !== true) return calcularCadencia(context.supabase, data);
+    /*
+     * Resultado guardado (15/12/2026): para quem lê com o cliente de serviço o
+     * resultado é o mesmo para todo mundo, então fica em `cache_calculos` e só
+     * é refeito quando algo muda nas tabelas de origem ou vira o dia (ver
+     * cs/cadencia-cache.ts). Antes cada abertura do Kanban recalculava tudo.
+     */
+    const admin = (await import("@/integrations/supabase/client.server"))
+      .supabaseAdmin as unknown as typeof context.supabase;
+    const { comCacheDaCadencia } = await import("@/lib/cs/cadencia-cache.server");
+    const { chaveDaCadencia } = await import("@/lib/cs/cadencia-cache");
+    return comCacheDaCadencia(chaveDaCadencia(data), () => calcularCadencia(admin, data));
+  });
+
+/** O cálculo em si (sem cache). `supabase` é a sessão ou o cliente de serviço. */
+async function calcularCadencia(
+  supabase: SupabaseClient<Database>,
+  data: { ownerId?: string | null; tipo: "empresa" | "consultoria" | "all"; weeks: number },
+): Promise<CsCadenceData> {
+  {
     const { fetchAllRows, getInicioOperacao } = await import("@/lib/cs/cs-core.server");
     const { computeCadence, historicoDaCadencia, URGENCY_ORDER } = await import("@/lib/cs/cadence");
     const { lastNWeeks } = await import("@/lib/cs-types");
@@ -382,7 +399,8 @@ export const getCsCadence = createServerFn({ method: "GET" })
         byWeekday,
       },
     };
-  });
+  }
+}
 
 export type CsPlaybookBlock = {
   id: string;
