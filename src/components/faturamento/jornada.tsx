@@ -339,3 +339,38 @@ export function RateioCnpjs({ dealId, valorVendido }: { dealId: string; valorVen
     </section>
   );
 }
+
+/** Base PDA (login) da empresa do negócio e das outras da rede: onde carregar os créditos. */
+export function BasesPda({ dealId }: { dealId: string }) {
+  const { data: j, isLoading } = useJornada(dealId);
+  if (isLoading) return null;
+  const bases = j?.basesPda ?? [];
+  return (
+    <section className="space-y-1 rounded-md border p-3 text-[12px]">
+      <p className="section-label mb-1">Base PDA (onde carregar os créditos)</p>
+      {bases.length === 0 ? (
+        <p className="text-muted-foreground">
+          Nenhuma base PDA cadastrada para esta empresa ou a rede. O login fica na ficha do cliente
+          no CS.
+        </p>
+      ) : (
+        <ul className="space-y-1">
+          {bases.map((b) => (
+            <li key={b.login} className="flex flex-wrap items-baseline gap-x-2">
+              <span className="font-mono font-medium">{b.login}</span>
+              <span className="text-muted-foreground">
+                {b.empresa}
+                {b.daEmpresaDoNegocio ? " · empresa do negócio" : " · outra empresa da rede"}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {bases.length > 1 && (
+        <p className="text-[11px] text-amber-700 dark:text-amber-400">
+          Mais de uma base na rede: confirme com o comercial em qual carregar.
+        </p>
+      )}
+    </section>
+  );
+}

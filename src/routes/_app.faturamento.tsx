@@ -1,4 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { BasesPda } from "@/components/faturamento/jornada";
 import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -549,6 +550,8 @@ function NegocioDialog({
                   </p>
                 ) : null}
               </section>
+
+              <BasesPda dealId={dealId} />
 
               {data.pendencias.length > 0 && (
                 <ul className="space-y-1 rounded-md border border-amber-500/40 bg-amber-500/5 p-2 text-[12px]">

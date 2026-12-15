@@ -56,7 +56,7 @@ import {
 import { PoliticaFaturamentoCard } from "@/components/faturamento/politica-card";
 import { ContaAzulDoNegocio } from "@/components/faturamento/conta-azul";
 import { BotaoMesclar, FaixaArquivado } from "@/components/mescla/mesclar-dialog";
-import { RateioCnpjs, useJornada } from "@/components/faturamento/jornada";
+import { BasesPda, RateioCnpjs, useJornada } from "@/components/faturamento/jornada";
 import { salvarRateio, ultimoGanhoDaEmpresa } from "@/lib/jornada-faturamento.functions";
 import { FaturamentoDoNegocio } from "@/components/faturamento/faturamento-do-negocio";
 import { ItensNegocio } from "@/components/catalogo/itens-negocio";
@@ -848,6 +848,7 @@ function NegocioPage() {
             {n.status === "won" ? (
               <RateioCnpjs dealId={String(n.id)} valorVendido={Number(n.amount ?? 0)} />
             ) : null}
+            {n.company_id ? <BasesPda dealId={String(n.id)} /> : null}
 
             {n.company_id ? (
               <Cartao id="ficha-cadastral" titulo="Ficha cadastral">
