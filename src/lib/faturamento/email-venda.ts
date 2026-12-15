@@ -38,6 +38,8 @@ export type DadosDaVenda = {
   formaPagamento: string | null;
   parcelas: number | null;
   rhNome: string | null;
+  /** Outros e-mails que recebem nota e boleto. */
+  emailsExtras?: string[] | null;
   rhEmail: string | null;
   observacao: string | null;
   cortesia: boolean;
@@ -170,7 +172,10 @@ export function montarEmailDaVenda(d: DadosDaVenda): {
       linha("Contato", texto(d.contatoNome)) +
       linha("E-mail do contato", texto(d.contatoEmail)) +
       linha("Telefone do contato", texto(d.contatoTelefone)) +
-      linha("Contato do RH responsável pelo faturamento", rh),
+      linha("Contato do RH responsável pelo faturamento", rh) +
+      ((d.emailsExtras ?? []).length
+        ? linha("Também recebem nota e boleto", (d.emailsExtras ?? []).map(esc).join(", "))
+        : ""),
   );
 
   const th = `padding:8px 0;${BORDA}color:${CINZA};font-size:12px;font-weight:600;`;

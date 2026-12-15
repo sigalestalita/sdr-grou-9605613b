@@ -27,7 +27,7 @@ export async function avisarFaturamentoDaVenda(context: CtxNucleo, dealId: strin
     const { data: negocio } = await db
       .from("deals")
       .select(
-        "id, nome, status, company_id, contact_id, executivo_user_id, amount, valor_impostos, cortesia, cnpj_faturamento, produtos_texto, oc_situacao, ordem_compra_numero, oc_anexo_url, emissao_prevista_em, prazo_pagamento, forma_pagamento, parcelas, contato_faturamento_id, observacao_adm, closed_at",
+        "id, nome, status, company_id, contact_id, executivo_user_id, amount, valor_impostos, cortesia, cnpj_faturamento, produtos_texto, oc_situacao, ordem_compra_numero, oc_anexo_url, emissao_prevista_em, prazo_pagamento, forma_pagamento, parcelas, contato_faturamento_id, emails_faturamento, observacao_adm, closed_at",
       )
       .eq("id", dealId)
       .maybeSingle();
@@ -93,6 +93,9 @@ export async function avisarFaturamentoDaVenda(context: CtxNucleo, dealId: strin
       parcelas: num(d["parcelas"]),
       rhNome: txt(rh?.["nome"]),
       rhEmail: txt(rh?.["email"]),
+      emailsExtras: Array.isArray(d["emails_faturamento"])
+        ? (d["emails_faturamento"] as string[])
+        : null,
       observacao: txt(d["observacao_adm"]),
       cortesia: d["cortesia"] === true,
       fechadoPor: txt(quemFechou?.["full_name"]),
