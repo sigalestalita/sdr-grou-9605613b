@@ -435,6 +435,13 @@
       "when": 1797447256850,
       "tag": "0061_mkt_plano_sem_hora_e_guarda_edicao",
       "breakpoints": true
+    },
+    {
+      "idx": 62,
+      "version": "7",
+      "when": 1797448508672,
+      "tag": "0062_email_campanha_sem_assinatura",
+      "breakpoints": true
     }
   ]
 }

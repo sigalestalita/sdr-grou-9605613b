@@ -4516,6 +4516,7 @@ export type Database = {
           responder_para_modo: string
           responder_para_usuario_id: string | null
           segmento_id: string | null
+          sem_assinatura: boolean
           status: string
           updated_at: string
         }
@@ -4544,6 +4545,7 @@ export type Database = {
           responder_para_modo?: string
           responder_para_usuario_id?: string | null
           segmento_id?: string | null
+          sem_assinatura?: boolean
           status?: string
           updated_at?: string
         }
@@ -4571,6 +4573,7 @@ export type Database = {
           responder_para_modo?: string
           responder_para_usuario_id?: string | null
           segmento_id?: string | null
+          sem_assinatura?: boolean
           status?: string
           updated_at?: string
         }

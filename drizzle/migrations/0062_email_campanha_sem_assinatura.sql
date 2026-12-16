@@ -1,0 +1,1 @@
+ALTER TABLE public.email_campanhas ADD COLUMN IF NOT EXISTS sem_assinatura boolean NOT NULL DEFAULT false;
