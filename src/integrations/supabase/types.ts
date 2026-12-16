@@ -10265,6 +10265,7 @@ export type Database = {
           hora: string
         }[]
       }
+      mkt_plano_sem_hora: { Args: { _p: Json }; Returns: Json }
       mkt_pode_ver_resultados: {
         Args: Record<PropertyKey, never>
         Returns: boolean
