@@ -37,12 +37,21 @@ export function EditarContatoDialog({
   contato,
   onClose,
   onSalvo,
+  salvarCom,
 }: {
   contato: ContatoEditavel;
   onClose: () => void;
   onSalvo: () => void;
+  /** Outra forma de salvar (ex.: contato da ficha do cliente). Padrão: o contato do CRM. */
+  salvarCom?: (v: {
+    nome: string;
+    cargo: string;
+    email: string;
+    telefone: string;
+  }) => Promise<unknown>;
 }) {
   const fn = useServerFn(editarDadosDoContato);
+  const comLinkedin = !salvarCom && contato.linkedin_url !== undefined;
   const [v, setV] = useState({
     nome: contato.nome ?? "",
     cargo: contato.cargo ?? "",
@@ -51,7 +60,14 @@ export function EditarContatoDialog({
     linkedin: contato.linkedin_url ?? "",
   });
   const salvar = useMutation({
-    mutationFn: () => fn({ data: { contactId: contato.id, ...v } }),
+    mutationFn: async () => {
+      const { linkedin, ...basico } = v;
+      if (salvarCom) return salvarCom(basico);
+      // Sem LinkedIn na tela, o campo não vai: o servidor mantém o que está gravado.
+      return fn({
+        data: { contactId: contato.id, ...basico, ...(comLinkedin ? { linkedin } : {}) },
+      });
+    },
     onSuccess: () => {
       toast.success("Contato atualizado");
       onSalvo();
@@ -77,7 +93,7 @@ export function EditarContatoDialog({
             salvar.mutate();
           }}
         >
-          {CAMPOS.map(([k, rotulo]) => (
+          {CAMPOS.filter(([k]) => k !== "linkedin" || comLinkedin).map(([k, rotulo]) => (
             <div key={k} className="space-y-1">
               <Label className="text-[11px]">{rotulo}</Label>
               <Input

@@ -758,6 +758,41 @@ export const saveCsContact = createServerFn({ method: "POST" })
     return { id: created.id };
   });
 
+/**
+ * Corrige nome, cargo, e-mail e WhatsApp de um contato do cliente, sem mexer
+ * em módulos, origem, analista PDA nem tags (o `saveCsContact` regrava tudo).
+ */
+export const editarContatoDoCliente = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) =>
+    z
+      .object({
+        id: z.string().uuid(),
+        nome: z.string().trim().min(1, "Informe o nome").max(200),
+        cargo: z.string().trim().max(200).optional(),
+        email: z.string().trim().max(200).optional(),
+        whatsapp: z.string().trim().max(60).optional(),
+      })
+      .parse(d),
+  )
+  .handler(async ({ data, context }) => {
+    const email = (data.email ?? "").toLowerCase();
+    if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error("E-mail inválido");
+    const { data: salvo, error } = await context.supabase
+      .from("cs_contacts")
+      .update({
+        nome: data.nome,
+        cargo: data.cargo || null,
+        email: email || null,
+        whatsapp: data.whatsapp || null,
+      } as never)
+      .eq("id", data.id)
+      .select("id");
+    if (error) throw new Error(error.message);
+    if (!salvo?.length) throw new Error("Você não pode editar este contato");
+    return { ok: true };
+  });
+
 export const deleteCsContact = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d) => z.object({ id: z.string().uuid() }).parse(d))

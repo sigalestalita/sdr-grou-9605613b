@@ -1,6 +1,8 @@
 import { SaudeExplicada } from "@/components/cs/saude-explicada";
 import { dataDaPlanilha, expiracaoDeCreditosDaSinaleira } from "@/lib/cs/sinaleira-painel";
 import { PapelENotaDoContato } from "@/components/crm/papel-e-nota-do-contato";
+import { EditarContatoDialog } from "@/components/comercial/editar-contato-dialog";
+import { editarDadosDoContato } from "@/lib/negocio-contatos.functions";
 import { Voltar } from "@/components/voltar";
 import { CicloDeVidaDaEmpresa } from "@/components/empresa/ciclo-de-vida";
 import { AnalistasPdaTab } from "@/components/cs/analistas-pda-tab";
@@ -35,6 +37,7 @@ import {
   removeCsTag,
   saveCsClient,
   saveCsContact,
+  editarContatoDoCliente,
   setCsOwner,
 } from "@/lib/cs.functions";
 import {
@@ -179,6 +182,16 @@ export function FichaDoCliente({ clientUid }: { clientUid: string }) {
   const recordFn = useServerFn(addCsRecord);
   const entryFn = useServerFn(addCsTimelineEntry);
   const contactFn = useServerFn(saveCsContact);
+  const editarContatoCsFn = useServerFn(editarContatoDoCliente);
+  const editarContatoCrmFn = useServerFn(editarDadosDoContato);
+  const [editandoContato, setEditandoContato] = useState<{
+    id: string;
+    nome: string | null;
+    cargo: string | null;
+    email: string | null;
+    telefone: string | null;
+    crmId: string | null;
+  } | null>(null);
   const delContactFn = useServerFn(deleteCsContact);
   const clientFn = useServerFn(saveCsClient);
   const quadroFn = useServerFn(quadroDaFicha);
@@ -1134,6 +1147,24 @@ export function FichaDoCliente({ clientUid }: { clientUid: string }) {
                               ) : (
                                 c.nome
                               )}
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setEditandoContato({
+                                    id: c.id,
+                                    nome: c.nome,
+                                    cargo: c.cargo ?? null,
+                                    email: c.email ?? null,
+                                    telefone: c.whatsapp ?? null,
+                                    crmId: crm?.id ?? null,
+                                  })
+                                }
+                                title="Editar nome, cargo, e-mail e WhatsApp"
+                                aria-label={`Editar contato ${c.nome}`}
+                                className="ml-1 inline-grid h-5 w-5 place-items-center rounded align-middle text-muted-foreground hover:bg-muted hover:text-foreground"
+                              >
+                                <Pencil className="h-3 w-3" />
+                              </button>
                             </p>
                             <p className="text-[11px] text-muted-foreground">
                               {c.cargo || "Cargo não informado"}
@@ -1223,6 +1254,29 @@ export function FichaDoCliente({ clientUid }: { clientUid: string }) {
               )}
             </CartaoAberto>
 
+            {editandoContato && (
+              <EditarContatoDialog
+                contato={editandoContato}
+                onClose={() => setEditandoContato(null)}
+                onSalvo={invalidate}
+                salvarCom={async (v) => {
+                  // O contato da ficha e o do CRM são a mesma pessoa: os dois mudam juntos.
+                  await editarContatoCsFn({
+                    data: {
+                      id: editandoContato.id,
+                      nome: v.nome,
+                      cargo: v.cargo,
+                      email: v.email,
+                      whatsapp: v.telefone,
+                    },
+                  });
+                  if (editandoContato.crmId)
+                    await editarContatoCrmFn({
+                      data: { contactId: editandoContato.crmId, ...v },
+                    });
+                }}
+              />
+            )}
             <CartaoAberto titulo="Cadastro completo">
               <ContactsPanel
                 contacts={contatosCs}
