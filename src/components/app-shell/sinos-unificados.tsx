@@ -10,6 +10,7 @@ import { getInboxNotificationPulse } from "@/lib/inbox-alerts.functions";
 import { getCsFollowUpAgenda, rescheduleCsFollowUp } from "@/lib/cs-follow-ups.functions";
 import { listarNotificacoes, marcarNotificacoes } from "@/lib/notificacoes.functions";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { PREF, usePref } from "@/lib/avisos-na-tela";
 
 /**
  * Um sino só, com as três listas que antes eram botões separados.
@@ -26,6 +27,10 @@ export function SinosUnificados({ mostraCs }: { mostraCs: boolean }) {
   const marcarFn = useServerFn(marcarNotificacoes);
   const [aberto, setAberto] = useState(false);
   const [aba, setAba] = useState<"whatsapp" | "cs" | "avisos">("avisos");
+  const [naTela, setNaTela] = usePref(PREF.tela);
+  const [somWa, setSomWa] = usePref(PREF.somWhatsapp);
+  const [somCs, setSomCs] = usePref(PREF.somCs);
+  const comSom = somWa || (mostraCs && somCs);
 
   const inbox = useQuery({
     queryKey: ["inbox-notification-pulse-v2", user?.id],
@@ -181,8 +186,37 @@ export function SinosUnificados({ mostraCs }: { mostraCs: boolean }) {
             />
           )}
         </div>
+        {/* Como a pessoa quer ser avisada (vale neste navegador). */}
+        <div className="flex items-center gap-3 border-t px-3 py-2 text-[11px] text-muted-foreground">
+          <span>Avisar com</span>
+          <Liga nome="balão na tela" ligado={naTela} onClick={() => setNaTela(!naTela)} />
+          <Liga
+            nome="som"
+            ligado={comSom}
+            onClick={() => {
+              setSomWa(!comSom);
+              setSomCs(!comSom);
+            }}
+          />
+        </div>
       </PopoverContent>
     </Popover>
+  );
+}
+
+function Liga({ nome, ligado, onClick }: { nome: string; ligado: boolean; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={ligado}
+      onClick={onClick}
+      className={`rounded-full border px-2 py-0.5 ${
+        ligado ? "border-primary/50 bg-primary/10 text-foreground" : "line-through"
+      }`}
+    >
+      {nome}
+    </button>
   );
 }
 

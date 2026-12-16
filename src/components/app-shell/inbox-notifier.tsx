@@ -4,12 +4,13 @@ import { useServerFn } from "@tanstack/react-start";
 import { useAuth } from "@/lib/use-auth";
 import { supabase } from "@/integrations/supabase/client";
 
-import { useNavigate } from "@tanstack/react-router";
+import { useNavigate, useRouterState } from "@tanstack/react-router";
 import { toast } from "sonner";
-import { Bell, BellOff, Volume2, VolumeX } from "lucide-react";
+import { Bell, BellOff, MessageSquare, MessageSquareOff, Volume2, VolumeX } from "lucide-react";
 import { getInboxNotificationPulse } from "@/lib/inbox-alerts.functions";
+import { conversasComNovidade } from "@/lib/whatsapp/aviso-do-inbox";
+import { PREF, avisarNaTela, podeTocar, resumoDosAvisos, usePref } from "@/lib/avisos-na-tela";
 
-const SOUND_KEY = "inbox:sound";
 const DESKTOP_KEY = "inbox:desktop";
 const FALLBACK_TITLE = "Lidi · CRM Grou";
 
@@ -44,14 +45,15 @@ function playBeep() {
 export function InboxNotifier() {
   const fn = useServerFn(getInboxNotificationPulse);
   const navigate = useNavigate();
-  const [sound, setSound] = useState(true);
+  const [sound, setSound] = usePref(PREF.somWhatsapp);
+  const [naTela, setNaTela] = usePref(PREF.tela);
+  const naCaixa = useRouterState({ select: (st) => st.location.pathname.startsWith("/whatsapp") });
   const [desktop, setDesktop] = useState(false);
-  const seen = useRef<Map<string, string> | null>(null);
+  const seen = useRef<Map<string, number> | null>(null);
   const flashTimer = useRef<number | null>(null);
   const baseTitle = useRef(FALLBACK_TITLE);
 
   useEffect(() => {
-    setSound(window.localStorage.getItem(SOUND_KEY) !== "0");
     setDesktop(window.localStorage.getItem(DESKTOP_KEY) === "1");
     baseTitle.current = document.title || FALLBACK_TITLE;
   }, []);
@@ -76,7 +78,6 @@ export function InboxNotifier() {
     refetchInterval: 12000,
     refetchIntervalInBackground: true,
   });
-
 
   const conversations = useMemo(() => data?.conversations ?? [], [data]);
   const totalUnread = data?.totalUnread ?? 0;
@@ -103,29 +104,45 @@ export function InboxNotifier() {
   // detecta novidades e avisa (toast + som + notificação do sistema)
   useEffect(() => {
     if (!data) return;
-    const current = new Map(conversations.map((c) => [c.id, `${c.lastMessageAt ?? ""}:${c.unread}`]));
+    const current = new Map(conversations.map((c) => [c.id, c.unread]));
     if (seen.current === null) {
       seen.current = current; // primeira carga: só sincroniza, não alerta
       return;
     }
     const previouslySeen = seen.current;
     if (!previouslySeen) return;
-    const fresh = conversations.filter((c) => previouslySeen.get(c.id) !== current.get(c.id));
+    // Só mensagem nova do cliente avisa; mensagem enviada pela Grou não.
+    const fresh = conversasComNovidade(previouslySeen, conversations);
     seen.current = current;
     if (fresh.length === 0) return;
 
-    if (sound) playBeep();
+    if (sound && podeTocar("whatsapp")) playBeep();
+
+    // Um balão só, que se atualiza. Na própria caixa do WhatsApp a lista já mostra.
+    if (!naCaixa) {
+      const { titulo, descricao } = resumoDosAvisos(
+        fresh.map((c) => ({
+          nome: c.company ? `${c.leadName} · ${c.company}` : c.leadName,
+          detalhe: c.preview ?? "Nova mensagem no WhatsApp",
+        })),
+        {
+          um: (nome) => `💬 ${nome} respondeu`,
+          varios: (n) => `💬 ${n} conversas com resposta nova`,
+        },
+      );
+      const uma = fresh.length === 1 ? fresh[0] : null;
+      avisarNaTela("whatsapp-respostas", titulo, {
+        descricao,
+        acao: {
+          label: uma ? "Responder" : "Abrir",
+          onClick: () =>
+            navigate({ to: "/whatsapp", ...(uma ? { search: { c: uma.id } as never } : {}) }),
+        },
+      });
+    }
 
     for (const c of fresh.slice(0, 3)) {
       const who = c.company ? `${c.leadName} · ${c.company}` : c.leadName;
-      toast(`💬 ${who} respondeu`, {
-        description: c.preview ?? "Nova mensagem no WhatsApp",
-        duration: 15000,
-        action: {
-          label: "Responder",
-          onClick: () => navigate({ to: "/whatsapp", search: { c: c.id } as never }),
-        },
-      });
       if (desktop && typeof Notification !== "undefined" && Notification.permission === "granted") {
         try {
           const n = new Notification(`${who} respondeu`, {
@@ -141,12 +158,11 @@ export function InboxNotifier() {
         }
       }
     }
-  }, [data, conversations, sound, desktop, navigate]);
+  }, [data, conversations, sound, desktop, navigate, naCaixa]);
 
   function toggleSound() {
     const next = !sound;
     setSound(next);
-    window.localStorage.setItem(SOUND_KEY, next ? "1" : "0");
     if (next) playBeep();
   }
 
@@ -191,6 +207,21 @@ export function InboxNotifier() {
         className="flex h-8 w-8 items-center justify-center rounded-md border border-border text-muted-foreground transition-colors hover:text-foreground"
       >
         {sound ? <Volume2 className="h-3.5 w-3.5" /> : <VolumeX className="h-3.5 w-3.5" />}
+      </button>
+      <button
+        onClick={() => setNaTela(!naTela)}
+        title={
+          naTela
+            ? "Balão de aviso na tela ligado — clique para desligar"
+            : "Balão de aviso na tela desligado — clique para ligar"
+        }
+        className="flex h-8 w-8 items-center justify-center rounded-md border border-border text-muted-foreground transition-colors hover:text-foreground"
+      >
+        {naTela ? (
+          <MessageSquare className="h-3.5 w-3.5" />
+        ) : (
+          <MessageSquareOff className="h-3.5 w-3.5" />
+        )}
       </button>
       <button
         onClick={toggleDesktop}
