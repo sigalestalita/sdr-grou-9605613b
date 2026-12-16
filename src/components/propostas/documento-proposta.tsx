@@ -9,6 +9,7 @@ import {
   brutoDaProposta,
   valoresDosItens,
   mostrarDaProposta,
+  nomeParaCliente,
   type ConteudoProposta,
 } from "@/lib/propostas/render";
 
@@ -109,7 +110,12 @@ export function ValoresDaProposta({ c }: { c: ConteudoProposta }) {
             {c.itens.map((i, idx) => (
               <tr key={idx} className="border-b border-[#eee] align-top">
                 <td className="py-3 pr-2 font-semibold text-[#222]">
-                  {i.nome}
+                  {nomeParaCliente(i)}
+                  {i.descricao && (
+                    <span className="mt-0.5 block whitespace-pre-line text-[12px] font-normal leading-snug text-[#555]">
+                      {i.descricao}
+                    </span>
+                  )}
                   <CreditoUnitario
                     creditos={i.creditos ?? creditosDoItem(i.nome, i.quantidade)}
                     valor={valorPorCredito({

@@ -36,6 +36,10 @@ export type ItemProposta = {
   creditos?: number | null;
   /** Valor por crédito escrito à mão (vazio = subtotal ÷ créditos). */
   valor_credito?: number | null;
+  /** Nome que o cliente vê no lugar do nome do catálogo ("Coaching Executivo" para "FF PREMIUM"). */
+  rotulo?: string;
+  /** Linha de descrição embaixo do nome, escrita na proposta. */
+  descricao?: string;
   /**
    * Bruto do item com os impostos dele, pela classificação fiscal (licença e
    * treinamento retêm diferente). Vem da calculadora do negócio; sem ela, o
@@ -50,6 +54,18 @@ export type CreditoEditado = {
   creditos: number | null;
   valorCredito: number | null;
 };
+
+/** Nome e descrição de um item escritos à mão na proposta (`nome` = o do catálogo). */
+export type NomeEditado = {
+  nome: string;
+  rotulo: string | null;
+  descricao: string | null;
+};
+
+/** O nome do item que vai para o cliente: o escrito na proposta ou o do catálogo. */
+export function nomeParaCliente(i: { nome: string; rotulo?: string | null }): string {
+  return i.rotulo?.trim() || i.nome;
+}
 
 /** Apresentação em slides (imagens 16:9, na ordem) que aparece no topo da página do cliente. */
 /**
@@ -117,6 +133,8 @@ export type ConteudoProposta = {
   textoEditado?: { introducao?: string; condicoes?: string };
   /** Créditos editados à mão, por item (para reabrir a edição preenchida). */
   creditosEditados?: CreditoEditado[];
+  /** Nome/descrição editados à mão, por item (para reabrir a edição preenchida). */
+  nomesEditados?: NomeEditado[];
   /**
    * Proposta de opções: o cliente escolhe um dos itens depois. A proposta não
    * mostra a soma (valor bruto/líquido total), só o valor de cada opção.
@@ -298,6 +316,8 @@ export type DadosProposta = {
   condicoes?: string | null;
   /** Créditos/valor por crédito escritos à mão, na ordem dos itens. */
   creditosItens?: Array<CreditoEditado | null> | null;
+  /** Nome e descrição que o cliente vê, na ordem dos itens. */
+  nomesItens?: Array<NomeEditado | null> | null;
   /** Proposta de opções: não mostra o total. */
   semTotal?: boolean | null;
   /** O que aparece nos valores; ausente = tudo. */
@@ -328,8 +348,13 @@ export function montarConteudo(modelos: ModeloTexto[], d: DadosProposta): Conteu
     d.itens.map((i) => i.nome),
     d.creditosItens ?? [],
   );
+  const nomes = alinharNomes(
+    d.itens.map((i) => i.nome),
+    d.nomesItens ?? [],
+  );
   const itens: ItemProposta[] = d.itens.map((i, idx) => {
     const ed = editados[idx];
+    const nm = nomes[idx];
     const desc = descontoItem(i);
     const rotulo =
       desc === 0
@@ -347,6 +372,8 @@ export function montarConteudo(modelos: ModeloTexto[], d: DadosProposta): Conteu
       recorrencia: REC[i.recorrencia ?? "unico"] ?? "Único",
       creditos: ed?.creditos ?? creditosDoItem(i.nome, Number(i.quantidade) || 0),
       valor_credito: ed?.valorCredito ?? null,
+      ...(nm?.rotulo ? { rotulo: nm.rotulo } : {}),
+      ...(nm?.descricao ? { descricao: nm.descricao } : {}),
     };
   });
   const bruto = centavos(d.itens.reduce((s, i) => s + brutoItem(i), 0));
@@ -418,7 +445,39 @@ export function montarConteudo(modelos: ModeloTexto[], d: DadosProposta): Conteu
     ...(editados.some(Boolean)
       ? { creditosEditados: editados.filter((e): e is CreditoEditado => !!e) }
       : {}),
+    ...(nomes.some(Boolean) ? { nomesEditados: nomes.filter((e): e is NomeEditado => !!e) } : {}),
   };
+}
+
+/**
+ * Casa os nomes editados com os itens, como `alinharCreditos`: pela posição
+ * quando o nome do catálogo bate, senão pelo primeiro livre com o mesmo nome.
+ * Texto só com espaços, ou igual ao nome do catálogo, não conta.
+ */
+export function alinharNomes(
+  nomes: string[],
+  editados: Array<NomeEditado | null>,
+): Array<NomeEditado | null> {
+  const chave = (s: string) => s.trim().toLowerCase();
+  const limpos = editados.map((e) => {
+    if (!e) return null;
+    const rotulo = e.rotulo?.trim() || null;
+    const descricao = e.descricao?.trim() || null;
+    const r = rotulo && chave(rotulo) !== chave(e.nome) ? rotulo : null;
+    return r || descricao ? { nome: e.nome, rotulo: r, descricao } : null;
+  });
+  const usados = new Set<number>();
+  return nomes.map((nome, i) => {
+    const naPosicao = limpos[i];
+    if (naPosicao && !usados.has(i) && chave(naPosicao.nome) === chave(nome)) {
+      usados.add(i);
+      return naPosicao;
+    }
+    const j = limpos.findIndex((e, k) => !usados.has(k) && !!e && chave(e.nome) === chave(nome));
+    if (j < 0) return null;
+    usados.add(j);
+    return limpos[j];
+  });
 }
 
 /**

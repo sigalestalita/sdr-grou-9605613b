@@ -4,6 +4,7 @@ import {
   moedaBr,
   valoresDosItens,
   mostrarDaProposta,
+  nomeParaCliente,
   type ConteudoProposta,
 } from "@/lib/propostas/render";
 
@@ -88,8 +89,16 @@ export function SlideDeInvestimento({ c }: { c: ConteudoProposta }) {
                     </span>
                     <span className="min-w-0 flex-1">
                       <span style={{ fontSize: "1.65cqw" }} className="block font-medium">
-                        {i.nome}
+                        {nomeParaCliente(i)}
                       </span>
+                      {i.descricao && (
+                        <span
+                          style={{ fontSize: "1.05cqw" }}
+                          className="line-clamp-3 leading-snug text-[#4b5675]"
+                        >
+                          {i.descricao}
+                        </span>
+                      )}
                       <span style={{ fontSize: "1.1cqw" }} className="block text-[#4b5675]">
                         {i.quantidade.toLocaleString("pt-BR")}{" "}
                         {i.quantidade === 1 ? "unidade" : "unidades"}

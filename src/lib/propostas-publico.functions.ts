@@ -3,7 +3,12 @@ import { getRequest } from "@tanstack/react-start/server";
 import { z } from "zod";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { hojeSP } from "@/lib/datas-sp";
-import { moedaBr, valorDaProposta, type ConteudoProposta } from "@/lib/propostas/render";
+import {
+  moedaBr,
+  nomeParaCliente,
+  valorDaProposta,
+  type ConteudoProposta,
+} from "@/lib/propostas/render";
 import {
   chegouAoFimAgora,
   dispositivo,
@@ -184,7 +189,11 @@ export const previaDaProposta = createServerFn({ method: "GET" })
       if (!p) return null;
       return {
         empresa: p.conteudo.cliente?.empresa?.trim() || null,
-        itens: tituloDaProposta(p.conteudo.itens, ""),
+        // A prévia do link mostra o nome que o cliente vê, não o do catálogo.
+        itens: tituloDaProposta(
+          (p.conteudo.itens ?? []).map((i) => ({ ...i, nome: nomeParaCliente(i) })),
+          "",
+        ),
         executivo: p.conteudo.executivo?.nome?.trim() || null,
       };
     } catch {

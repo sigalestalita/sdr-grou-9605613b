@@ -437,6 +437,19 @@ export const GerarPropostaSchema = z.object({
   condicoes: z.string().max(4000).optional(),
   /** Créditos e valor por crédito escritos à mão, na ordem dos itens. */
   creditosItens: z.array(CreditoEditadoSchema.nullable()).max(200).optional(),
+  /** Nome e descrição que o cliente vê em cada item, na ordem dos itens. */
+  nomesItens: z
+    .array(
+      z
+        .object({
+          nome: z.string().max(300),
+          rotulo: z.string().trim().max(160).nullable(),
+          descricao: z.string().trim().max(400).nullable(),
+        })
+        .nullable(),
+    )
+    .max(200)
+    .optional(),
   /** Proposta de opções: o cliente escolhe um item depois; não mostra o total. */
   semTotal: z.boolean().optional(),
   /** O que aparece nos valores (colunas e resumo); ausente = tudo. */
@@ -526,6 +539,7 @@ async function construirConteudo(db: SupabaseClient, userId: string, data: Gerar
     introducao: data.introducao ?? null,
     condicoes: data.condicoes ?? null,
     creditosItens: data.creditosItens ?? null,
+    nomesItens: data.nomesItens ?? null,
     semTotal: data.semTotal ?? false,
     mostrar: data.mostrar ?? null,
     impostos: Number(d.valor_impostos ?? 0),

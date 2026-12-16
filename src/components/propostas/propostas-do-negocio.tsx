@@ -39,6 +39,7 @@ import {
 } from "@/lib/propostas.functions";
 import {
   alinharCreditos,
+  alinharNomes,
   dataBr,
   moedaBr,
   MOSTRAR_TUDO,
@@ -47,6 +48,7 @@ import {
   STATUS_PROPOSTA,
   type Apresentacao,
   type CreditoEditado,
+  type NomeEditado,
   type MostrarNaProposta,
 } from "@/lib/propostas/render";
 import { propostasParaBasear } from "@/lib/propostas/basear.functions";
@@ -64,6 +66,7 @@ import {
   linhasDaPropostaAnterior,
 } from "@/lib/comercial/fluxo-proposta";
 import { EscolherDoAcervo } from "@/components/propostas/acervo-slides";
+import { NomesDosItens } from "@/components/propostas/nomes-dos-itens";
 import { duracao, type Rastreio } from "@/lib/propostas/visitas";
 import { PUBLIC_SITE_URL } from "@/lib/propostas/site";
 import { lerEmailsDigitados, MAX_AVISOS_EMAILS } from "@/lib/propostas/avisos-email";
@@ -848,6 +851,7 @@ function GerarPropostaDialog({
   const [introTexto, setIntroTexto] = useState("");
   const [condTexto, setCondTexto] = useState("");
   const [creditosItens, setCreditosItens] = useState<Array<CreditoEditado | null>>([]);
+  const [nomesItens, setNomesItens] = useState<Array<NomeEditado | null>>([]);
   const [pdf, setPdf] = useState<File | null>(null);
   const { anexar, progresso } = useAnexarApresentacao();
   // Apresentação: da apresentação comercial (acervo, com valores editáveis) ou PDF próprio.
@@ -905,6 +909,12 @@ function GerarPropostaDialog({
           editar.conteudo.creditosEditados ?? [],
         ),
       );
+      setNomesItens(
+        alinharNomes(
+          itens.linhas.map((l) => l.nome),
+          editar.conteudo.nomesEditados ?? [],
+        ),
+      );
       return;
     }
     const r = lerRascunhoProposta(sessionStorage.getItem(chaveRascunhoProposta(dealId)));
@@ -948,6 +958,10 @@ function GerarPropostaDialog({
         creditosItens: alinharCreditos(
           itens.linhas.map((l) => l.nome),
           creditosItens.filter((c): c is CreditoEditado => !!c),
+        ),
+        nomesItens: alinharNomes(
+          itens.linhas.map((l) => l.nome),
+          nomesItens.filter((n): n is NomeEditado => !!n),
         ),
       };
       if (editar) {
@@ -1086,6 +1100,7 @@ function GerarPropostaDialog({
                   produtos={itens.produtos}
                   valorAvulso={itens.linhas.length === 0 ? itens.valor : 0}
                 />
+                <NomesDosItens linhas={itens.linhas} valor={nomesItens} onChange={setNomesItens} />
                 {itens.linhas.length > 0 && (
                   <ContaDaProposta
                     itens={itens}
