@@ -87,6 +87,16 @@ const SIGNAL_DOT: Record<string, string> = {
   sem_dado: "bg-muted-foreground/30",
 };
 
+/** Cores no filtro do quadro, na ordem de urgência. */
+const CORES_DO_FILTRO: Array<{ cor: string; rotulo: string }> = [
+  { cor: "vermelho", rotulo: "Vermelho" },
+  { cor: "amarelo", rotulo: "Amarelo" },
+  { cor: "verde", rotulo: "Verde" },
+  { cor: "azul", rotulo: "Azul" },
+  { cor: "preto", rotulo: "Preto" },
+  { cor: "sem_dado", rotulo: "Sem dado" },
+];
+
 function shiftWeek(weekStart: string, delta: number) {
   const d = new Date(`${weekStart}T00:00:00Z`);
   d.setUTCDate(d.getUTCDate() + delta * 7);
@@ -302,6 +312,8 @@ function CsKanbanPage() {
   const [ownerIds, setOwnerIds] = useState<string[]>([]);
   const [search, setSearch] = useState("");
   const [hideDone, setHideDone] = useState(false);
+  // Cores da sinaleira escolhidas no filtro; vazio = todas.
+  const [cores, setCores] = useState<string[]>([]);
   const navigate = useNavigate();
   const [vista, setVista] = useVistaDoQuadro("cs-semana");
   const setOpenUid = (uid: string | null, e?: React.MouseEvent) => {
@@ -434,7 +446,7 @@ function CsKanbanPage() {
       });
   }, [semana, weekStart, cadenceQ.data, tasksQ.data, agendaQ.isPending, agendaQ.data, fixarFn, qc]);
 
-  const cards = useMemo(() => {
+  const cardsSemCor = useMemo(() => {
     const porUid = new Map((cadenceQ.data?.rows ?? []).map((r) => [r.clientUid, r]));
     const notaPorUid = new Map((tasksQ.data ?? []).map((t) => [t.clientUid, t.notes]));
     const q = search.trim().toLowerCase();
@@ -464,6 +476,22 @@ function CsKanbanPage() {
     }
     return out;
   }, [cadenceQ.data, tasksQ.data, semana, effectiveOwners, verTodos, search, hideDone]);
+  // Quantos cards de cada cor, já com os outros filtros (para os botões do filtro).
+  const porCor = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const c of cardsSemCor) {
+      const cor = c.row.plan.color ?? "sem_dado";
+      m.set(cor, (m.get(cor) ?? 0) + 1);
+    }
+    return m;
+  }, [cardsSemCor]);
+  const cards = useMemo(
+    () =>
+      cores.length
+        ? cardsSemCor.filter((c) => cores.includes(c.row.plan.color ?? "sem_dado"))
+        : cardsSemCor,
+    [cardsSemCor, cores],
+  );
 
   // Ocupação por analista e dia (sem filtros), para travar mover para dia cheio.
   const ocupacao = useMemo(() => {
@@ -611,6 +639,42 @@ function CsKanbanPage() {
               {doneCount} feitas
             </span>
           </div>
+        </div>
+        <div className="mt-2 flex flex-wrap items-center gap-1.5">
+          <span className="text-xs text-muted-foreground">Cor na sinaleira:</span>
+          {CORES_DO_FILTRO.filter((c) => (porCor.get(c.cor) ?? 0) > 0 || cores.includes(c.cor)).map(
+            (c) => {
+              const ativa = cores.includes(c.cor);
+              return (
+                <button
+                  key={c.cor}
+                  type="button"
+                  aria-pressed={ativa}
+                  onClick={() =>
+                    setCores((v) => (ativa ? v.filter((x) => x !== c.cor) : [...v, c.cor]))
+                  }
+                  className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs transition-colors ${
+                    ativa
+                      ? "border-primary bg-primary/10 font-medium text-foreground"
+                      : "border-border text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  <span className={`h-2 w-2 rounded-full ${SIGNAL_DOT[c.cor]}`} />
+                  {c.rotulo}
+                  <span className="tabular-nums opacity-70">{porCor.get(c.cor) ?? 0}</span>
+                </button>
+              );
+            },
+          )}
+          {cores.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setCores([])}
+              className="text-xs text-primary hover:underline"
+            >
+              Limpar
+            </button>
+          )}
         </div>
       </Card>
 
