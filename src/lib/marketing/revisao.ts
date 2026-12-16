@@ -74,6 +74,31 @@ export function canonico(v: unknown): string {
   return JSON.stringify(v ?? null);
 }
 
+/*
+ * Trocar só a hora do envio não pede nova revisão (regra da Talita,
+ * 16/12/2026): a aprovação é do texto, do público e do dia. A campanha de
+ * Natal do Sicredi voltou para rascunho ao mudar o horário de 15:43 para 16:00
+ * cinco minutos depois de aprovada, e não chegou a ser agendada. A guarda do
+ * banco (`mkt_guarda_edicao`) segue a mesma regra, com `mkt_plano_sem_hora`.
+ */
+export const CAMPOS_SEM_REVISAO: readonly string[] = ["hora"];
+
+const semCamposLivres = (v: unknown): unknown => {
+  if (!v || typeof v !== "object" || Array.isArray(v)) return v;
+  return Object.fromEntries(
+    Object.entries(v as Record<string, unknown>).filter(([k]) => !CAMPOS_SEM_REVISAO.includes(k)),
+  );
+};
+
+/** A peça mudou, mas só em campo que não pede nova revisão (a hora). */
+export function mudouSoAHora(antes: unknown, depois: unknown): boolean {
+  if (!antes || typeof antes !== "object" || !depois || typeof depois !== "object") return false;
+  return (
+    canonico(antes) !== canonico(depois) &&
+    canonico(semCamposLivres(antes)) === canonico(semCamposLivres(depois))
+  );
+}
+
 export type PecaSalva = {
   peca_chave: string;
   hash: string;
@@ -90,11 +115,14 @@ export type Reconciliacao = {
     anterior: unknown;
   }>;
   removidas: string[];
+  /** Só a hora mudou: atualiza a versão guardada, sem mexer na decisão. */
+  soHora: Array<{ peca_chave: string; hash: string }>;
 };
 
 /**
  * Compara a versão que o revisor viu com a atual. Peça que mudou volta para
  * pendente (mesmo aprovada) e guarda o conteúdo anterior para o antes × depois.
+ * Se só a hora mudou, a decisão do revisor fica como está (`soHora`).
  * `conteudoAnterior` devolve o conteúdo que valia na versão salva.
  */
 export function reconciliar(
@@ -103,10 +131,12 @@ export function reconciliar(
   conteudoAnterior: (chave: string) => unknown,
 ): Reconciliacao {
   const porChave = new Map(salvas.map((s) => [s.peca_chave, s]));
-  const r: Reconciliacao = { novas: [], mudaram: [], removidas: [] };
+  const r: Reconciliacao = { novas: [], mudaram: [], removidas: [], soHora: [] };
   for (const a of atuais) {
     const s = porChave.get(a.chave);
     if (!s) r.novas.push({ peca_chave: a.chave, hash: a.hash });
+    else if (s.hash !== a.hash && mudouSoAHora(conteudoAnterior(a.chave), a.conteudo))
+      r.soHora.push({ peca_chave: a.chave, hash: a.hash });
     else if (s.hash !== a.hash)
       r.mudaram.push({
         peca_chave: a.chave,

@@ -5,6 +5,7 @@ import {
   faixaReenvio,
   podeAprovarCampanha,
   podeAvisarAgora,
+  mudouSoAHora,
   precisaReenviar,
   reconciliar,
   resumoDosRevisores,
@@ -60,6 +61,25 @@ describe("versões das peças", () => {
     expect(r.novas).toEqual([{ peca_chave: "E3", hash: "h3" }]);
     expect(r.removidas).toEqual(["X"]);
     expect(precisaReenviar(r)).toBe(true);
+  });
+  it("trocar só a hora mantém a decisão do revisor e não reenvia", () => {
+    const antes = { canal: "email", data: "2026-12-16", hora: "15:43", assunto: "Natal" };
+    const r = reconciliar(
+      [{ peca_chave: "E1", hash: "h1", status: "aprovou", anterior: null }],
+      [{ chave: "E1", hash: "h2", conteudo: { ...antes, hora: "16:00" } }],
+      () => antes,
+    );
+    expect(r.soHora).toEqual([{ peca_chave: "E1", hash: "h2" }]);
+    expect(r.mudaram).toEqual([]);
+    expect(precisaReenviar(r)).toBe(false);
+  });
+  it("trocar a data ou o texto continua pedindo nova revisão", () => {
+    const antes = { canal: "email", data: "2026-12-16", hora: "15:43", assunto: "Natal" };
+    expect(mudouSoAHora(antes, { ...antes, hora: "16:00" })).toBe(true);
+    expect(mudouSoAHora(antes, { ...antes, hora: "16:00", data: "2026-12-17" })).toBe(false);
+    expect(mudouSoAHora(antes, { ...antes, assunto: "Outro" })).toBe(false);
+    expect(mudouSoAHora(antes, { ...antes })).toBe(false);
+    expect(mudouSoAHora(null, antes)).toBe(false);
   });
   it("mudança em peça ainda pendente não reenvia", () => {
     const r = reconciliar(
