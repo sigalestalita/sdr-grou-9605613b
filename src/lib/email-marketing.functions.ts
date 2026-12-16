@@ -323,6 +323,8 @@ const CampanhaSchema = z.object({
   origem_campanha_id: z.string().uuid().nullable().optional(),
   reengajar: z.enum(["nao_abriu", "nao_clicou"]).nullable().optional(),
   reengajar_ate: dataHora.nullable().optional(),
+  /** E-mail sai sem o bloco de assinatura (ex.: texto já assinado no corpo). */
+  sem_assinatura: z.boolean().optional(),
 });
 export type CampanhaEditavel = z.infer<typeof CampanhaSchema>;
 
@@ -538,7 +540,7 @@ export const duplicarCampanha = createServerFn({ method: "POST" })
   .inputValidator((d) => z.object({ id: z.string().uuid() }).parse(d))
   .handler(async ({ data, context }) => {
     const colunas =
-      "nome, segmento_id, assunto, preheader, corpo, formato, remetente_nome, remetente_email, responder_para, responder_para_modo, responder_para_usuario_id, imagem_topo, origem_campanha_id, reengajar, reengajar_ate";
+      "nome, segmento_id, assunto, preheader, corpo, formato, remetente_nome, remetente_email, responder_para, responder_para_modo, responder_para_usuario_id, imagem_topo, origem_campanha_id, reengajar, reengajar_ate, sem_assinatura";
     let { data: c, error: erroLeitura } = await t(context.supabase, "email_campanhas")
       .select(colunas)
       .eq("id", data.id)

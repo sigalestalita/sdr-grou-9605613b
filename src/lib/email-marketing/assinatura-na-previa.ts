@@ -18,6 +18,7 @@ export function useAssinaturaNaPrevia(opts: {
   fixo: string | null;
   usuarioId: string | null;
   remetente?: string | null;
+  semAssinatura?: boolean;
 }): { pacote: PacoteAssinatura | null; observacao: string | null } {
   const listarFn = useServerFn(listarAssinaturas);
   const pessoasFn = useServerFn(listarPessoasParaResponder);
@@ -34,6 +35,7 @@ export function useAssinaturaNaPrevia(opts: {
   });
   const emailDaPessoa = pessoas?.find((p) => p.id === opts.usuarioId)?.email ?? null;
   return useMemo(() => {
+    if (opts.semAssinatura) return { pacote: null, observacao: "Este e-mail sai sem assinatura." };
     if (!catalogo?.disponivel) return { pacote: null, observacao: null };
     const pacote = pacoteParaEnvio({
       modo: opts.modo,
@@ -50,5 +52,5 @@ export function useAssinaturaNaPrevia(opts: {
           ? "No envio, cada destinatário recebe a assinatura do executivo da empresa. Esta prévia mostra a de reserva (o endereço fixo, ou marketing@)."
           : null,
     };
-  }, [catalogo, emailDaPessoa, opts.modo, opts.fixo, opts.remetente]);
+  }, [catalogo, emailDaPessoa, opts.modo, opts.fixo, opts.remetente, opts.semAssinatura]);
 }

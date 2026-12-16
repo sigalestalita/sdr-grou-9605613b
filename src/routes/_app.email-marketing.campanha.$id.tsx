@@ -140,6 +140,7 @@ function formDe(c: CampanhaCompleta): Form {
     origem_campanha_id: c.origem_campanha_id ?? null,
     reengajar: c.reengajar ?? null,
     reengajar_ate: c.reengajar_ate ?? null,
+    sem_assinatura: c.sem_assinatura === true,
   };
 }
 
@@ -279,6 +280,7 @@ function Editor({ campanha }: { campanha: CampanhaCompleta }) {
     fixo: form.responder_para,
     usuarioId: form.responder_para_usuario_id,
     remetente: form.remetente_email,
+    semAssinatura: form.sem_assinatura === true,
   });
   const prever = useQuery({
     queryKey: [
@@ -611,6 +613,17 @@ function Editor({ campanha }: { campanha: CampanhaCompleta }) {
               </label>
             </div>
           </fieldset>
+          <label className="flex items-center gap-2 text-[13px]">
+            <input
+              type="checkbox"
+              checked={form.sem_assinatura === true}
+              onChange={(e) => set("sem_assinatura", e.target.checked)}
+            />
+            Enviar sem assinatura
+            <span className="text-[11px] text-muted-foreground">
+              (o rodapé de descadastro continua)
+            </span>
+          </label>
           <Campo
             rotulo={
               form.responder_para_modo === "executivo"

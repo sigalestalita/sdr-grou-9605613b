@@ -149,6 +149,21 @@ describe("escolha e reserva da assinatura", () => {
     ).toBeNull();
   });
 
+  it("campanha marcada sem assinatura não leva assinatura nenhuma", () => {
+    expect(
+      pacoteParaEnvio({
+        modo: "executivo",
+        fixo: FIXO,
+        emailDoDono: DONO,
+        linhas: CATALOGO,
+        semAssinatura: true,
+      }),
+    ).toBeNull();
+    expect(
+      pacoteParaEnvio({ modo: "fixo", fixo: FIXO, linhas: CATALOGO, semAssinatura: false }),
+    ).not.toBeNull();
+  });
+
   it("o pacote do envio segue o modo", () => {
     expect(
       pacoteParaEnvio({ modo: "executivo", fixo: FIXO, emailDoDono: DONO, linhas: CATALOGO })?.html,
