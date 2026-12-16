@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useNavigate } from "@tanstack/react-router";
@@ -6,8 +6,7 @@ import { toast } from "sonner";
 import { CalendarClock } from "lucide-react";
 import { useAuth } from "@/lib/use-auth";
 import { getCsFollowUpAgenda, rescheduleCsFollowUp } from "@/lib/cs-follow-ups.functions";
-
-const SOUND_KEY = "cs-fup:sound";
+import { PREF, avisarNaTela, podeTocar, resumoDosAvisos, usePref } from "@/lib/avisos-na-tela";
 
 function playChime() {
   try {
@@ -46,11 +45,7 @@ export function CsFollowUpNotifier() {
   const qc = useQueryClient();
   const navigate = useNavigate();
   const alerted = useRef<Set<string>>(new Set());
-  const [sound, setSound] = useState(true);
-
-  useEffect(() => {
-    setSound(window.localStorage.getItem(SOUND_KEY) !== "0");
-  }, []);
+  const [sound] = usePref(PREF.somCs);
 
   const { data } = useQuery({
     queryKey: ["cs-fup-pulse", user?.id],
@@ -101,44 +96,48 @@ export function CsFollowUpNotifier() {
     } catch {
       /* best-effort */
     }
-    if (sound) playChime();
-    for (const i of fresh.slice(0, 3)) {
-      const podeAdiar = !!i.refId && ["tarefa", "reuniao", "alerta", "timeline"].includes(i.kind);
-      toast(`⏰ Follow-up de CS: ${i.clientName}`, {
-        description: i.title,
-        duration: 20000,
-        action: {
-          label: "Abrir agenda",
-          onClick: () => navigate({ to: "/tarefas" }),
-        },
-        ...(podeAdiar
-          ? {
-              cancel: {
-                label: "Adiar 7 dias",
-                onClick: () => {
-                  adiarFn({
-                    data: {
-                      kind: i.kind,
-                      refId: i.refId,
-                      clientUid: i.clientUid,
-                      title: i.title,
-                      nextAt: new Date(Date.now() + 7 * 86400000).toISOString(),
-                      notes: "Adiado 7 dias pelo aviso",
-                    },
+    if (sound && podeTocar("cs")) playChime();
+    // Um balão só: com um follow-up dá para adiar ali mesmo; com vários, abre a agenda.
+    const um = fresh.length === 1 ? fresh[0] : null;
+    const podeAdiar =
+      !!um && !!um.refId && ["tarefa", "reuniao", "alerta", "timeline"].includes(um.kind);
+    const { titulo, descricao } = resumoDosAvisos(
+      fresh.map((i) => ({ nome: i.clientName, detalhe: i.title })),
+      {
+        um: (nome) => `⏰ Follow-up de CS: ${nome}`,
+        varios: (n) => `⏰ ${n} follow-ups de CS para agora`,
+      },
+    );
+    avisarNaTela("cs-follow-ups", titulo, {
+      descricao,
+      acao: { label: "Abrir agenda", onClick: () => navigate({ to: "/tarefas" }) },
+      ...(um && podeAdiar
+        ? {
+            cancelar: {
+              label: "Adiar 7 dias",
+              onClick: () => {
+                adiarFn({
+                  data: {
+                    kind: um.kind,
+                    refId: um.refId,
+                    clientUid: um.clientUid,
+                    title: um.title,
+                    nextAt: new Date(Date.now() + 7 * 86400000).toISOString(),
+                    notes: "Adiado 7 dias pelo aviso",
+                  },
+                })
+                  .then(() => {
+                    toast.success("Adiado 7 dias");
+                    qc.invalidateQueries({ queryKey: ["cs-fup-pulse"] });
                   })
-                    .then(() => {
-                      toast.success("Adiado 7 dias");
-                      qc.invalidateQueries({ queryKey: ["cs-fup-pulse"] });
-                    })
-                    .catch((e) =>
-                      toast.error(e instanceof Error ? e.message : "Não foi possível adiar"),
-                    );
-                },
+                  .catch((e) =>
+                    toast.error(e instanceof Error ? e.message : "Não foi possível adiar"),
+                  );
               },
-            }
-          : {}),
-      });
-    }
+            },
+          }
+        : {}),
+    });
   }, [due, sound, navigate, adiarFn, qc]);
 
   const count = due.length;
