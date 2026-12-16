@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   alinharCreditos,
+  alinharNomes,
+  nomeParaCliente,
   aplicarBrutosDoCalculo,
   type ConteudoProposta,
   valorPorCredito,
@@ -105,6 +107,40 @@ describe("montarConteudo", () => {
     expect(c.semTotal).toBe(true);
     expect(valorDaProposta(c)).toBe("opções para escolha");
     expect(valorDaProposta(montarConteudo([licenca], dados))).toBe(moedaBr(4548));
+  });
+
+  it("nome e descrição que o cliente vê: guarda no item sem mexer no nome do catálogo", () => {
+    const c = montarConteudo([licenca], {
+      ...dados,
+      nomesItens: [
+        null,
+        { nome: "Certificação PDA", rotulo: " Formação de analistas ", descricao: "Turma de 16h" },
+      ],
+    });
+    expect(c.itens[0].rotulo).toBeUndefined();
+    expect(nomeParaCliente(c.itens[0])).toBe("Licença PDA 15");
+    expect(c.itens[1].nome).toBe("Certificação PDA");
+    expect(nomeParaCliente(c.itens[1])).toBe("Formação de analistas");
+    expect(c.itens[1].descricao).toBe("Turma de 16h");
+    expect(c.nomesEditados).toEqual([
+      { nome: "Certificação PDA", rotulo: "Formação de analistas", descricao: "Turma de 16h" },
+    ]);
+    // Sem nada editado, o conteúdo não ganha a chave.
+    expect(montarConteudo([licenca], dados).nomesEditados).toBeUndefined();
+  });
+
+  it("alinharNomes: segue o item pelo nome do catálogo e ignora texto vazio ou igual", () => {
+    const editados = [
+      { nome: "FF PREMIUM", rotulo: "Coaching Executivo", descricao: null },
+      { nome: "Licença PDA 15", rotulo: "licença pda 15", descricao: "  " },
+    ];
+    // A ordem dos itens mudou: o nome editado acompanha o produto.
+    expect(alinharNomes(["Licença PDA 15", "FF PREMIUM"], editados)).toEqual([
+      null,
+      { nome: "FF PREMIUM", rotulo: "Coaching Executivo", descricao: null },
+    ]);
+    // Item que saiu da proposta leva o nome editado junto.
+    expect(alinharNomes(["Certificação PDA"], editados)).toEqual([null]);
   });
 
   it("congela valores, variáveis e totais", () => {
