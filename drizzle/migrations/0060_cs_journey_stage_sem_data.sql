@@ -1,0 +1,1 @@
+ALTER TYPE public.cs_journey_stage ADD VALUE IF NOT EXISTS 'sem_data';

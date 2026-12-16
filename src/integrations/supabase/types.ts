@@ -10492,7 +10492,7 @@ export type Database = {
         | "pda_api"
         | "linkedin"
         | "empresa"
-      cs_journey_stage: "onboarding" | "ativacao" | "renovacao"
+      cs_journey_stage: "onboarding" | "ativacao" | "renovacao" | "sem_data"
       cs_origin: "marketing" | "indicacao" | "outbound" | "renovacao"
       cs_signal:
         | "verde"
@@ -10640,7 +10640,7 @@ export const Constants = {
         "linkedin",
         "empresa",
       ],
-      cs_journey_stage: ["onboarding", "ativacao", "renovacao"],
+      cs_journey_stage: ["onboarding", "ativacao", "renovacao", "sem_data"],
       cs_origin: ["marketing", "indicacao", "outbound", "renovacao"],
       cs_signal: ["verde", "amarelo", "vermelho", "sem_dado", "preto", "azul"],
       enrichment_status: ["pending", "found", "not_found", "manual"],

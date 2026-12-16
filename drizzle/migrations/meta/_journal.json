@@ -421,6 +421,13 @@
       "when": 1797439993447,
       "tag": "0059_company_funis_guarda",
       "breakpoints": true
+    },
+    {
+      "idx": 60,
+      "version": "7",
+      "when": 1797443698814,
+      "tag": "0060_cs_journey_stage_sem_data",
+      "breakpoints": true
     }
   ]
 }
