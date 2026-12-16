@@ -29,6 +29,14 @@ export const Route = createFileRoute("/api/public/hooks/recalcular-saude")({
             status: r.erros ? "partial" : "success",
             detail: { ...r, cardsAtualizados: cards.atualizados, ms: Date.now() - inicio } as never,
           });
+          // Etapa da jornada pela data de início da licença (anda sozinha com o tempo).
+          let etapas: unknown = null;
+          try {
+            const { atualizarEtapasPelaData } = await import("@/lib/cs/etapa-pela-data.server");
+            etapas = await atualizarEtapasPelaData(supabaseAdmin as never);
+          } catch (e) {
+            etapas = { erro: e instanceof Error ? e.message : String(e) };
+          }
           // Fase de renovação → comercial (aviso ao executivo; negócio se ligado).
           let renovacao: unknown = null;
           try {
@@ -38,7 +46,13 @@ export const Route = createFileRoute("/api/public/hooks/recalcular-saude")({
           } catch (e) {
             renovacao = { erro: e instanceof Error ? e.message : String(e) };
           }
-          return Response.json({ ok: true, ...r, cardsAtualizados: cards.atualizados, renovacao });
+          return Response.json({
+            ok: true,
+            ...r,
+            cardsAtualizados: cards.atualizados,
+            etapas,
+            renovacao,
+          });
         } catch (e) {
           const erro = e instanceof Error ? e.message : String(e);
           await supabaseAdmin.from("integration_logs").insert({

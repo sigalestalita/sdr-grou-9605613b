@@ -17,6 +17,15 @@ export const CS_STAGE_LABEL: Record<CsStage, string> = {
   renovacao: "Renovação (10–12 meses)",
 };
 
+/**
+ * Rótulo da etapa, incluindo "sem_data": ficha sem nenhuma data de início da
+ * licença (sinaleira, venda ou ficha). Não é uma etapa que se escolhe à mão.
+ */
+export function rotuloDaEtapa(etapa: string | null | undefined): string {
+  if (etapa === "sem_data") return "Sem data de início";
+  return CS_STAGE_LABEL[etapa as CsStage] ?? String(etapa ?? "");
+}
+
 export const CS_SIGNALS = ["azul", "verde", "amarelo", "vermelho", "preto", "sem_dado"] as const;
 export type CsSignal = (typeof CS_SIGNALS)[number];
 

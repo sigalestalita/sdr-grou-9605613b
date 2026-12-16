@@ -54,6 +54,7 @@ import {
   CS_SIGNAL_LABEL,
   CS_STAGES,
   CS_STAGE_LABEL,
+  rotuloDaEtapa,
   daysBetween,
   healthLabel,
   type CsSignal,
@@ -584,7 +585,7 @@ export function CsPage() {
           tipo: CS_CLIENT_TYPE_LABEL[c.tipo_lead] ?? c.tipo_lead,
           sinaleira: CS_SIGNAL_LABEL[c.current_signal ?? "sem_dado"],
           saude: c.health_score ?? 0,
-          etapa: String(CS_STAGE_LABEL[c.journey_stage as never] ?? c.journey_stage),
+          etapa: rotuloDaEtapa(c.journey_stage),
           responsavel_cs: profileName(c.cs_responsavel_id),
           executivo: profileName(c.comercial_responsavel_id),
           renovacao: c.data_renovacao ?? "",
@@ -1038,9 +1039,7 @@ export function CsPage() {
                         </td>
                       )}
                       {show("etapa") && (
-                        <td className="whitespace-nowrap">
-                          {CS_STAGE_LABEL[c.journey_stage as never] ?? c.journey_stage}
-                        </td>
+                        <td className="whitespace-nowrap">{rotuloDaEtapa(c.journey_stage)}</td>
                       )}
                       {show("cs") && (
                         <td className="whitespace-nowrap">{profileName(c.cs_responsavel_id)}</td>

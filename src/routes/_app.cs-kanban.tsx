@@ -37,7 +37,7 @@ import {
 } from "@/lib/cs/agenda-tarefas";
 import { atrasoDoCard } from "@/lib/cs/atraso-do-card";
 import { CADENCE_URGENCY_LABEL, URGENCY_TONE, WEEKDAY_LABEL } from "@/lib/cs/cadence";
-import { CS_SIGNAL_LABEL, CS_STAGE_LABEL, mondayOf, type CsSignal } from "@/lib/cs-types";
+import { CS_SIGNAL_LABEL, rotuloDaEtapa, mondayOf, type CsSignal } from "@/lib/cs-types";
 import { useAuth } from "@/lib/use-auth";
 import {
   AlternarVistaDoQuadro,
@@ -176,9 +176,7 @@ function CadenceKanbanCard({
               className={`inline-flex h-2 w-2 shrink-0 rounded-full ${SIGNAL_DOT[p.color] ?? SIGNAL_DOT.sem_dado}`}
             />
             <span className="max-w-full break-words">{CS_SIGNAL_LABEL[p.color] ?? p.color}</span>
-            <span className="max-w-full break-words">
-              · {CS_STAGE_LABEL[row.stage as keyof typeof CS_STAGE_LABEL] ?? row.stage}
-            </span>
+            <span className="max-w-full break-words">· {rotuloDaEtapa(row.stage)}</span>
             <span className="max-w-full break-words">· {row.ownerName}</span>
           </div>
           <p className="mt-2 break-words text-xs">{p.action}</p>
