@@ -75,6 +75,22 @@ function diaUtilAntes(d: Date, n: number, tz: string) {
   return { ano, mes, dia };
 }
 
+/**
+ * Reunião só com a data, sem horário: meia-noite em ponto no fuso da operação.
+ * É como chega a agenda marcada no RD (o campo "Data da reunião" de lá não
+ * tem hora). Ninguém marca reunião à meia-noite.
+ */
+export function reuniaoSemHorario(reuniaoEm: Date, tz = "America/Sao_Paulo"): boolean {
+  const hm = new Intl.DateTimeFormat("en-GB", {
+    timeZone: tz,
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hourCycle: "h23",
+  }).format(reuniaoEm);
+  return hm === "00:00:00";
+}
+
 export function planejarJornada(opts: {
   agendadoEm: Date;
   reuniaoEm: Date;
@@ -83,6 +99,10 @@ export function planejarJornada(opts: {
   const tz = opts.tz ?? "America/Sao_Paulo";
   const { agendadoEm, reuniaoEm } = opts;
   if (reuniaoEm.getTime() <= agendadoEm.getTime()) return [];
+  // Sem horário não há jornada: todo texto diz "às {{horario}}" e o lembrete
+  // sai uma hora antes. Em 12/2026 leads com agenda vinda do RD receberam
+  // "às 0h" e o lembrete às 23h da véspera.
+  if (reuniaoSemHorario(reuniaoEm, tz)) return [];
   const out: EnvioPlanejado[] = [];
 
   // Confirmação: na hora; se não saiu em 2h, já não é "logo após agendar".
