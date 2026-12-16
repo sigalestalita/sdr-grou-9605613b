@@ -74,6 +74,8 @@ type Campanha = {
   origem_campanha_id?: string | null;
   reengajar?: "nao_abriu" | "nao_clicou" | null;
   reengajar_ate?: string | null;
+  /** "Enviar sem assinatura": o e-mail sai sem o bloco de assinatura. */
+  sem_assinatura?: boolean | null;
 };
 
 /** Executivos com WhatsApp cadastrado (app_settings.executivos_contato = { user_id: { whatsapp } }). */
@@ -243,6 +245,7 @@ function assinaturaDoEnvio(
     emailDaPessoa,
     remetente: c.remetente_email,
     linhas,
+    semAssinatura: c.sem_assinatura === true,
   });
 }
 

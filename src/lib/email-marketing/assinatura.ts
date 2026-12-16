@@ -229,8 +229,10 @@ export function pacoteParaEnvio(opts: {
   emailDaPessoa?: string | null;
   remetente?: string | null;
   linhas: LinhaAssinatura[] | null;
+  /** Campanha marcada "Enviar sem assinatura" (16/12/2026). */
+  semAssinatura?: boolean | null;
 }): PacoteAssinatura | null {
-  if (!opts.linhas) return null;
+  if (!opts.linhas || opts.semAssinatura) return null;
   const linha =
     assinaturaDoRemetente(opts.remetente, opts.linhas) ??
     escolherAssinatura(emailEfetivoDaAssinatura(opts), opts.linhas);
