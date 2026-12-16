@@ -463,6 +463,16 @@ export async function sincronizarRevisoes(planoId: string) {
           conteudo: atuais.find((a) => a.chave === n.peca_chave)!.conteudo,
         })),
       );
+    // Só a hora mudou: guarda a versão nova e mantém a decisão do revisor.
+    for (const h of r.soHora)
+      await db
+        .from("mkt_revisor_pecas")
+        .update({
+          hash: h.hash,
+          conteudo: atuais.find((a) => a.chave === h.peca_chave)!.conteudo,
+        })
+        .eq("revisor_id", rev.id)
+        .eq("peca_chave", h.peca_chave);
     for (const m of r.mudaram) {
       await db
         .from("mkt_revisor_pecas")
