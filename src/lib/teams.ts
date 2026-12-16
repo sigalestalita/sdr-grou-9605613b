@@ -210,7 +210,8 @@ const ROUTE_ACCESS: RouteAccess[] = [
   { prefix: "/cs-kanban", teams: ["cs"] },
   { prefix: "/cs-playbook", teams: ["cs"] },
   { prefix: "/cs-agenda", teams: ["cs"] },
-  { prefix: "/cs-emails", teams: ["cs"] },
+  // Caixa de e-mail: cada pessoa vê a própria (RLS); o executivo também tem caixa.
+  { prefix: "/cs-emails", teams: ["cs"], roles: ["executivo"] },
   { prefix: "/cs-integracoes", teams: ["cs"], roles: ["executivo"] },
   { prefix: "/jornada", teams: ["comercial", "cs"], roles: ["executivo"] },
   // Central de renovações: time de CS e executivo. A gestão entra por canAccessAll.

@@ -144,9 +144,10 @@ const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
     items: [
       // WhatsApp é canal de todos (SDR e os números pessoais do CS), não do SDR.
       // Duas linhas porque cada item tem um time; o menu mostra uma só.
-      { to: "/whatsapp", label: "WhatsApp", icon: Inbox, team: "cs" },
+      // O executivo que não é CS nem SDR também abre WhatsApp e a própria caixa.
+      { to: "/whatsapp", label: "WhatsApp", icon: Inbox, team: "cs", roles: ["executivo"] },
       { to: "/whatsapp", label: "WhatsApp", icon: Inbox, team: "comercial" },
-      { to: "/cs-emails", label: "E-mails", icon: Mail, team: "cs" },
+      { to: "/cs-emails", label: "E-mails", icon: Mail, team: "cs", roles: ["executivo"] },
       { to: "/cs-agenda", label: "Agenda", icon: CalendarDays, team: "cs" },
     ],
   },
