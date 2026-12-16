@@ -1801,7 +1801,8 @@ async function levarParaCarteiraCs(
           patch.cs_responsavel_id = cs.owner;
         const dono = donoDaEmpresa.get(String(c.company_id));
         if (!c.comercial_responsavel_id && dono) patch.comercial_responsavel_id = dono;
-        if (cs.stage && c.journey_stage !== cs.stage) patch.journey_stage = cs.stage;
+        // A etapa não vem mais do funil [CS] do RD: é calculada pela data de início
+        // da licença (etapa-pela-data.ts, 16/12/2026). O RD só dá a etapa inicial.
         if (!Object.keys(patch).length) return;
         const { error } = await supabaseAdmin
           .from("cs_clients")

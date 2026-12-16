@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { dataDaPlanilha } from "./sinaleira-painel";
+import { soComprouForaDoCs } from "./etapa-pela-data";
 
 /** Ciclo de vida da empresa que tira a ficha do CS da carteira de atendimento. */
 export const CICLOS_FORA_DA_CARTEIRA = ["inativo", "lead", "oportunidade"] as const;
@@ -52,12 +53,81 @@ export async function empresasForaDaCarteira(
   uids: string[],
   hoje: string = hojeEmSaoPaulo(),
 ): Promise<Set<string>> {
+  return (await carteiraDoCs(supabase, uids, hoje)).fora;
+}
+
+/** O que a Sinaleira e as vendas dizem da licença de cada cliente (por uid). */
+export type LicencaDoCliente = {
+  /** Vencimento dos créditos na leitura mais recente que traz essa data. */
+  expCreditos: string | null;
+  /** Data da última venda ganha com valor. */
+  ultimaVenda: string | null;
+};
+
+type VendaGanha = {
+  company_id: string;
+  closed_at: string | null;
+  closed_at_original: string | null;
+  produtos_texto: string | null;
+  deal_products: Array<{ nome: string | null }> | null;
+};
+
+/** Vendas ganhas com valor das empresas, em páginas (a API devolve até 1000 linhas). */
+async function vendasGanhas(supabase: SupabaseClient, companyIds: string[]) {
+  const lotes: string[][] = [];
+  for (let i = 0; i < companyIds.length; i += 40) lotes.push(companyIds.slice(i, i + 40));
+  const partes = await Promise.all(
+    lotes.map(async (lote) => {
+      const out: VendaGanha[] = [];
+      for (let de = 0; ; de += 1000) {
+        const { data, error } = await supabase
+          .from("deals")
+          .select("company_id, closed_at, closed_at_original, produtos_texto, deal_products(nome)")
+          .in("company_id", lote)
+          .eq("status", "won")
+          .gt("amount", 0)
+          .is("arquivado_em", null)
+          .order("id")
+          .range(de, de + 999);
+        if (error) throw new Error(error.message);
+        out.push(...((data ?? []) as unknown as VendaGanha[]));
+        if ((data ?? []).length < 1000) break;
+      }
+      return out;
+    }),
+  );
+  return partes.flat();
+}
+
+/**
+ * Só comprou DG, QR ou certificação/capacitação e não tem base no PDA: não é
+ * carteira do CS. Com base no PDA fica (cooperativa que usa a base do grupo e
+ * só comprou capacitação na própria empresa, por exemplo).
+ */
+export function foraPorProduto(vendas: string[][], temBasePda: boolean): boolean {
+  return !temBasePda && soComprouForaDoCs(vendas);
+}
+
+/**
+ * Fora da carteira + as datas da licença de cada cliente. Além das regras
+ * acima, fica fora quem só comprou DG, QR ou certificação/capacitação e não
+ * tem base no PDA (regra da Talita, 16/12/2026). Marcada à mão como cliente
+ * continua no quadro.
+ */
+export async function carteiraDoCs(
+  supabase: SupabaseClient,
+  uids: string[],
+  hoje: string = hojeEmSaoPaulo(),
+): Promise<{ fora: Set<string>; licenca: Map<string, LicencaDoCliente> }> {
   const fora = new Set<string>();
+  const uidDaEmpresa = new Map<string, string>();
   const cliente = new Set<string>();
   // Marcada à mão como cliente (selo do ciclo de vida): fica, mesmo com a
   // Sinaleira ainda sem a data da renovação nova.
   const manual = new Set<string>();
   const porTipo = new Set<string>();
+  // Tem base no PDA: login na ficha ou alguma leitura da Sinaleira.
+  const comBasePda = new Set<string>();
   const leituras = new Map<string, Array<{ week_start: string; exp: string | null }>>();
   const unicos = [...new Set(uids.filter(Boolean))];
   for (let i = 0; i < unicos.length; i += 200) {
@@ -66,10 +136,10 @@ export async function empresasForaDaCarteira(
     const [emp, fichas, ...sins] = await Promise.all([
       supabase
         .from("companies")
-        .select("uid, lifecycle, lifecycle_manual, tipo_lead")
+        .select("id, uid, lifecycle, lifecycle_manual, tipo_lead")
         .in("uid", lote)
         .is("absorvido_por", null),
-      supabase.from("cs_clients").select("client_uid, tipo_lead").in("client_uid", lote),
+      supabase.from("cs_clients").select("client_uid, tipo_lead, login_pda").in("client_uid", lote),
       ...[0, 40, 80, 120, 160].map((j) =>
         lote.length > j
           ? supabase
@@ -83,17 +153,25 @@ export async function empresasForaDaCarteira(
     ]);
     if (emp.error) throw new Error(emp.error.message);
     if (fichas.error) throw new Error(fichas.error.message);
-    for (const f of (fichas.data ?? []) as Array<{ client_uid: string; tipo_lead: string | null }>)
+    for (const f of (fichas.data ?? []) as Array<{
+      client_uid: string;
+      tipo_lead: string | null;
+      login_pda: string | null;
+    }>) {
       if (tipoForaDaCarteira(f.tipo_lead)) porTipo.add(f.client_uid);
+      if ((f.login_pda ?? "").trim()) comBasePda.add(f.client_uid);
+    }
     const sin = { data: sins.flatMap((r) => (r.data ?? []) as unknown[]) };
     for (const r of sins) if (r.error) throw new Error(r.error.message);
     for (const r of (emp.data ?? []) as Array<{
+      id: string;
       uid: string | null;
       lifecycle: string | null;
       lifecycle_manual: string | null;
       tipo_lead: string | null;
     }>) {
       if (!r.uid) continue;
+      uidDaEmpresa.set(r.id, r.uid);
       if (tipoForaDaCarteira(r.tipo_lead)) porTipo.add(r.uid);
       if (r.lifecycle_manual === "cliente") manual.add(r.uid);
       if (cicloForaDaCarteira(r.lifecycle)) fora.add(r.uid);
@@ -112,7 +190,43 @@ export async function empresasForaDaCarteira(
   // Mesmo código em mais de uma empresa: basta uma ser cliente.
   for (const uid of cliente) fora.delete(uid);
   for (const [uid, lista] of leituras) if (renovacaoVencida(lista, hoje)) fora.add(uid);
+
+  // Vendas ganhas com valor: a data da última e os itens de cada uma.
+  const vendasPorUid = new Map<string, { ultima: string | null; itens: string[][] }>();
+  for (const v of await vendasGanhas(supabase, [...uidDaEmpresa.keys()])) {
+    const uid = uidDaEmpresa.get(v.company_id);
+    if (!uid) continue;
+    const atual = vendasPorUid.get(uid) ?? { ultima: null, itens: [] };
+    const dia = (v.closed_at_original ?? v.closed_at ?? "").slice(0, 10) || null;
+    if (dia && (!atual.ultima || dia > atual.ultima)) atual.ultima = dia;
+    const itens = (v.deal_products ?? []).map((i) => (i.nome ?? "").trim()).filter(Boolean);
+    // Negócio antigo do RD sem itens: vale o texto de produtos, se houver.
+    atual.itens.push(
+      itens.length
+        ? itens
+        : (v.produtos_texto ?? "")
+            .split(/[,;|\n]+/)
+            .map((t) => t.trim())
+            .filter(Boolean),
+    );
+    vendasPorUid.set(uid, atual);
+  }
+  for (const uid of leituras.keys()) comBasePda.add(uid);
+  for (const [uid, v] of vendasPorUid)
+    if (foraPorProduto(v.itens, comBasePda.has(uid))) fora.add(uid);
+
   for (const uid of manual) fora.delete(uid);
   for (const uid of porTipo) fora.add(uid);
-  return fora;
+
+  const licenca = new Map<string, LicencaDoCliente>();
+  for (const uid of unicos) {
+    const ultimaComData = [...(leituras.get(uid) ?? [])]
+      .filter((l) => dataDaPlanilha(l.exp))
+      .sort((a, b) => b.week_start.localeCompare(a.week_start))[0];
+    licenca.set(uid, {
+      expCreditos: ultimaComData ? dataDaPlanilha(ultimaComData.exp) : null,
+      ultimaVenda: vendasPorUid.get(uid)?.ultima ?? null,
+    });
+  }
+  return { fora, licenca };
 }

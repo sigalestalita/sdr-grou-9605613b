@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { cicloForaDaCarteira, renovacaoVencida, tipoForaDaCarteira } from "./carteira-ativa.server";
+import {
+  cicloForaDaCarteira,
+  foraPorProduto,
+  renovacaoVencida,
+  tipoForaDaCarteira,
+} from "./carteira-ativa.server";
 
 describe("tipoForaDaCarteira", () => {
   it("tira do Kanban e da agenda do CS consultoria e pessoa física", () => {
@@ -51,5 +56,20 @@ describe("renovacaoVencida", () => {
   it("sem data (Sicredi, ilimitado) não conta como vencida", () => {
     expect(renovacaoVencida([{ week_start: "2026-11-30", exp: null }], hoje)).toBe(false);
     expect(renovacaoVencida([], hoje)).toBe(false);
+  });
+});
+
+describe("foraPorProduto", () => {
+  it("tira quem só comprou DG, QR ou capacitação e não tem base no PDA", () => {
+    expect(foraPorProduto([["DG CRÉDITOS"], ["CAPACITAÇÃO PDA - ONLINE"]], false)).toBe(true);
+  });
+
+  it("mantém quem tem base no PDA, mesmo só com capacitação comprada", () => {
+    expect(foraPorProduto([["CAPACITAÇÃO PDA - ONLINE"]], true)).toBe(false);
+  });
+
+  it("mantém quem comprou licença ou não tem venda nenhuma", () => {
+    expect(foraPorProduto([["DG CRÉDITOS"], ["Licença PDA 30"]], false)).toBe(false);
+    expect(foraPorProduto([], false)).toBe(false);
   });
 });

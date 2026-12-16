@@ -19,7 +19,7 @@ import {
   type CadenceUrgency,
 } from "@/lib/cs/cadence";
 import { SignalStrip } from "@/components/cs/signal-strip";
-import { CS_SIGNAL_LABEL, CS_STAGE_LABEL, type CsSignal } from "@/lib/cs-types";
+import { CS_SIGNAL_LABEL, rotuloDaEtapa, type CsSignal } from "@/lib/cs-types";
 import {
   Activity,
   AlertTriangle,
@@ -128,7 +128,7 @@ function CadenceCard({
               <TrendIcon className="h-3 w-3" />
               {CADENCE_TREND_LABEL[p.trend]}
             </span>
-            <span>· {CS_STAGE_LABEL[row.stage as keyof typeof CS_STAGE_LABEL] ?? row.stage}</span>
+            <span>· {rotuloDaEtapa(row.stage)}</span>
             <span>· {row.ownerName}</span>
           </div>
         </div>

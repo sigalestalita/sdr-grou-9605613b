@@ -179,11 +179,24 @@ async function calcularCadencia(
      * RD, ou lead/oportunidade) não entra no quadro: a Marisol SA, inativa,
      * virou card na agenda da Marcela (07/12/2026).
      */
-    const { empresasForaDaCarteira } = await import("@/lib/cs/carteira-ativa.server");
-    const foraDaCarteira = await empresasForaDaCarteira(
+    const { carteiraDoCs } = await import("@/lib/cs/carteira-ativa.server");
+    const { etapaPelaData, inicioDaLicenca } = await import("@/lib/cs/etapa-pela-data");
+    const { fora: foraDaCarteira, licenca } = await carteiraDoCs(
       supabase,
       todosOsClientes.map((c) => String(c["client_uid"])),
     );
+    const hojeSp = new Date(Date.now() - 3 * 3600000).toISOString().slice(0, 10);
+    // Etapa pela data de início da licença (sinaleira → última venda → ficha).
+    const etapaDe = (c: Record<string, unknown>) =>
+      etapaPelaData(
+        inicioDaLicenca({
+          expCreditos: licenca.get(String(c["client_uid"]))?.expCreditos,
+          ultimaVenda: licenca.get(String(c["client_uid"]))?.ultimaVenda,
+          inicioContrato: (c["data_inicio_contrato"] as string) ?? null,
+          renovacao: (c["data_renovacao"] as string) ?? null,
+        })?.inicio,
+        hojeSp,
+      );
     const clients = todosOsClientes.filter((c) => {
       if (foraDaCarteira.has(String(c["client_uid"]))) return false;
       const tipo = tipoEfetivo(c);
@@ -319,7 +332,7 @@ async function calcularCadencia(
         clientUid: uid,
         clientName: (c["nome_empresa"] as string) ?? uid,
         tipoLead: (c["tipo_lead"] as string) ?? "empresa",
-        stage: (c["journey_stage"] as string) ?? "onboarding",
+        stage: etapaDe(c),
         healthScore: Number(c["health_score"] ?? 0),
         aporte: Number(c["aporte_valor"] ?? 0),
         ownerId,
