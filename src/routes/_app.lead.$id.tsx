@@ -40,6 +40,7 @@ import { LeadNaEspinha } from "@/components/leads/lead-na-espinha";
 import { ReuniaoDoLead } from "@/components/leads/reuniao-do-lead";
 import { AnotacoesDoContato } from "@/components/leads/anotacoes-do-contato";
 import { HistoricoDoLead } from "@/components/leads/historico-do-lead";
+import { EditarDadosDoLead } from "@/components/leads/editar-dados-do-lead";
 import { RespostasDoFormulario } from "@/components/leads/respostas-do-formulario";
 import {
   ArrowLeft,
@@ -52,6 +53,7 @@ import {
   Building2,
   ExternalLink,
   ArrowRight,
+  Pencil,
 } from "lucide-react";
 import { LeadWhatsappTab } from "@/components/whatsapp/lead-whatsapp-tab";
 import { TouchSequence } from "@/components/leads/touch-sequence";
@@ -117,6 +119,7 @@ function LeadDetailPage() {
       .catch(() => undefined);
   }, [data?.lead?.id, id, qc, registerCardOpenFn]);
 
+  const [editandoDados, setEditandoDados] = useState(false);
   const update = useMutation({
     mutationFn: (patch: Record<string, unknown>) => updateFn({ data: { id, patch } }),
     onSuccess: () => {
@@ -241,6 +244,14 @@ function LeadDetailPage() {
             }}
           />
         )}
+        {editandoDados && (
+          <EditarDadosDoLead
+            lead={lead}
+            salvando={update.isPending}
+            onFechar={() => setEditandoDados(false)}
+            onSalvar={(patch) => update.mutate(patch, { onSuccess: () => setEditandoDados(false) })}
+          />
+        )}
         <header className="page-header sticky top-0 z-20">
           <div className="flex min-w-0 items-center gap-3">
             <Voltar
@@ -253,6 +264,15 @@ function LeadDetailPage() {
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
                 <h1 className="page-title truncate">{lead.name}</h1>
+                <button
+                  type="button"
+                  onClick={() => setEditandoDados(true)}
+                  title="Editar nome, cargo, empresa, e-mail e telefone"
+                  aria-label="Editar dados do lead"
+                  className="grid h-6 w-6 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                >
+                  <Pencil className="h-3.5 w-3.5" />
+                </button>
                 <Badge
                   variant="outline"
                   className="h-[18px] px-1.5 text-[10px] font-medium"
@@ -282,8 +302,9 @@ function LeadDetailPage() {
                 )}
               </div>
               <p className="truncate text-[12px] text-muted-foreground">
-                {[lead.position, lead.company_name].filter(Boolean).join(" · ") ||
-                  "Sem cargo/empresa"}
+                {[lead.position, lead.company_name, lead.email, lead.phone]
+                  .filter(Boolean)
+                  .join(" · ") || "Sem cargo/empresa"}
                 {lead.company_id && (
                   <>
                     {" · "}
