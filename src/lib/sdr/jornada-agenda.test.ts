@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { planejarJornada, quandoPorExtenso } from "./jornada-agenda";
+import { planejarJornada, quandoPorExtenso, reuniaoSemHorario } from "./jornada-agenda";
 
 // Horários em São Paulo (-03:00).
 const sp = (s: string) => new Date(`${s}-03:00`);
@@ -84,5 +84,24 @@ describe("quandoPorExtenso", () => {
       horario: "14h",
     });
     expect(quandoPorExtenso(sp("2026-11-09T09:30:00")).horario).toBe("9h30");
+  });
+});
+
+describe("reunião sem horário (agenda vinda do RD)", () => {
+  it("meia-noite em São Paulo é data sem hora: nenhum passo sai", () => {
+    // Caso real de 16/12/2026: a reunião era às 14h, mas o lead só tinha a data.
+    const reuniaoEm = new Date("2026-12-16T03:00:00Z");
+    expect(reuniaoSemHorario(reuniaoEm)).toBe(true);
+    expect(planejarJornada({ agendadoEm: new Date("2026-12-11T03:00:00Z"), reuniaoEm })).toEqual(
+      [],
+    );
+  });
+
+  it("reunião com horário segue com a jornada", () => {
+    const reuniaoEm = new Date("2026-12-16T17:00:00Z");
+    expect(reuniaoSemHorario(reuniaoEm)).toBe(false);
+    expect(
+      planejarJornada({ agendadoEm: new Date("2026-12-11T15:00:00Z"), reuniaoEm }).length,
+    ).toBeGreaterThan(0);
   });
 });
