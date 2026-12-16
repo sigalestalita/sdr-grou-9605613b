@@ -414,6 +414,13 @@
       "when": 1797377201166,
       "tag": "0058_cache_calculos_cs_cadencia_impressao",
       "breakpoints": true
+    },
+    {
+      "idx": 59,
+      "version": "7",
+      "when": 1797439993447,
+      "tag": "0059_company_funis_guarda",
+      "breakpoints": true
     }
   ]
 }
