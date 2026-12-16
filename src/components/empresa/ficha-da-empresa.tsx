@@ -1,5 +1,9 @@
 import { CicloDeVidaDaEmpresa } from "@/components/empresa/ciclo-de-vida";
 import { PapelENotaDoContato } from "@/components/crm/papel-e-nota-do-contato";
+import {
+  EditarContatoDialog,
+  type ContatoEditavel,
+} from "@/components/comercial/editar-contato-dialog";
 import { BotaoMesclar, FaixaArquivado } from "@/components/mescla/mesclar-dialog";
 import { useMemo, useState } from "react";
 import { Link } from "@tanstack/react-router";
@@ -157,6 +161,7 @@ export function FichaDaEmpresa({ companyId }: { companyId: string }) {
     queryKey: ["quadro-ficha", companyId],
     queryFn: () => quadroFn({ data: { companyId } }),
   });
+  const [editandoContato, setEditandoContato] = useState<ContatoEditavel | null>(null);
   const recarregar = () => {
     qc.invalidateQueries({ queryKey: ["tudo-da-empresa", companyId] });
     qc.invalidateQueries({ queryKey: ["quadro-ficha", companyId] });
@@ -789,6 +794,13 @@ export function FichaDaEmpresa({ companyId }: { companyId: string }) {
                   </div>
                 </form>
               )}
+              {editandoContato && (
+                <EditarContatoDialog
+                  contato={editandoContato}
+                  onClose={() => setEditandoContato(null)}
+                  onSalvo={recarregar}
+                />
+              )}
               {contatos.length === 0 ? (
                 <p className="text-[13px] text-muted-foreground">Nenhum contato na base.</p>
               ) : (
@@ -804,7 +816,18 @@ export function FichaDaEmpresa({ companyId }: { companyId: string }) {
                     {contatos.map((c) => (
                       <tr key={c.id}>
                         <td>
-                          <p className="font-medium">{c.nome || c.email || "Sem nome"}</p>
+                          <p className="flex items-center gap-1 font-medium">
+                            {c.nome || c.email || "Sem nome"}
+                            <button
+                              type="button"
+                              onClick={() => setEditandoContato(c)}
+                              title="Editar nome, cargo, e-mail e telefone"
+                              aria-label={`Editar contato ${c.nome ?? ""}`}
+                              className="grid h-5 w-5 place-items-center rounded text-muted-foreground hover:bg-muted hover:text-foreground"
+                            >
+                              <Pencil className="h-3 w-3" />
+                            </button>
+                          </p>
                           <p className="text-[11px] text-muted-foreground">
                             {c.cargo || "Cargo não informado"}
                           </p>

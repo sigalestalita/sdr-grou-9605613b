@@ -556,7 +556,8 @@ export const editarDadosDoContato = createServerFn({ method: "POST" })
         emails,
         telefone: tel,
         phones,
-        linkedin_url: linkedin,
+        // Tela que não mostra o LinkedIn não manda o campo: o que está gravado fica.
+        ...(data.linkedin !== undefined ? { linkedin_url: linkedin } : {}),
         updated_at: new Date().toISOString(),
       })
       .eq("id", data.contactId);
