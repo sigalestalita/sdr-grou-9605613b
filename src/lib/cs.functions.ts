@@ -101,20 +101,40 @@ export const listCsBoard = createServerFn({ method: "GET" })
       ),
     ];
     const cicloDaEmpresa = new Map<string, string>();
+    const tipoDaEmpresa = new Map<string, string>();
     for (let i = 0; i < companyIds.length; i += 200) {
       const { data: emp } = await supabase
         .from("companies")
-        .select("id, lifecycle")
+        .select("id, lifecycle, tipo_lead")
         .in("id", companyIds.slice(i, i + 200));
-      for (const e of (emp ?? []) as Array<{ id: string; lifecycle: string | null }>)
+      for (const e of (emp ?? []) as Array<{
+        id: string;
+        lifecycle: string | null;
+        tipo_lead: string | null;
+      }>) {
         if (e.lifecycle) cicloDaEmpresa.set(e.id, e.lifecycle);
+        if (e.tipo_lead) tipoDaEmpresa.set(e.id, e.tipo_lead);
+      }
     }
 
+    /*
+     * Tipo efetivo (17/12/2026, pedido da Marcela): muitas fichas dizem
+     * "empresa" mas a empresa é consultoria ou pessoa física (560 só na
+     * carteira da Mariana). Vale o da empresa nesses dois casos, como no
+     * Kanban (tipoEfetivo em cs-cadence.functions.ts). Consultoria sai daqui:
+     * é acompanhada na tela Consultorias.
+     */
+    const comTipo = clients.map((c) => {
+      const id = (c as { company_id?: string | null }).company_id;
+      const daEmpresa = id ? tipoDaEmpresa.get(id) : undefined;
+      const daFicha = (c as { tipo_lead?: string | null }).tipo_lead ?? "empresa";
+      const tipo_efetivo =
+        daEmpresa === "consultoria" || daEmpresa === "pessoa_fisica" ? daEmpresa : daFicha;
+      return { ...c, ciclo_vida: (id && cicloDaEmpresa.get(id)) || null, tipo_efetivo };
+    });
+
     return {
-      clients: clients.map((c) => {
-        const id = (c as { company_id?: string | null }).company_id;
-        return { ...c, ciclo_vida: (id && cicloDaEmpresa.get(id)) || null };
-      }),
+      clients: comTipo.filter((c) => c.tipo_efetivo !== "consultoria"),
       snapshots,
       alerts,
       tags,

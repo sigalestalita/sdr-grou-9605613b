@@ -444,7 +444,7 @@ export function CsPage() {
     if (f.owner && c.cs_responsavel_id !== f.owner) return false;
     if (f.exec && c.comercial_responsavel_id !== f.exec) return false;
     if (!ignoreSignal && f.signal && c.current_signal !== f.signal) return false;
-    if (f.tipo && c.tipo_lead !== f.tipo) return false;
+    if (f.tipo && c.tipo_efetivo !== f.tipo) return false;
     if (f.tagUso && (c.tag_uso ?? "") !== f.tagUso) return false;
     if (f.ciclo && (c.ciclo_vida ?? "sem") !== f.ciclo) return false;
     if (f.tag && !(tagsOf.get(c.client_uid) ?? []).includes(f.tag)) return false;
@@ -613,7 +613,7 @@ export function CsPage() {
         .map((c) => ({
           codigo: c.client_uid,
           empresa: c.nome_empresa,
-          tipo: CS_CLIENT_TYPE_LABEL[c.tipo_lead] ?? c.tipo_lead,
+          tipo: CS_CLIENT_TYPE_LABEL[c.tipo_efetivo] ?? c.tipo_efetivo,
           ciclo_de_vida: rotuloDoCiclo(c.ciclo_vida),
           sinaleira: CS_SIGNAL_LABEL[c.current_signal ?? "sem_dado"],
           saude: c.health_score ?? 0,
@@ -866,7 +866,11 @@ export function CsPage() {
               <FilterChip
                 label="Tipo"
                 value={filters.tipo}
-                options={CS_CLIENT_TYPES.map((t) => ({ value: t, label: CS_CLIENT_TYPE_LABEL[t] }))}
+                // Consultoria não aparece nesta lista: fica na tela Consultorias.
+                options={CS_CLIENT_TYPES.filter((t) => t !== "consultoria").map((t) => ({
+                  value: t,
+                  label: CS_CLIENT_TYPE_LABEL[t],
+                }))}
                 onChange={(v) => set("tipo", v)}
               />
               <FilterChip
@@ -1133,7 +1137,9 @@ export function CsPage() {
                           </div>
                         </td>
                       )}
-                      {show("tipo") && <td>{CS_CLIENT_TYPE_LABEL[c.tipo_lead] ?? c.tipo_lead}</td>}
+                      {show("tipo") && (
+                        <td>{CS_CLIENT_TYPE_LABEL[c.tipo_efetivo] ?? c.tipo_efetivo}</td>
+                      )}
                       {show("ciclo") && <td>{rotuloDoCiclo(c.ciclo_vida)}</td>}
                       {show("aporte") && (
                         <td className="metric-value whitespace-nowrap">
