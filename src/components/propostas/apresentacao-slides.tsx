@@ -16,8 +16,15 @@ export function ApresentacaoSlides({
   recortes,
   onSlide,
   final,
+  imprimir,
 }: {
   titulo: string;
+  /**
+   * Proposta "só slides": no PDF (impressão) saem todos os slides, um por
+   * página, com os valores e o recorte. Sem isso a página impressa saía em
+   * branco, porque o visualizador some na impressão.
+   */
+  imprimir?: boolean;
   slides: string[];
   /** Um slide a mais no fim (ex.: o investimento da proposta "só slides"). */
   final?: React.ReactNode;
@@ -115,95 +122,120 @@ export function ApresentacaoSlides({
     "grid h-10 w-10 place-items-center rounded-full bg-white/90 text-[#05104c] shadow-md ring-1 ring-black/5 transition hover:bg-white disabled:pointer-events-none disabled:opacity-0";
 
   return (
-    <section aria-label={`Apresentação: ${titulo}`} className="print:hidden">
-      {titulo && (
-        <h1 className="mb-2 px-1 text-[15px] font-semibold text-[#05104c] sm:text-[17px]">
-          {titulo}
-        </h1>
-      )}
-      <div
-        ref={caixa}
-        className={
-          cheia
-            ? "fixed inset-0 z-50 flex flex-col bg-[#05070f]"
-            : "relative overflow-hidden rounded-2xl bg-white shadow-[0_10px_40px_-12px_rgba(5,16,76,0.25)] ring-1 ring-black/5"
-        }
-      >
-        <div
-          className={`relative w-full select-none ${cheia ? "flex-1" : "aspect-video"}`}
-          onTouchStart={onTouchStart}
-          onTouchEnd={onTouchEnd}
-        >
-          {ehFinal ? (
-            final
-          ) : (
-            <>
-              {!carregado[i] && <div className="absolute inset-0 animate-pulse bg-[#e6e8ec]" />}
+    <>
+      {imprimir && (
+        <div className="hidden print:block" data-impressao-slides>
+          <style>{"@page { size: A4 landscape; margin: 0; }"}</style>
+          {slides.map((src, j) => (
+            <div
+              key={`imp-${j}`}
+              className="relative aspect-video w-full overflow-hidden bg-white [break-after:page] [break-inside:avoid]"
+            >
               <SlideComValores
-                key={slides[i]}
-                src={slides[i]}
-                alt={`Slide ${i + 1}`}
-                campos={valores?.[String(i)]}
-                recorte={recortes?.[String(i)]}
-                onCarregou={() => setCarregado((c) => ({ ...c, [i]: true }))}
+                src={src}
+                alt={`Slide ${j + 1}`}
+                campos={valores?.[String(j)]}
+                recorte={recortes?.[String(j)]}
               />
-            </>
+            </div>
+          ))}
+          {final && (
+            <div className="relative aspect-video w-full overflow-hidden bg-white [break-inside:avoid]">
+              {final}
+            </div>
           )}
-          <div className="absolute inset-y-0 left-2 flex items-center sm:left-3">
-            <button
-              type="button"
-              aria-label="Slide anterior"
-              className={botao}
-              disabled={i === 0}
-              onClick={anterior}
-            >
-              <ChevronLeft className="h-5 w-5" />
-            </button>
-          </div>
-          <div className="absolute inset-y-0 right-2 flex items-center sm:right-3">
-            <button
-              type="button"
-              aria-label="Próximo slide"
-              className={botao}
-              disabled={i === total - 1}
-              onClick={proximo}
-            >
-              <ChevronRight className="h-5 w-5" />
-            </button>
-          </div>
         </div>
+      )}
+      <section aria-label={`Apresentação: ${titulo}`} className="print:hidden">
+        {titulo && (
+          <h1 className="mb-2 px-1 text-[15px] font-semibold text-[#05104c] sm:text-[17px]">
+            {titulo}
+          </h1>
+        )}
         <div
-          className={`flex items-center justify-between gap-3 px-3 py-2 ${cheia ? "text-white/80" : "border-t border-black/5 text-[#444]"}`}
+          ref={caixa}
+          className={
+            cheia
+              ? "fixed inset-0 z-50 flex flex-col bg-[#05070f]"
+              : "relative overflow-hidden rounded-2xl bg-white shadow-[0_10px_40px_-12px_rgba(5,16,76,0.25)] ring-1 ring-black/5"
+          }
         >
-          <span className="text-[12.5px] tabular-nums" aria-live="polite">
-            {i + 1} / {total}
-          </span>
           <div
-            className="hidden flex-1 items-center justify-center gap-1 sm:flex"
-            aria-hidden={total > 40}
+            className={`relative w-full select-none ${cheia ? "flex-1" : "aspect-video"}`}
+            onTouchStart={onTouchStart}
+            onTouchEnd={onTouchEnd}
           >
-            {total <= 40 &&
-              Array.from({ length: total }, (_, j) => (
-                <button
-                  key={j}
-                  type="button"
-                  aria-label={`Ir para o slide ${j + 1}`}
-                  onClick={() => ir(j)}
-                  className={`h-1.5 rounded-full transition-all ${j === i ? "w-5 bg-[#05104c]" : "w-1.5 bg-[#05104c]/20 hover:bg-[#05104c]/40"} ${cheia ? (j === i ? "!bg-white" : "!bg-white/30") : ""}`}
+            {ehFinal ? (
+              final
+            ) : (
+              <>
+                {!carregado[i] && <div className="absolute inset-0 animate-pulse bg-[#e6e8ec]" />}
+                <SlideComValores
+                  key={slides[i]}
+                  src={slides[i]}
+                  alt={`Slide ${i + 1}`}
+                  campos={valores?.[String(i)]}
+                  recorte={recortes?.[String(i)]}
+                  onCarregou={() => setCarregado((c) => ({ ...c, [i]: true }))}
                 />
-              ))}
+              </>
+            )}
+            <div className="absolute inset-y-0 left-2 flex items-center sm:left-3">
+              <button
+                type="button"
+                aria-label="Slide anterior"
+                className={botao}
+                disabled={i === 0}
+                onClick={anterior}
+              >
+                <ChevronLeft className="h-5 w-5" />
+              </button>
+            </div>
+            <div className="absolute inset-y-0 right-2 flex items-center sm:right-3">
+              <button
+                type="button"
+                aria-label="Próximo slide"
+                className={botao}
+                disabled={i === total - 1}
+                onClick={proximo}
+              >
+                <ChevronRight className="h-5 w-5" />
+              </button>
+            </div>
           </div>
-          <button
-            type="button"
-            onClick={alternarTelaCheia}
-            className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[12.5px] font-medium hover:bg-black/5"
-            aria-label={cheia ? "Sair da tela cheia" : "Tela cheia"}
+          <div
+            className={`flex items-center justify-between gap-3 px-3 py-2 ${cheia ? "text-white/80" : "border-t border-black/5 text-[#444]"}`}
           >
-            {cheia ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
-            <span className="hidden sm:inline">{cheia ? "Sair" : "Tela cheia"}</span>
-          </button>
+            <span className="text-[12.5px] tabular-nums" aria-live="polite">
+              {i + 1} / {total}
+            </span>
+            <div
+              className="hidden flex-1 items-center justify-center gap-1 sm:flex"
+              aria-hidden={total > 40}
+            >
+              {total <= 40 &&
+                Array.from({ length: total }, (_, j) => (
+                  <button
+                    key={j}
+                    type="button"
+                    aria-label={`Ir para o slide ${j + 1}`}
+                    onClick={() => ir(j)}
+                    className={`h-1.5 rounded-full transition-all ${j === i ? "w-5 bg-[#05104c]" : "w-1.5 bg-[#05104c]/20 hover:bg-[#05104c]/40"} ${cheia ? (j === i ? "!bg-white" : "!bg-white/30") : ""}`}
+                  />
+                ))}
+            </div>
+            <button
+              type="button"
+              onClick={alternarTelaCheia}
+              className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[12.5px] font-medium hover:bg-black/5"
+              aria-label={cheia ? "Sair da tela cheia" : "Tela cheia"}
+            >
+              {cheia ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
+              <span className="hidden sm:inline">{cheia ? "Sair" : "Tela cheia"}</span>
+            </button>
+          </div>
         </div>
-      </div>
-    </section>
+      </section>
+    </>
   );
 }
