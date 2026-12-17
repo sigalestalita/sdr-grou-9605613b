@@ -1,4 +1,4 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { Link, createFileRoute } from "@tanstack/react-router";
 import { MultiSelectPessoas } from "@/components/crm/multi-select-pessoas";
 import { useOpcoesAcumuladas } from "@/components/crm/use-opcoes-acumuladas";
 import { chaveDaSelecao } from "@/lib/filtro-multiplo";
@@ -148,7 +148,7 @@ function AnalisePage() {
             </div>
           )}
 
-          <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
             <Tile
               label="Valor ganho"
               valor={moeda(d.resumo.valorGanho)}
@@ -159,11 +159,6 @@ function AnalisePage() {
               label="Taxa de vitória"
               valor={d.resumo.taxaVitoria !== null ? `${d.resumo.taxaVitoria}%` : "—"}
               hint="do que foi decidido"
-            />
-            <Tile
-              label="Ciclo de venda"
-              valor={d.resumo.cicloDias !== null ? `${d.resumo.cicloDias} dias` : "—"}
-              hint="mediana, da criação ao ganho"
             />
             <Tile
               label="Em aberto"
@@ -226,6 +221,71 @@ function AnalisePage() {
           </Bloco>
 
           {/* ---------- funil ---------- */}
+          <Bloco
+            titulo={`Negócios ganhos no período (${d.vendas.length})`}
+            sub="Cada venda que entra no valor ganho, com os mesmos filtros de pessoa, funil e período."
+          >
+            {d.vendas.length === 0 ? (
+              <Vazio>Nenhuma venda registrada no período.</Vazio>
+            ) : (
+              <div className="max-h-[420px] overflow-auto">
+                <table className="w-full text-[12px]">
+                  <thead className="sticky top-0 bg-card text-left text-muted-foreground">
+                    <tr>
+                      <th className="py-1.5 pr-3 font-medium">Ganho em</th>
+                      <th className="py-1.5 pr-3 font-medium">Negócio</th>
+                      <th className="hidden py-1.5 pr-3 font-medium md:table-cell">Empresa</th>
+                      <th className="hidden py-1.5 pr-3 font-medium lg:table-cell">Funil</th>
+                      <th className="hidden py-1.5 pr-3 font-medium sm:table-cell">Executivo</th>
+                      <th className="py-1.5 text-right font-medium">Valor</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {d.vendas.map((v) => (
+                      <tr key={v.id} className="border-t">
+                        <td className="whitespace-nowrap py-1.5 pr-3 tabular-nums">
+                          {new Date(v.ganhoEm).toLocaleDateString("pt-BR", {
+                            timeZone: "America/Sao_Paulo",
+                          })}
+                        </td>
+                        <td className="py-1.5 pr-3">
+                          <Link to="/negocio/$id" params={{ id: v.id }} className="hover:underline">
+                            {v.nome}
+                          </Link>
+                        </td>
+                        <td className="hidden py-1.5 pr-3 text-muted-foreground md:table-cell">
+                          {v.empresa ?? "—"}
+                        </td>
+                        <td className="hidden py-1.5 pr-3 text-muted-foreground lg:table-cell">
+                          {v.funil ?? "—"}
+                        </td>
+                        <td className="hidden py-1.5 pr-3 text-muted-foreground sm:table-cell">
+                          {v.executivo ?? "—"}
+                        </td>
+                        <td className="whitespace-nowrap py-1.5 text-right tabular-nums">
+                          {moeda(v.valor)}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                  <tfoot>
+                    <tr className="border-t font-semibold">
+                      <td className="py-1.5 pr-3" colSpan={2}>
+                        Total
+                      </td>
+                      <td className="hidden md:table-cell" />
+                      <td className="hidden lg:table-cell" />
+                      <td className="hidden sm:table-cell" />
+                      <td className="whitespace-nowrap py-1.5 text-right tabular-nums">
+                        {moeda(d.resumo.valorGanho)}
+                      </td>
+                    </tr>
+                  </tfoot>
+                </table>
+              </div>
+            )}
+          </Bloco>
+
           <Bloco
             titulo="Onde o funil trava"
             sub={
