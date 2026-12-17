@@ -23,7 +23,7 @@ const COLUNAS: Record<string, { tabela: string; campos: string }> = {
   carteira_cs: {
     tabela: "cs_clients",
     campos:
-      "client_uid, nome_empresa, current_signal, journey_stage, cs_responsavel_id, comercial_responsavel_id, tipo_lead, tipo_servico, data_renovacao, health_score, aporte_valor",
+      "client_uid, nome_empresa, company_id, current_signal, journey_stage, cs_responsavel_id, comercial_responsavel_id, tipo_lead, tipo_servico, data_renovacao, health_score, aporte_valor",
   },
   propostas: {
     tabela: "propostas",
@@ -33,6 +33,13 @@ const COLUNAS: Record<string, { tabela: string; campos: string }> = {
 };
 
 const STATUS_NEGOCIO: Record<string, string> = { open: "Aberto", won: "Ganho", lost: "Perdido" };
+/** Ciclo de vida da empresa (companies.lifecycle), como aparece na ficha. */
+const CICLO_DE_VIDA: Record<string, string> = {
+  cliente: "Cliente",
+  inativo: "Inativo",
+  lead: "Lead",
+  oportunidade: "Oportunidade",
+};
 const mes = (v: unknown) => (v ? String(v).slice(0, 7) : "sem data");
 const ano = (v: unknown) => (v ? String(v).slice(0, 4) : "sem data");
 const txt = (v: unknown) => (v == null || v === "" ? "—" : String(v));
@@ -137,7 +144,7 @@ async function rodar(
       usados.add(d),
     );
   const precisa = (...d: string[]) => d.some((x) => usados.has(x));
-  const [pessoas, funis, etapasNeg, etapasLead, empresas] = await Promise.all([
+  const [pessoas, funis, etapasNeg, etapasLead, empresas, ciclos] = await Promise.all([
     precisa("dono", "responsavel", "responsavel_cs", "responsavel_comercial", "criado_por")
       ? nomesPorId(db, "profiles", "full_name", [
           ...ids("owner_user_id"),
@@ -155,6 +162,9 @@ async function rodar(
       ? nomesPorId(db, "stages", "name", ids("stage_id"))
       : new Map(),
     precisa("empresa") ? nomesPorId(db, "companies", "nome", ids("company_id")) : new Map(),
+    precisa("ciclo_vida")
+      ? nomesPorId(db, "companies", "lifecycle", ids("company_id"))
+      : new Map<string, string>(),
   ]);
   const pessoa = (id: unknown, original?: unknown) =>
     id ? (pessoas.get(String(id)) ?? "—") : original ? `${original} (sem usuário)` : "sem dono";
@@ -209,6 +219,12 @@ async function rodar(
         return mes(l.created_at);
       case "leads.ano_entrada":
         return ano(l.created_at);
+      case "carteira_cs.empresa":
+        return txt(l.nome_empresa);
+      case "carteira_cs.ciclo_vida": {
+        const c = l.company_id ? ciclos.get(String(l.company_id)) : null;
+        return c && c !== "—" ? (CICLO_DE_VIDA[c] ?? c) : "sem empresa";
+      }
       case "carteira_cs.sinaleira":
         return txt(l.current_signal);
       case "carteira_cs.etapa_jornada":

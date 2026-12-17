@@ -114,6 +114,8 @@ type Filters = {
   tipo: string;
   /** Uso do PDA (tag_uso): recrutamento | desenvolvimento | ambos. */
   tagUso: string;
+  /** Ciclo de vida da empresa (companies.lifecycle); "sem" = ficha sem empresa ou sem ciclo. */
+  ciclo?: string;
   ativo: "ativos" | "todos";
   /** Só a carteira do usuário logado (CS ou executivo). */
   mine: boolean;
@@ -134,6 +136,7 @@ function contarFiltros(f: Filters): number {
   if (f.tag) n += 1;
   if (f.tipo) n += 1;
   if (f.tagUso) n += 1;
+  if (f.ciclo) n += 1;
   if (f.ativo === "todos") n += 1;
   if (f.mine) n += 1;
   if (f.redWeeks) n += 1;
@@ -179,11 +182,24 @@ const SO_CLIENTES: (keyof Filters)[] = [
   "stage",
   "tag",
   "tagUso",
+  "ciclo",
   "tipo",
   "redWeeks",
   "renewalDays",
 ];
 const PAGINA = 300;
+
+const rotuloDoCiclo = (v: string | null | undefined) =>
+  CICLOS_DE_VIDA.find((c) => c.value === (v ?? "sem"))?.label ?? String(v);
+
+/** Ciclo de vida da empresa, como na ficha (companies.lifecycle). */
+const CICLOS_DE_VIDA = [
+  { value: "cliente", label: "Cliente" },
+  { value: "inativo", label: "Inativo" },
+  { value: "oportunidade", label: "Oportunidade" },
+  { value: "lead", label: "Lead" },
+  { value: "sem", label: "Sem ciclo" },
+];
 
 const COLUMNS: ColumnDef[] = [
   { key: "empresa", label: "Empresa", always: true },
@@ -197,6 +213,7 @@ const COLUMNS: ColumnDef[] = [
   { key: "alertas", label: "Alertas" },
   { key: "tags", label: "Tags" },
   { key: "tipo", label: "Tipo" },
+  { key: "ciclo", label: "Ciclo de vida" },
   { key: "aporte", label: "Aporte" },
   { key: "dono", label: "Dono na base" },
   { key: "negocios", label: "Negócios abertos" },
@@ -429,6 +446,7 @@ export function CsPage() {
     if (!ignoreSignal && f.signal && c.current_signal !== f.signal) return false;
     if (f.tipo && c.tipo_lead !== f.tipo) return false;
     if (f.tagUso && (c.tag_uso ?? "") !== f.tagUso) return false;
+    if (f.ciclo && (c.ciclo_vida ?? "sem") !== f.ciclo) return false;
     if (f.tag && !(tagsOf.get(c.client_uid) ?? []).includes(f.tag)) return false;
     if (f.stage && c.journey_stage !== f.stage) return false;
     if (f.mine && user && c.cs_responsavel_id !== user.id && c.comercial_responsavel_id !== user.id)
@@ -509,6 +527,19 @@ export function CsPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data?.clients, filters, tagsOf, historyOf, user?.id]);
 
+  // Ciclo de vida: contagem dentro dos filtros atuais (ignorando o próprio filtro de ciclo).
+  const cicloCounts = useMemo(() => {
+    const counts: Record<string, number> = {};
+    const semCiclo = { ...filters, ciclo: "" };
+    for (const c of data?.clients ?? []) {
+      if (!matches(c, semCiclo)) continue;
+      const k = c.ciclo_vida ?? "sem";
+      counts[k] = (counts[k] ?? 0) + 1;
+    }
+    return counts;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [data?.clients, filters, tagsOf, historyOf, user?.id]);
+
   const openAlerts = (data?.alerts ?? []).length;
   const avgHealth = clients.length
     ? Math.round(clients.reduce((a, c) => a + (c.health_score ?? 0), 0) / clients.length)
@@ -583,6 +614,7 @@ export function CsPage() {
           codigo: c.client_uid,
           empresa: c.nome_empresa,
           tipo: CS_CLIENT_TYPE_LABEL[c.tipo_lead] ?? c.tipo_lead,
+          ciclo_de_vida: rotuloDoCiclo(c.ciclo_vida),
           sinaleira: CS_SIGNAL_LABEL[c.current_signal ?? "sem_dado"],
           saude: c.health_score ?? 0,
           etapa: rotuloDaEtapa(c.journey_stage),
@@ -599,6 +631,7 @@ export function CsPage() {
             codigo: "",
             empresa: e.nome,
             tipo: "Sem ficha do CS",
+            ciclo_de_vida: "",
             sinaleira: "",
             saude: 0,
             etapa: "",
@@ -822,6 +855,15 @@ export function CsPage() {
                 onChange={(v) => set("tagUso", v)}
               />
               <FilterChip
+                label="Ciclo de vida"
+                value={filters.ciclo ?? ""}
+                options={CICLOS_DE_VIDA.map((c) => ({
+                  value: c.value,
+                  label: `${c.label} (${cicloCounts[c.value] ?? 0})`,
+                }))}
+                onChange={(v) => set("ciclo", v)}
+              />
+              <FilterChip
                 label="Tipo"
                 value={filters.tipo}
                 options={CS_CLIENT_TYPES.map((t) => ({ value: t, label: CS_CLIENT_TYPE_LABEL[t] }))}
@@ -912,6 +954,7 @@ export function CsPage() {
                   {show("alertas") && <th>Alertas</th>}
                   {show("tags") && <th>Tags</th>}
                   {show("tipo") && <th>Tipo</th>}
+                  {show("ciclo") && <th>Ciclo de vida</th>}
                   {show("aporte") && (
                     <SortTh label="Aporte" k="aporte" sort={sort} onSort={toggleSort} />
                   )}
@@ -971,6 +1014,7 @@ export function CsPage() {
                         {show("alertas") && vazio}
                         {show("tags") && vazio}
                         {show("tipo") && vazio}
+                        {show("ciclo") && vazio}
                         {show("aporte") && vazio}
                         {show("dono") && (
                           <td className="whitespace-nowrap">
@@ -1090,6 +1134,7 @@ export function CsPage() {
                         </td>
                       )}
                       {show("tipo") && <td>{CS_CLIENT_TYPE_LABEL[c.tipo_lead] ?? c.tipo_lead}</td>}
+                      {show("ciclo") && <td>{rotuloDoCiclo(c.ciclo_vida)}</td>}
                       {show("aporte") && (
                         <td className="metric-value whitespace-nowrap">
                           R$ {Number(c.aporte_valor ?? 0).toLocaleString("pt-BR")}

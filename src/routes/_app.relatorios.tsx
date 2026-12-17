@@ -25,6 +25,8 @@ import { Input } from "@/components/ui/input";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
   BASES,
+  MAX_DIMENSOES,
+  MAX_LINHAS,
   baseDe,
   specVazio,
   type BaseId,
@@ -290,12 +292,15 @@ function RelatoriosPage() {
                 ))}
               </select>
             </Campo>
-            {[0, 1].map((i) => (
+            {Array.from(
+              { length: Math.min(MAX_DIMENSOES, Math.max(2, spec.dimensoes.length + 1)) },
+              (_, i) => i,
+            ).map((i) => (
               <Campo key={i} rotulo={i === 0 ? "Agrupar por" : "E depois por"}>
                 <select
                   className="h-9 w-full rounded-md border bg-background px-2 text-[13px]"
                   value={spec.dimensoes[i] ?? ""}
-                  disabled={i === 1 && !spec.dimensoes[0]}
+                  disabled={i > 0 && !spec.dimensoes[i - 1]}
                   onChange={(e) => {
                     const d = [...spec.dimensoes];
                     if (e.target.value) d[i] = e.target.value;
@@ -378,6 +383,19 @@ function RelatoriosPage() {
                 onChange={(e) =>
                   spec.periodo &&
                   mudar({ periodo: { ...spec.periodo, ate: e.target.value || null } })
+                }
+              />
+            </Campo>
+            <Campo rotulo="Linhas (até 5.000)">
+              <Input
+                type="number"
+                min={1}
+                max={MAX_LINHAS}
+                value={spec.limite}
+                onChange={(e) =>
+                  mudar({
+                    limite: Math.min(MAX_LINHAS, Math.max(1, Number(e.target.value) || 1)),
+                  })
                 }
               />
             </Campo>

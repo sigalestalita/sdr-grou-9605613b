@@ -675,7 +675,7 @@ export const FERRAMENTAS_ACOES = [
     function: {
       name: "criar_relatorio",
       description:
-        "Monta, roda e salva um relatório em Relatórios. spec: {base, titulo, dimensoes (0-2 ids), metricas (1-3 ids), periodo ({campo, de, ate} AAAA-MM-DD ou null), filtros ([{campo, operador: igual|diferente|contem, valor}]), ordenar_por (id ou null), ordem (desc|asc), limite (1-500), grafico (barras|linhas|pizza|tabela)}. Devolve as primeiras linhas e o link. EXIGE confirmado: true.",
+        "Monta, roda e salva um relatório em Relatórios. spec: {base, titulo, dimensoes (0-4 ids; para lista por empresa na carteira do CS use empresa primeiro, grafico tabela e limite 5000), metricas (1-3 ids), periodo ({campo, de, ate} AAAA-MM-DD ou null), filtros ([{campo, operador: igual|diferente|contem, valor}]), ordenar_por (id ou null), ordem (desc|asc), limite (1-5000), grafico (barras|linhas|pizza|tabela)}. Devolve as primeiras linhas e o link. EXIGE confirmado: true.",
       parameters: {
         type: "object",
         properties: {

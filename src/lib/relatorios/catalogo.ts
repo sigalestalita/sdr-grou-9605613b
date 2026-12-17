@@ -83,6 +83,8 @@ export const BASES: Base[] = [
     nome: "Carteira do CS",
     descricao: "Clientes ativos do Customer Success: sinaleira, saúde, renovação e responsáveis.",
     dimensoes: [
+      { id: "empresa", nome: "Empresa" },
+      { id: "ciclo_vida", nome: "Ciclo de vida" },
       { id: "sinaleira", nome: "Sinaleira" },
       { id: "etapa_jornada", nome: "Etapa da jornada" },
       { id: "responsavel_cs", nome: "Responsável CS" },
@@ -123,10 +125,18 @@ export const BASES: Base[] = [
 
 export const baseDe = (id: string) => BASES.find((b) => b.id === id) ?? null;
 
+/*
+ * Até 4 agrupamentos e 5.000 linhas (16/12/2026, pedido da Marcela): com
+ * "Empresa" como agrupamento o relatório vira uma lista, uma linha por
+ * cliente, com executivo, CS e ciclo de vida ao lado.
+ */
+export const MAX_DIMENSOES = 4;
+export const MAX_LINHAS = 5000;
+
 export const SpecSchema = z.object({
   base: z.enum(BASES_IDS),
   titulo: z.string().max(160),
-  dimensoes: z.array(z.string()).max(2),
+  dimensoes: z.array(z.string()).max(MAX_DIMENSOES),
   metricas: z.array(z.string()).min(1).max(3),
   periodo: z
     .object({
@@ -146,7 +156,7 @@ export const SpecSchema = z.object({
     .max(6),
   ordenar_por: z.string().nullable(),
   ordem: z.enum(["desc", "asc"]),
-  limite: z.number().int().min(1).max(500),
+  limite: z.number().int().min(1).max(MAX_LINHAS),
   grafico: z.enum(["barras", "linhas", "pizza", "tabela"]),
 });
 export type Spec = z.infer<typeof SpecSchema>;
@@ -159,7 +169,7 @@ export function normalizarSpec(s: Spec): Spec {
   const dims = new Set(b.dimensoes.map((d) => d.id));
   const mets = new Set(b.metricas.map((m) => m.id));
   const datas = new Set(b.datas.map((d) => d.id));
-  const dimensoes = [...new Set(s.dimensoes.filter((d) => dims.has(d)))].slice(0, 2);
+  const dimensoes = [...new Set(s.dimensoes.filter((d) => dims.has(d)))].slice(0, MAX_DIMENSOES);
   const metricas = [...new Set(s.metricas.filter((m) => mets.has(m)))].slice(0, 3);
   const periodo =
     s.periodo && datas.has(s.periodo.campo)
