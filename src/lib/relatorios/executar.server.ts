@@ -144,28 +144,32 @@ async function rodar(
       usados.add(d),
     );
   const precisa = (...d: string[]) => d.some((x) => usados.has(x));
-  const [pessoas, funis, etapasNeg, etapasLead, empresas, ciclos] = await Promise.all([
-    precisa("dono", "responsavel", "responsavel_cs", "responsavel_comercial", "criado_por")
-      ? nomesPorId(db, "profiles", "full_name", [
-          ...ids("owner_user_id"),
-          ...ids("assigned_to"),
-          ...ids("cs_responsavel_id"),
-          ...ids("comercial_responsavel_id"),
-          ...ids("created_by"),
-        ])
-      : new Map<string, string>(),
-    precisa("funil") ? nomesPorId(db, "pipelines", "nome", ids("pipeline_id")) : new Map(),
-    spec.base === "negocios" && precisa("etapa")
-      ? nomesPorId(db, "pipeline_stages", "name", ids("stage_id"))
-      : new Map(),
-    spec.base === "leads" && precisa("etapa")
-      ? nomesPorId(db, "stages", "name", ids("stage_id"))
-      : new Map(),
-    precisa("empresa") ? nomesPorId(db, "companies", "nome", ids("company_id")) : new Map(),
-    precisa("ciclo_vida")
-      ? nomesPorId(db, "companies", "lifecycle", ids("company_id"))
-      : new Map<string, string>(),
-  ]);
+  const [pessoas, funis, etapasNeg, etapasLead, empresas, ciclos, tiposDaEmpresa] =
+    await Promise.all([
+      precisa("dono", "responsavel", "responsavel_cs", "responsavel_comercial", "criado_por")
+        ? nomesPorId(db, "profiles", "full_name", [
+            ...ids("owner_user_id"),
+            ...ids("assigned_to"),
+            ...ids("cs_responsavel_id"),
+            ...ids("comercial_responsavel_id"),
+            ...ids("created_by"),
+          ])
+        : new Map<string, string>(),
+      precisa("funil") ? nomesPorId(db, "pipelines", "nome", ids("pipeline_id")) : new Map(),
+      spec.base === "negocios" && precisa("etapa")
+        ? nomesPorId(db, "pipeline_stages", "name", ids("stage_id"))
+        : new Map(),
+      spec.base === "leads" && precisa("etapa")
+        ? nomesPorId(db, "stages", "name", ids("stage_id"))
+        : new Map(),
+      precisa("empresa") ? nomesPorId(db, "companies", "nome", ids("company_id")) : new Map(),
+      precisa("ciclo_vida")
+        ? nomesPorId(db, "companies", "lifecycle", ids("company_id"))
+        : new Map<string, string>(),
+      spec.base === "carteira_cs" && precisa("tipo_lead")
+        ? nomesPorId(db, "companies", "tipo_lead", ids("company_id"))
+        : new Map<string, string>(),
+    ]);
   const pessoa = (id: unknown, original?: unknown) =>
     id ? (pessoas.get(String(id)) ?? "—") : original ? `${original} (sem usuário)` : "sem dono";
 
@@ -233,8 +237,12 @@ async function rodar(
         return pessoa(l.cs_responsavel_id);
       case "carteira_cs.responsavel_comercial":
         return pessoa(l.comercial_responsavel_id);
-      case "carteira_cs.tipo_lead":
-        return txt(l.tipo_lead);
+      case "carteira_cs.tipo_lead": {
+        // Vale o tipo da empresa quando ela é consultoria ou pessoa física (a ficha
+        // ficou "empresa" em muitas delas), como no Kanban e na lista de Empresas.
+        const t = l.company_id ? tiposDaEmpresa.get(String(l.company_id)) : null;
+        return txt(t === "consultoria" || t === "pessoa_fisica" ? t : l.tipo_lead);
+      }
       case "carteira_cs.tipo_servico":
         return txt(l.tipo_servico);
       case "carteira_cs.mes_renovacao":
