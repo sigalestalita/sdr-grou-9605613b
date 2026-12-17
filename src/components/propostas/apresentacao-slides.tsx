@@ -125,11 +125,15 @@ export function ApresentacaoSlides({
     <>
       {imprimir && (
         <div className="hidden print:block" data-impressao-slides>
-          <style>{"@page { size: A4 landscape; margin: 0; }"}</style>
+          <style>
+            {
+              "@page { size: A4 landscape; margin: 0; } @media print { html, body { background: #fff !important; } }"
+            }
+          </style>
           {slides.map((src, j) => (
             <div
               key={`imp-${j}`}
-              className="relative aspect-video w-full overflow-hidden bg-white [break-after:page] [break-inside:avoid]"
+              className={`relative aspect-video w-full overflow-hidden bg-white [break-inside:avoid] ${j < slides.length - 1 || final ? "[break-after:page]" : ""}`}
             >
               <SlideComValores
                 src={src}
