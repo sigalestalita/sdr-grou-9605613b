@@ -866,11 +866,7 @@ export function CsPage() {
               <FilterChip
                 label="Tipo"
                 value={filters.tipo}
-                // Consultoria não aparece nesta lista: fica na tela Consultorias.
-                options={CS_CLIENT_TYPES.filter((t) => t !== "consultoria").map((t) => ({
-                  value: t,
-                  label: CS_CLIENT_TYPE_LABEL[t],
-                }))}
+                options={CS_CLIENT_TYPES.map((t) => ({ value: t, label: CS_CLIENT_TYPE_LABEL[t] }))}
                 onChange={(v) => set("tipo", v)}
               />
               <FilterChip
