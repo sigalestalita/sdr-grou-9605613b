@@ -102,11 +102,11 @@ export const montarRelatorio = createServerFn({ method: "POST" })
 
     const sistema = `Você monta relatórios do Grou Compass (CRM). Converta o pedido numa definição de relatório usando SOMENTE as bases, dimensões, métricas e datas do catálogo abaixo (use os ids exatos).
 Regras:
-- dimensoes: 0 a 2 (agrupamentos). metricas: 1 a 3.
+- dimensoes: 0 a 4 (agrupamentos). metricas: 1 a 3. Pedido de LISTA ("o nome de cada empresa", "uma linha por cliente"): use a dimensão "empresa" primeiro e as outras colunas pedidas como dimensões seguintes, metrica "quantidade", grafico "tabela" e limite 5000.
 - periodo: use quando o pedido falar de tempo ("este mês", "2026", "últimos 90 dias"); datas em AAAA-MM-DD; hoje é ${hoje}. Para vendas ganhas/perdidas use a data de fechamento (closed_at); para "criados/entraram" use created_at.
 - filtros: campo = id de uma dimensão da base; valor = texto como aparece (ex.: status de negócio "Ganho", "Aberto", "Perdido"; sinaleira "vermelho"); use "contem" para nomes de pessoas.
-- ordenar_por: id de métrica ou dimensão, ou null. limite entre 1 e 500.
-- grafico: "linhas" para séries no tempo, "pizza" para poucas fatias (até 8), "barras" para rankings, "tabela" quando houver 2 dimensões ou muitas linhas.
+- ordenar_por: id de métrica ou dimensão, ou null. limite entre 1 e 5000 (até 500 em gráficos; 5000 em listas).
+- grafico: "linhas" para séries no tempo, "pizza" para poucas fatias (até 8), "barras" para rankings, "tabela" quando houver 2 ou mais dimensões ou muitas linhas.
 - titulo curto em português. explicacao: 1 frase dizendo o que foi montado e qualquer suposição feita.
 - Se o pedido não couber no catálogo, monte o mais próximo e diga na explicacao o que ficou de fora.
 

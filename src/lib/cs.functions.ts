@@ -91,8 +91,30 @@ export const listCsBoard = createServerFn({ method: "GET" })
       getJourneyConfigDb(supabase),
     ]);
 
+    // Ciclo de vida da empresa de cada ficha (filtro "Ciclo de vida" da tela
+    // de Empresas, pedido da Marcela em 17/12/2026).
+    const companyIds = [
+      ...new Set(
+        (clients as Array<{ company_id?: string | null }>)
+          .map((c) => c.company_id)
+          .filter((v): v is string => !!v),
+      ),
+    ];
+    const cicloDaEmpresa = new Map<string, string>();
+    for (let i = 0; i < companyIds.length; i += 200) {
+      const { data: emp } = await supabase
+        .from("companies")
+        .select("id, lifecycle")
+        .in("id", companyIds.slice(i, i + 200));
+      for (const e of (emp ?? []) as Array<{ id: string; lifecycle: string | null }>)
+        if (e.lifecycle) cicloDaEmpresa.set(e.id, e.lifecycle);
+    }
+
     return {
-      clients,
+      clients: clients.map((c) => {
+        const id = (c as { company_id?: string | null }).company_id;
+        return { ...c, ciclo_vida: (id && cicloDaEmpresa.get(id)) || null };
+      }),
       snapshots,
       alerts,
       tags,

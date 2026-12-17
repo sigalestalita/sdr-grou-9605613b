@@ -29,4 +29,18 @@ describe("normalizarSpec", () => {
     expect(s.metricas).toEqual(["quantidade"]);
     expect(s.periodo).toEqual({ campo: "created_at", de: null, ate: "2026-03-31" });
   });
+  it("aceita até 4 agrupamentos e lista por empresa na carteira do CS", () => {
+    const s = normalizarSpec({
+      ...specVazio("carteira_cs"),
+      dimensoes: ["empresa", "responsavel_comercial", "responsavel_cs", "ciclo_vida", "sinaleira"],
+      limite: 5000,
+    });
+    expect(s.dimensoes).toEqual([
+      "empresa",
+      "responsavel_comercial",
+      "responsavel_cs",
+      "ciclo_vida",
+    ]);
+    expect(s.limite).toBe(5000);
+  });
 });
