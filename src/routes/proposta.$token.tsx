@@ -107,7 +107,7 @@ function PropostaPublica() {
   useEffect(() => {
     if (imprimir && d?.encontrada && !jaImprimiu.current) {
       jaImprimiu.current = true;
-      setTimeout(() => window.print(), 400);
+      setTimeout(() => void imprimirQuandoPronto(), 400);
     }
   }, [imprimir, d]);
 
@@ -137,7 +137,7 @@ function PropostaPublica() {
           </p>
           <button
             type="button"
-            onClick={() => window.print()}
+            onClick={() => void imprimirQuandoPronto()}
             className="inline-flex items-center gap-1.5 rounded-full border border-[#05104c]/20 px-4 py-1.5 text-[13px] font-medium text-[#05104c] hover:bg-[#05104c]/5"
           >
             <Download className="h-4 w-4" /> Baixar PDF
@@ -166,6 +166,7 @@ function PropostaPublica() {
             valores={d.conteudo.apresentacao?.valores}
             recortes={d.conteudo.apresentacao?.recortes}
             onSlide={viuSlide}
+            imprimir={!!d.conteudo.soApresentacao}
             final={
               d.conteudo.soApresentacao && (d.conteudo.itens ?? []).length > 0 ? (
                 <SlideDeInvestimento c={d.conteudo} />
@@ -397,4 +398,29 @@ function Aviso({ titulo, texto }: { titulo: string; texto: string }) {
       </div>
     </div>
   );
+}
+
+/**
+ * Imprime (Baixar PDF) só depois que as imagens dos slides da impressão
+ * carregaram — ou em até 10 s, para não travar o botão.
+ */
+async function imprimirQuandoPronto() {
+  const imgs = Array.from(
+    document.querySelectorAll<HTMLImageElement>("[data-impressao-slides] img"),
+  ).filter((img) => !img.complete);
+  if (imgs.length > 0) {
+    await Promise.race([
+      Promise.all(
+        imgs.map(
+          (img) =>
+            new Promise<void>((ok) => {
+              img.addEventListener("load", () => ok(), { once: true });
+              img.addEventListener("error", () => ok(), { once: true });
+            }),
+        ),
+      ),
+      new Promise<void>((ok) => setTimeout(ok, 10000)),
+    ]);
+  }
+  window.print();
 }
