@@ -939,11 +939,50 @@ export const getComercialAnalise = createServerFn({ method: "GET" })
     const ganhos = negocios.filter((n) => n.ganho_em);
     const valorGanho = ganhos.reduce((a, n) => a + Number(n.amount ?? 0), 0);
 
+    // ---- lista das vendas do período (mesmo filtro de pessoa e funil) ----
+    const linhaDe = new Map((linhas ?? []).map((r) => [String(r.id), r]));
+    const idsEmpresa = [
+      ...new Set(
+        ganhos
+          .map((n) => linhaDe.get(n.id)?.company_id as string | null | undefined)
+          .filter((x): x is string => !!x),
+      ),
+    ];
+    const nomeEmpresa = new Map<string, string>();
+    for (let i = 0; i < idsEmpresa.length; i += 200) {
+      const { data: emp } = await supabase
+        .from("companies")
+        .select("id, nome")
+        .in("id", idsEmpresa.slice(i, i + 200));
+      for (const e of (emp ?? []) as Array<{ id: string; nome: string | null }>)
+        nomeEmpresa.set(e.id, e.nome ?? "");
+    }
+    const nomeFunil = new Map(
+      ((pipelinesRaw ?? []) as Array<{ id: string; nome: string }>).map((p) => [p.id, p.nome]),
+    );
+    const vendas = ganhos
+      .map((n) => {
+        const r = linhaDe.get(n.id);
+        const companyId = (r?.company_id as string | null | undefined) ?? null;
+        const pipelineId = pipelineDe.get(n.id) ?? null;
+        return {
+          id: n.id,
+          nome: String(r?.nome ?? "Negócio"),
+          empresa: companyId ? (nomeEmpresa.get(companyId) ?? null) : null,
+          funil: pipelineId ? (nomeFunil.get(pipelineId) ?? null) : null,
+          executivo: n.executivo_user_id ? (nomeDe.get(n.executivo_user_id) ?? null) : null,
+          valor: Number(n.amount ?? 0),
+          ganhoEm: n.ganho_em as string,
+        };
+      })
+      .sort((a, b) => a.ganhoEm.localeCompare(b.ganhoEm));
+
     return {
       isManager: !!isManager,
       temColunasNovas,
       pipelines: (pipelinesRaw ?? []) as Array<{ id: string; nome: string }>,
       executivos: [...porPessoa.keys()].map((id) => ({ id, nome: nomeDe.get(id) ?? id })),
+      vendas,
       resumo: {
         valorGanho,
         quantidade: ganhos.length,

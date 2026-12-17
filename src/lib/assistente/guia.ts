@@ -326,7 +326,7 @@ export const TELAS: TelaDoGuia[] = [
     rota: "/comercial-analise",
     nome: "Análise comercial",
     area: "BI",
-    texto: `Como as vendas evoluem, onde o funil trava, de onde vem o que fecha e por que se perde. Filtre por pessoa ("Todo o time"), funil e período (6, 12 ou 24 meses). Mostra valor ganho, ticket médio, taxa de vitória, ciclo de venda, em aberto e perdas.`,
+    texto: `Como as vendas evoluem, onde o funil trava, de onde vem o que fecha e por que se perde. Filtre por pessoa ("Todo o time"), funil e período (6, 12 ou 24 meses). Mostra valor ganho, ticket médio, taxa de vitória, em aberto e perdas.`,
   },
   {
     rota: "/cs-dashboard",
