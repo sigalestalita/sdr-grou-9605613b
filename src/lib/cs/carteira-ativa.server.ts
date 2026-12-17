@@ -125,9 +125,9 @@ export const ehCooperativa = (nome: string | null | undefined) =>
   /sicredi|ailos|unicred|cresol|sicoob|viacredi/i.test(nome ?? "");
 
 /**
- * Sem base no PDA (sem login na ficha e sem leitura na Sinaleira) e sem
- * nenhuma venda ganha com valor no CRM: não é cliente ativo do CS (17/12/2026,
- * limpeza pedida pela Marcela). Cooperativas ficam (base do grupo).
+ * Sem base no PDA (nenhuma leitura na Sinaleira, mesmo com login escrito na
+ * ficha) e sem nenhuma venda ganha com valor no CRM: não é cliente ativo do CS
+ * (17/12/2026, limpeza pedida pela Marcela). Cooperativas ficam (base do grupo).
  */
 export function semBaseESemVenda(d: {
   temBasePda: boolean;
@@ -257,16 +257,16 @@ export async function carteiraDoCs(
     );
     vendasPorUid.set(uid, atual);
   }
-  for (const uid of leituras.keys()) comBasePda.add(uid);
   for (const uid of unicos)
     if (
       semBaseESemVenda({
-        temBasePda: comBasePda.has(uid),
+        temBasePda: leituras.has(uid),
         temVenda: vendasPorUid.has(uid),
         nome: nomeDaFicha.get(uid),
       })
     )
       fora.add(uid);
+  for (const uid of leituras.keys()) comBasePda.add(uid);
   for (const [uid, v] of vendasPorUid)
     if (foraPorProduto(v.itens, comBasePda.has(uid))) fora.add(uid);
 
