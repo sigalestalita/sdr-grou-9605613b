@@ -212,8 +212,12 @@ export function recortarSlide(
     faixa(l.de, l.ate, y, true);
     y += l.ate - l.de;
   });
-  faixa(ultima.ate, 100, y, false);
-  y += 100 - ultima.ate;
+  // A barra da linha na imagem passa um pouco do campo do valor: o resto do
+  // slide começa um pouco abaixo da última linha, senão sobra um fio dela.
+  const passo = ultima.ate - ultima.de;
+  const fimDaTabela = Math.min(100, ultima.ate + passo * 0.35);
+  faixa(fimDaTabela, 100, y, false);
+  y += 100 - fimDaTabela;
   enche(100 - BORDA, y, Math.max(0, 100 - y));
 
   const linhaDo = (c: CampoDeValor) =>
