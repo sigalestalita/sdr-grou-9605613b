@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, Maximize2, Minimize2 } from "lucide-react";
 import type { CampoDeValor } from "@/lib/propostas/render";
 import { SlideComValores } from "@/components/propostas/slide-com-valores";
+import type { RecorteDoSlide } from "@/lib/propostas/recorte-slide";
 
 /**
  * Visualizador da apresentação da proposta: cartão 16:9, anterior/próximo,
@@ -12,6 +13,7 @@ export function ApresentacaoSlides({
   titulo,
   slides,
   valores,
+  recortes,
   onSlide,
   final,
 }: {
@@ -21,6 +23,8 @@ export function ApresentacaoSlides({
   final?: React.ReactNode;
   /** Valores da proposta escritos sobre os slides de preço (índice → campos). */
   valores?: Record<string, CampoDeValor[]>;
+  /** Linhas e colunas escondidas nos slides de preço (índice → recorte). */
+  recortes?: Record<string, RecorteDoSlide>;
   onSlide?: (n: number) => void;
 }) {
   const total = slides.length + (final ? 1 : 0);
@@ -140,6 +144,7 @@ export function ApresentacaoSlides({
                 src={slides[i]}
                 alt={`Slide ${i + 1}`}
                 campos={valores?.[String(i)]}
+                recorte={recortes?.[String(i)]}
                 onCarregou={() => setCarregado((c) => ({ ...c, [i]: true }))}
               />
             </>

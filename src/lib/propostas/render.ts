@@ -91,6 +91,8 @@ export type Apresentacao = {
   fonte?: string;
   /** Valores por slide (índice na lista, em texto): o que o comercial edita na proposta. */
   valores?: Record<string, CampoDeValor[]>;
+  /** Linhas e colunas da tabela escondidas em cada slide de preço (ver recorte-slide.ts). */
+  recortes?: Record<string, { linhas: number[]; colunas: number[] }>;
 };
 
 export type ConteudoProposta = {

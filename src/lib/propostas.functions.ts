@@ -1203,6 +1203,15 @@ const apresentacaoZ = z.object({
     .max(120),
   fonte: z.string().trim().max(500).optional(),
   valores: valoresDosSlidesZ.optional(),
+  recortes: z
+    .record(
+      z.string().regex(/^\d{1,3}$/),
+      z.object({
+        linhas: z.array(z.number().int().min(0).max(200)).max(200),
+        colunas: z.array(z.number().int().min(0).max(50)).max(50),
+      }),
+    )
+    .optional(),
 });
 
 async function rascunhoParaEditar(db: SupabaseClient, id: string) {
