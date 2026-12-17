@@ -11,7 +11,10 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { trocarResponsavel, type TrocaDeResponsavel } from "@/lib/empresa/trocar-responsavel.functions";
+import {
+  trocarResponsavel,
+  type TrocaDeResponsavel,
+} from "@/lib/empresa/trocar-responsavel.functions";
 import {
   ROTULO_CAMPO,
   rotuloResponsavel,
@@ -99,7 +102,9 @@ export function Kpi({
       <div className="min-w-0">
         <p className="section-label">{rotulo}</p>
         <p className="mt-1 truncate text-xl font-semibold tracking-tight">{valor}</p>
-        {detalhe ? <p className="mt-0.5 truncate text-[12px] text-muted-foreground">{detalhe}</p> : null}
+        {detalhe ? (
+          <p className="mt-0.5 truncate text-[12px] text-muted-foreground">{detalhe}</p>
+        ) : null}
       </div>
     </div>
   );
@@ -121,6 +126,7 @@ export function SelResponsavel({
   rd,
   pessoas,
   vazio,
+  nota,
   disabled,
   onChange,
 }: {
@@ -128,6 +134,8 @@ export function SelResponsavel({
   rd?: string | null;
   pessoas: PessoaOpcao[];
   vazio?: string;
+  /** Troca a linha "No RD: …". Vazio esconde a linha. */
+  nota?: string;
   disabled?: boolean;
   onChange: (id: string | null) => void;
 }) {
@@ -152,7 +160,11 @@ export function SelResponsavel({
           </option>
         ))}
       </select>
-      <p className="mt-0.5 text-[11px] text-muted-foreground">{rotulo.rd}</p>
+      {nota === undefined ? (
+        <p className="mt-0.5 text-[11px] text-muted-foreground">{rotulo.rd}</p>
+      ) : nota ? (
+        <p className="mt-0.5 text-[11px] text-muted-foreground">{nota}</p>
+      ) : null}
     </div>
   );
 }
@@ -262,8 +274,7 @@ export function TransferirTudoDialog({
                 checked={marcados[chave(a)] !== false}
                 onChange={(e) => setMarcados((m) => ({ ...m, [chave(a)]: e.target.checked }))}
               />
-              {a.rotulo}{" "}
-              <span className="text-muted-foreground">({a.ids.length})</span>
+              {a.rotulo} <span className="text-muted-foreground">({a.ids.length})</span>
             </label>
           ))}
         </div>
@@ -301,9 +312,9 @@ export function TransferirTudoDialog({
 export function NotaRd() {
   return (
     <p className="text-[12px] leading-relaxed text-muted-foreground">
-      Cada contato, negócio e empresa pode ter o responsável trocado direto na linha. O dono original
-      que veio do RD fica em “No RD” e não é editado. Para trocar vários de uma vez, use Transferir
-      carteira.
+      Cada contato, negócio e empresa pode ter o responsável trocado direto na linha. O dono
+      original que veio do RD fica em “No RD” e não é editado. Para trocar vários de uma vez, use
+      Transferir carteira.
     </p>
   );
 }
