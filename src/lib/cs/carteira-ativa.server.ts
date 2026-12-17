@@ -104,6 +104,39 @@ async function vendasGanhas(supabase: SupabaseClient, companyIds: string[]) {
  * carteira do CS. Com base no PDA fica (cooperativa que usa a base do grupo e
  * só comprou capacitação na própria empresa, por exemplo).
  */
+/**
+ * Conta PDA vencida (17/12/2026, limpeza pedida pela Marcela): a data de
+ * expiração da conta na leitura mais recente da Sinaleira que traz essa data
+ * já passou. 2100 = sem prazo. Sem data: não conta.
+ */
+export function contaPdaVencida(
+  leituras: Array<{ week_start: string; expConta?: string | null }>,
+  hoje: string,
+): boolean {
+  const ultima = [...leituras]
+    .filter((l) => dataDaPlanilha(l.expConta ?? null))
+    .sort((a, b) => b.week_start.localeCompare(a.week_start))[0];
+  const exp = ultima ? dataDaPlanilha(ultima.expConta ?? null) : null;
+  return Boolean(exp && exp < hoje);
+}
+
+/** Cooperativas usam a base do grupo no PDA: a ficha da unidade pode não ter leitura própria. */
+export const ehCooperativa = (nome: string | null | undefined) =>
+  /sicredi|ailos|unicred|cresol|sicoob|viacredi/i.test(nome ?? "");
+
+/**
+ * Sem base no PDA (sem login na ficha e sem leitura na Sinaleira) e sem
+ * nenhuma venda ganha com valor no CRM: não é cliente ativo do CS (17/12/2026,
+ * limpeza pedida pela Marcela). Cooperativas ficam (base do grupo).
+ */
+export function semBaseESemVenda(d: {
+  temBasePda: boolean;
+  temVenda: boolean;
+  nome: string | null | undefined;
+}): boolean {
+  return !d.temBasePda && !d.temVenda && !ehCooperativa(d.nome);
+}
+
 export function foraPorProduto(vendas: string[][], temBasePda: boolean): boolean {
   return !temBasePda && soComprouForaDoCs(vendas);
 }
@@ -128,7 +161,11 @@ export async function carteiraDoCs(
   const porTipo = new Set<string>();
   // Tem base no PDA: login na ficha ou alguma leitura da Sinaleira.
   const comBasePda = new Set<string>();
-  const leituras = new Map<string, Array<{ week_start: string; exp: string | null }>>();
+  const leituras = new Map<
+    string,
+    Array<{ week_start: string; exp: string | null; expConta: string | null }>
+  >();
+  const nomeDaFicha = new Map<string, string | null>();
   const unicos = [...new Set(uids.filter(Boolean))];
   for (let i = 0; i < unicos.length; i += 200) {
     const lote = unicos.slice(i, i + 200);
@@ -139,12 +176,17 @@ export async function carteiraDoCs(
         .select("id, uid, lifecycle, lifecycle_manual, tipo_lead")
         .in("uid", lote)
         .is("absorvido_por", null),
-      supabase.from("cs_clients").select("client_uid, tipo_lead, login_pda").in("client_uid", lote),
+      supabase
+        .from("cs_clients")
+        .select("client_uid, nome_empresa, tipo_lead, login_pda")
+        .in("client_uid", lote),
       ...[0, 40, 80, 120, 160].map((j) =>
         lote.length > j
           ? supabase
               .from("cs_signal_snapshots")
-              .select("client_uid, week_start, exp:metadata->>data_expiracao_creditos")
+              .select(
+                "client_uid, week_start, exp:metadata->>data_expiracao_creditos, expConta:metadata->>data_expiracao_conta",
+              )
               .in("client_uid", lote.slice(j, j + 40))
               .order("week_start", { ascending: false })
               .range(0, 999)
@@ -155,9 +197,11 @@ export async function carteiraDoCs(
     if (fichas.error) throw new Error(fichas.error.message);
     for (const f of (fichas.data ?? []) as Array<{
       client_uid: string;
+      nome_empresa: string | null;
       tipo_lead: string | null;
       login_pda: string | null;
     }>) {
+      nomeDaFicha.set(f.client_uid, f.nome_empresa);
       if (tipoForaDaCarteira(f.tipo_lead)) porTipo.add(f.client_uid);
       if ((f.login_pda ?? "").trim()) comBasePda.add(f.client_uid);
     }
@@ -181,15 +225,17 @@ export async function carteiraDoCs(
       client_uid: string;
       week_start: string;
       exp: string | null;
+      expConta: string | null;
     }>) {
       const lista = leituras.get(s.client_uid) ?? [];
-      lista.push({ week_start: s.week_start, exp: s.exp });
+      lista.push({ week_start: s.week_start, exp: s.exp, expConta: s.expConta });
       leituras.set(s.client_uid, lista);
     }
   }
   // Mesmo código em mais de uma empresa: basta uma ser cliente.
   for (const uid of cliente) fora.delete(uid);
-  for (const [uid, lista] of leituras) if (renovacaoVencida(lista, hoje)) fora.add(uid);
+  for (const [uid, lista] of leituras)
+    if (renovacaoVencida(lista, hoje) || contaPdaVencida(lista, hoje)) fora.add(uid);
 
   // Vendas ganhas com valor: a data da última e os itens de cada uma.
   const vendasPorUid = new Map<string, { ultima: string | null; itens: string[][] }>();
@@ -212,6 +258,15 @@ export async function carteiraDoCs(
     vendasPorUid.set(uid, atual);
   }
   for (const uid of leituras.keys()) comBasePda.add(uid);
+  for (const uid of unicos)
+    if (
+      semBaseESemVenda({
+        temBasePda: comBasePda.has(uid),
+        temVenda: vendasPorUid.has(uid),
+        nome: nomeDaFicha.get(uid),
+      })
+    )
+      fora.add(uid);
   for (const [uid, v] of vendasPorUid)
     if (foraPorProduto(v.itens, comBasePda.has(uid))) fora.add(uid);
 

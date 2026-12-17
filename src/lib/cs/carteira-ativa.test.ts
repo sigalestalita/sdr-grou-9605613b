@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
   cicloForaDaCarteira,
+  contaPdaVencida,
   foraPorProduto,
+  semBaseESemVenda,
   renovacaoVencida,
   tipoForaDaCarteira,
 } from "./carteira-ativa.server";
@@ -71,5 +73,38 @@ describe("foraPorProduto", () => {
   it("mantém quem comprou licença ou não tem venda nenhuma", () => {
     expect(foraPorProduto([["DG CRÉDITOS"], ["Licença PDA 30"]], false)).toBe(false);
     expect(foraPorProduto([], false)).toBe(false);
+  });
+});
+
+describe("contaPdaVencida", () => {
+  it("vale a data da conta na leitura mais recente que traz a data", () => {
+    const leituras = [
+      { week_start: "2026-11-30", expConta: null },
+      { week_start: "2026-11-23", expConta: "10/11/2026" },
+      { week_start: "2026-01-05", expConta: "10/01/2027" },
+    ];
+    expect(contaPdaVencida(leituras, "2026-12-17")).toBe(true);
+    expect(
+      contaPdaVencida([{ week_start: "2026-11-30", expConta: "01/01/2100" }], "2026-12-17"),
+    ).toBe(false);
+    expect(contaPdaVencida([{ week_start: "2026-11-30" }], "2026-12-17")).toBe(false);
+  });
+});
+
+describe("semBaseESemVenda", () => {
+  it("sai quem não tem base no PDA nem venda com valor", () => {
+    expect(semBaseESemVenda({ temBasePda: false, temVenda: false, nome: "Real Cestas" })).toBe(
+      true,
+    );
+  });
+  it("fica quem tem base no PDA ou alguma venda", () => {
+    expect(semBaseESemVenda({ temBasePda: true, temVenda: false, nome: "Ambev SP" })).toBe(false);
+    expect(semBaseESemVenda({ temBasePda: false, temVenda: true, nome: "Kepler Weber" })).toBe(
+      false,
+    );
+  });
+  it("cooperativa fica mesmo sem base própria (usa a do grupo)", () => {
+    for (const nome of ["Sicredi Araxingu - 0806", "Credifoz - Sistema Ailos", "Unicred Premium"])
+      expect(semBaseESemVenda({ temBasePda: false, temVenda: false, nome })).toBe(false);
   });
 });
