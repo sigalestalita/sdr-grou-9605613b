@@ -54,15 +54,11 @@ export const listCsBoard = createServerFn({ method: "GET" })
       masterclass,
       journey,
     ] = await Promise.all([
-      // Consultoria não entra aqui: ela só é acompanhada na aba própria, onde
-      // o que importa é a renovação, não a sinaleira.
+      // Consultorias entram (17/12/2026, pedido da Marcela): o filtro Tipo separa
+      // empresa, consultoria e pessoa física. A visão "Carteira CS" já filtra
+      // só empresa; o acompanhamento da renovação delas segue na tela Consultorias.
       fetchAllRows((f, t) =>
-        supabase
-          .from("cs_clients")
-          .select("*")
-          .neq("tipo_lead", "consultoria")
-          .order("nome_empresa")
-          .range(f, t),
+        supabase.from("cs_clients").select("*").order("nome_empresa").range(f, t),
       ),
       fetchAllRows((f, t) =>
         supabase
@@ -121,8 +117,7 @@ export const listCsBoard = createServerFn({ method: "GET" })
      * Tipo efetivo (17/12/2026, pedido da Marcela): muitas fichas dizem
      * "empresa" mas a empresa é consultoria ou pessoa física (560 só na
      * carteira da Mariana). Vale o da empresa nesses dois casos, como no
-     * Kanban (tipoEfetivo em cs-cadence.functions.ts). Consultoria sai daqui:
-     * é acompanhada na tela Consultorias.
+     * Kanban (tipoEfetivo em cs-cadence.functions.ts).
      */
     const comTipo = clients.map((c) => {
       const id = (c as { company_id?: string | null }).company_id;
@@ -134,7 +129,7 @@ export const listCsBoard = createServerFn({ method: "GET" })
     });
 
     return {
-      clients: comTipo.filter((c) => c.tipo_efetivo !== "consultoria"),
+      clients: comTipo,
       snapshots,
       alerts,
       tags,
