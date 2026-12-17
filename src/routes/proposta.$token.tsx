@@ -164,6 +164,7 @@ function PropostaPublica() {
             titulo={d.conteudo.apresentacao?.titulo ?? ""}
             slides={slides}
             valores={d.conteudo.apresentacao?.valores}
+            recortes={d.conteudo.apresentacao?.recortes}
             onSlide={viuSlide}
             final={
               d.conteudo.soApresentacao && (d.conteudo.itens ?? []).length > 0 ? (

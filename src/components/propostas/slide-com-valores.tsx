@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { CampoDeValor } from "@/lib/propostas/render";
 import { corLegivel, type Rgb } from "@/lib/propostas/cor-legivel";
+import { recortarSlide, type RecorteDoSlide } from "@/lib/propostas/recorte-slide";
 
 /*
  * Slide da apresentação com os valores da proposta por cima.
@@ -84,12 +85,15 @@ export function SlideComValores({
   src,
   alt,
   campos,
+  recorte,
   onEditar,
   onCarregou,
 }: {
   src: string;
   alt: string;
   campos?: CampoDeValor[];
+  /** Linhas e colunas da tabela escondidas: o slide é remontado sem elas. */
+  recorte?: RecorteDoSlide | null;
   onEditar?: (indice: number, texto: string) => void;
   onCarregou?: () => void;
 }) {
@@ -98,6 +102,7 @@ export function SlideComValores({
   const temCampos = !!campos?.length;
   useFontesDosSlides(temCampos);
   const fundos = useFundosDosCampos(src, campos);
+  const recortado = useMemo(() => recortarSlide(campos, recorte), [campos, recorte]);
   useEffect(() => {
     const el = caixa.current;
     if (!el || !temCampos) return;
@@ -113,21 +118,56 @@ export function SlideComValores({
         className="relative"
         style={{ width: "min(100cqw, calc(100cqh * 16 / 9))", aspectRatio: "16 / 9" }}
       >
-        <img
-          src={src}
-          alt={alt}
-          draggable={false}
-          onLoad={onCarregou}
-          className="absolute inset-0 h-full w-full object-contain"
-        />
+        {recortado ? (
+          // Slide remontado em faixas da mesma imagem, sem as linhas/colunas escondidas.
+          <div role="img" aria-label={alt} className="absolute inset-0 overflow-hidden">
+            {recortado.pecas.map((p, k) => (
+              <div
+                key={k}
+                className="absolute overflow-hidden"
+                style={{
+                  left: `${p.para.x}%`,
+                  top: `${p.para.y}%`,
+                  // Um fio a mais em cada peça: sem risco entre duas faixas.
+                  width: `calc(${p.para.w}% + 1px)`,
+                  height: `calc(${p.para.h}% + 1px)`,
+                }}
+              >
+                <img
+                  src={src}
+                  alt=""
+                  draggable={false}
+                  onLoad={k === 0 ? onCarregou : undefined}
+                  className="absolute max-w-none"
+                  style={{
+                    width: `${10000 / p.de.w}%`,
+                    height: `${10000 / p.de.h}%`,
+                    left: `${(-p.de.x / p.de.w) * 100}%`,
+                    top: `${(-p.de.y / p.de.h) * 100}%`,
+                  }}
+                />
+              </div>
+            ))}
+          </div>
+        ) : (
+          <img
+            src={src}
+            alt={alt}
+            draggable={false}
+            onLoad={onCarregou}
+            className="absolute inset-0 h-full w-full object-contain"
+          />
+        )}
         {temCampos &&
           largura > 0 &&
           campos!.map((c, i) => {
+            const pos = recortado ? recortado.campos[i] : c;
+            if (!pos) return null;
             const estilo: React.CSSProperties = {
-              left: `${c.x}%`,
-              top: `${c.y}%`,
-              minWidth: `${c.w}%`,
-              height: `${c.h}%`,
+              left: `${pos.x}%`,
+              top: `${pos.y}%`,
+              minWidth: `${pos.w}%`,
+              height: `${pos.h}%`,
               fontSize: `${(c.fonte * largura) / 100}px`,
               fontWeight: c.peso,
               // A cor do site, a não ser que o fundo da imagem ali não deixe ler.
