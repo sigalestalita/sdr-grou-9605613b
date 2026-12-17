@@ -99,6 +99,33 @@ async function vendasGanhas(supabase: SupabaseClient, companyIds: string[]) {
   return partes.flat();
 }
 
+/** Última renovação perdida de cada empresa (negócio perdido com "renova" no nome). */
+async function renovacoesPerdidas(supabase: SupabaseClient, companyIds: string[]) {
+  const ultima = new Map<string, string>();
+  for (let i = 0; i < companyIds.length; i += 200) {
+    const { data, error } = await supabase
+      .from("deals")
+      .select("company_id, closed_at, closed_at_original")
+      .in("company_id", companyIds.slice(i, i + 200))
+      .eq("status", "lost")
+      .ilike("nome", "%renova%")
+      .is("arquivado_em", null)
+      .range(0, 999);
+    if (error) throw new Error(error.message);
+    for (const d of (data ?? []) as Array<{
+      company_id: string;
+      closed_at: string | null;
+      closed_at_original: string | null;
+    }>) {
+      const dia = (d.closed_at_original ?? d.closed_at ?? "").slice(0, 10);
+      if (!dia) continue;
+      const antes = ultima.get(d.company_id);
+      if (!antes || dia > antes) ultima.set(d.company_id, dia);
+    }
+  }
+  return ultima;
+}
+
 /**
  * Só comprou DG, QR ou certificação/capacitação e não tem base no PDA: não é
  * carteira do CS. Com base no PDA fica (cooperativa que usa a base do grupo e
@@ -137,6 +164,41 @@ export function semBaseESemVenda(d: {
   return !d.temBasePda && !d.temVenda && !ehCooperativa(d.nome);
 }
 
+/**
+ * Leitura da Sinaleira com base de verdade no PDA (17/12/2026, lista da
+ * Marcela): a planilha também traz quem não tem base ("Sem Login PDA/baseId
+ * vinculado", "Login sem correspondência única na API"), sem base_id. Leitura
+ * antiga, de antes da coluna base_id, vale se tiver cor (não "sem dado").
+ */
+export function leituraComBase(l: {
+  baseId?: string | null;
+  temChaveBase?: boolean;
+  signal?: string | null;
+}): boolean {
+  if ((l.baseId ?? "").trim()) return true;
+  if (l.temChaveBase) return false;
+  return !!l.signal && l.signal !== "sem_dado";
+}
+
+/**
+ * Não renovou (17/12/2026, caso Sonepar): perdeu um negócio de renovação depois
+ * da última venda ganha com valor e não aparece com base na Sinaleira nos
+ * últimos 45 dias.
+ */
+export function naoRenovou(d: {
+  ultimaVenda: string | null;
+  ultimaRenovacaoPerdida: string | null;
+  ultimaLeituraComBase: string | null;
+  hoje: string;
+}): boolean {
+  if (!d.ultimaVenda || !d.ultimaRenovacaoPerdida) return false;
+  if (d.ultimaRenovacaoPerdida <= d.ultimaVenda) return false;
+  const limite = new Date(`${d.hoje}T12:00:00Z`);
+  limite.setUTCDate(limite.getUTCDate() - 45);
+  const corte = limite.toISOString().slice(0, 10);
+  return !d.ultimaLeituraComBase || d.ultimaLeituraComBase < corte;
+}
+
 export function foraPorProduto(vendas: string[][], temBasePda: boolean): boolean {
   return !temBasePda && soComprouForaDoCs(vendas);
 }
@@ -159,8 +221,10 @@ export async function carteiraDoCs(
   // Sinaleira ainda sem a data da renovação nova.
   const manual = new Set<string>();
   const porTipo = new Set<string>();
-  // Tem base no PDA: login na ficha ou alguma leitura da Sinaleira.
+  // Tem base no PDA: alguma leitura da Sinaleira com base de verdade
+  // (leituraComBase). Login escrito na ficha não basta.
   const comBasePda = new Set<string>();
+  const ultimaComBase = new Map<string, string>();
   const leituras = new Map<
     string,
     Array<{ week_start: string; exp: string | null; expConta: string | null }>
@@ -185,7 +249,7 @@ export async function carteiraDoCs(
           ? supabase
               .from("cs_signal_snapshots")
               .select(
-                "client_uid, week_start, exp:metadata->>data_expiracao_creditos, expConta:metadata->>data_expiracao_conta",
+                "client_uid, week_start, signal, baseId:metadata->>base_id, statusDados:metadata->>status_dados, exp:metadata->>data_expiracao_creditos, expConta:metadata->>data_expiracao_conta",
               )
               .in("client_uid", lote.slice(j, j + 40))
               .order("week_start", { ascending: false })
@@ -203,7 +267,6 @@ export async function carteiraDoCs(
     }>) {
       nomeDaFicha.set(f.client_uid, f.nome_empresa);
       if (tipoForaDaCarteira(f.tipo_lead)) porTipo.add(f.client_uid);
-      if ((f.login_pda ?? "").trim()) comBasePda.add(f.client_uid);
     }
     const sin = { data: sins.flatMap((r) => (r.data ?? []) as unknown[]) };
     for (const r of sins) if (r.error) throw new Error(r.error.message);
@@ -226,10 +289,24 @@ export async function carteiraDoCs(
       week_start: string;
       exp: string | null;
       expConta: string | null;
+      signal: string | null;
+      baseId: string | null;
+      statusDados: string | null;
     }>) {
       const lista = leituras.get(s.client_uid) ?? [];
       lista.push({ week_start: s.week_start, exp: s.exp, expConta: s.expConta });
       leituras.set(s.client_uid, lista);
+      if (
+        leituraComBase({
+          baseId: s.baseId,
+          temChaveBase: s.statusDados != null,
+          signal: s.signal,
+        })
+      ) {
+        comBasePda.add(s.client_uid);
+        const antes = ultimaComBase.get(s.client_uid);
+        if (!antes || s.week_start > antes) ultimaComBase.set(s.client_uid, s.week_start);
+      }
     }
   }
   // Mesmo código em mais de uma empresa: basta uma ser cliente.
@@ -260,13 +337,27 @@ export async function carteiraDoCs(
   for (const uid of unicos)
     if (
       semBaseESemVenda({
-        temBasePda: leituras.has(uid),
+        temBasePda: comBasePda.has(uid),
         temVenda: vendasPorUid.has(uid),
         nome: nomeDaFicha.get(uid),
       })
     )
       fora.add(uid);
-  for (const uid of leituras.keys()) comBasePda.add(uid);
+  // Renovação perdida depois da última venda e sem base recente: não renovou.
+  const perdidas = await renovacoesPerdidas(supabase, [...uidDaEmpresa.keys()]);
+  for (const [companyId, dia] of perdidas) {
+    const uid = uidDaEmpresa.get(companyId);
+    if (!uid) continue;
+    if (
+      naoRenovou({
+        ultimaVenda: vendasPorUid.get(uid)?.ultima ?? null,
+        ultimaRenovacaoPerdida: dia,
+        ultimaLeituraComBase: ultimaComBase.get(uid) ?? null,
+        hoje,
+      })
+    )
+      fora.add(uid);
+  }
   for (const [uid, v] of vendasPorUid)
     if (foraPorProduto(v.itens, comBasePda.has(uid))) fora.add(uid);
 

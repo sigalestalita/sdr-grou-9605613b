@@ -302,7 +302,8 @@ export async function syncSignalFromSheet(opts?: {
           ...(dominio ? { site_url: dominio } : {}),
           ...(expCred ? { data_renovacao: expCred } : {}),
           ...(tipoLead ? { tipo_lead: tipoLead } : {}),
-          ...(colDesabilitada >= 0 ? { dg_ativo: !desabilitada } : {}),
+          // "Conta desabilitada" é a conta do PDA, não DG: não grava dg_ativo
+          // (17/12/2026 — marcava "DG ativo" em quase todas as fichas).
         },
         metadata: {
           tab,

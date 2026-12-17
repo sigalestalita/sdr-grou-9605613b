@@ -108,3 +108,53 @@ describe("semBaseESemVenda", () => {
       expect(semBaseESemVenda({ temBasePda: false, temVenda: false, nome })).toBe(false);
   });
 });
+
+import { leituraComBase, naoRenovou } from "./carteira-ativa.server";
+
+describe("leituraComBase", () => {
+  it("linha da Sinaleira sem base_id (Sem Login PDA/baseId vinculado) não é base", () => {
+    expect(leituraComBase({ baseId: null, temChaveBase: true, signal: "sem_dado" })).toBe(false);
+    expect(leituraComBase({ baseId: "", temChaveBase: true, signal: "vermelho" })).toBe(false);
+  });
+  it("com base_id é base", () => {
+    expect(leituraComBase({ baseId: "47d6", temChaveBase: true, signal: "vermelho" })).toBe(true);
+  });
+  it("leitura antiga, sem a coluna base_id, vale pela cor", () => {
+    expect(leituraComBase({ baseId: null, temChaveBase: false, signal: "vermelho" })).toBe(true);
+    expect(leituraComBase({ baseId: null, temChaveBase: false, signal: "sem_dado" })).toBe(false);
+  });
+});
+
+describe("naoRenovou", () => {
+  const hoje = "2026-12-17";
+  it("caso Sonepar: renovação perdida depois da venda e sem base recente", () => {
+    expect(
+      naoRenovou({
+        ultimaVenda: "2026-03-24",
+        ultimaRenovacaoPerdida: "2026-08-05",
+        ultimaLeituraComBase: "2026-08-24",
+        hoje,
+      }),
+    ).toBe(true);
+  });
+  it("com base na Sinaleira nos últimos 45 dias, fica", () => {
+    expect(
+      naoRenovou({
+        ultimaVenda: "2026-03-24",
+        ultimaRenovacaoPerdida: "2026-08-05",
+        ultimaLeituraComBase: "2026-12-14",
+        hoje,
+      }),
+    ).toBe(false);
+  });
+  it("venda depois da renovação perdida, fica", () => {
+    expect(
+      naoRenovou({
+        ultimaVenda: "2026-09-01",
+        ultimaRenovacaoPerdida: "2026-08-05",
+        ultimaLeituraComBase: null,
+        hoje,
+      }),
+    ).toBe(false);
+  });
+});
