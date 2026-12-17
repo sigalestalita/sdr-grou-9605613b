@@ -40,3 +40,36 @@ describe("responsável na ficha", () => {
     });
   });
 });
+
+import { rotuloDoNegocio } from "./responsavel-ficha";
+
+describe("rotuloDoNegocio", () => {
+  it("sem executivo e com dono no Compass, mostra o dono e esconde o 'No RD'", () => {
+    const r = rotuloDoNegocio("executivo_user_id", {
+      userId: null,
+      ownerUserId: "u1",
+      ownerNome: "Maicon Pellizzaro",
+      rd: "Maicon Pellizzaro",
+    });
+    expect(r).toEqual({
+      vazio: "Maicon Pellizzaro (dono)",
+      rd: null,
+      nota: "Sem executivo próprio: vale o dono",
+    });
+  });
+  it("SDR não repete o dono do RD", () => {
+    expect(
+      rotuloDoNegocio("sdr_user_id", { userId: null, ownerUserId: "u1", rd: "Maicon" }),
+    ).toEqual({ vazio: "Sem SDR", rd: null, nota: "" });
+  });
+  it("dono continua com a linha do RD", () => {
+    expect(
+      rotuloDoNegocio("owner_user_id", { userId: "u1", ownerUserId: "u1", rd: "Maicon" }).rd,
+    ).toBe("Maicon");
+  });
+  it("sem dono e sem executivo", () => {
+    expect(rotuloDoNegocio("executivo_user_id", { userId: null, ownerUserId: null }).vazio).toBe(
+      "Sem executivo",
+    );
+  });
+});

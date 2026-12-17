@@ -98,6 +98,7 @@ import {
   TransferirTudoDialog,
   useTroca,
 } from "@/components/empresa/ficha/pecas";
+import { rotuloDoNegocio } from "@/lib/empresa/responsavel-ficha";
 import {
   ArrowLeft,
   Building2,
@@ -1466,9 +1467,17 @@ export function FichaDoCliente({ clientUid }: { clientUid: string }) {
                       <p className="text-[11px] text-muted-foreground">Executivo</p>
                       <SelResponsavel
                         userId={n.executivoUserId}
-                        rd={rd}
+                        {...(() => {
+                          const r = rotuloDoNegocio("executivo_user_id", {
+                            userId: n.executivoUserId,
+                            ownerUserId: n.ownerUserId,
+                            ownerNome: n.ownerUserId
+                              ? pessoas.find((p) => p.id === n.ownerUserId)?.nome
+                              : null,
+                          });
+                          return { rd: r.rd, vazio: r.vazio, nota: r.nota };
+                        })()}
                         pessoas={pessoas}
-                        vazio="Sem executivo"
                         disabled={troca.isPending}
                         onChange={(id) =>
                           troca.mutate({
@@ -1484,9 +1493,17 @@ export function FichaDoCliente({ clientUid }: { clientUid: string }) {
                       <p className="text-[11px] text-muted-foreground">SDR</p>
                       <SelResponsavel
                         userId={n.sdrUserId}
-                        rd={rd}
+                        {...(() => {
+                          const r = rotuloDoNegocio("sdr_user_id", {
+                            userId: n.sdrUserId,
+                            ownerUserId: n.ownerUserId,
+                            ownerNome: n.ownerUserId
+                              ? pessoas.find((p) => p.id === n.ownerUserId)?.nome
+                              : null,
+                          });
+                          return { rd: r.rd, vazio: r.vazio, nota: r.nota };
+                        })()}
                         pessoas={pessoas}
-                        vazio="Sem SDR"
                         disabled={troca.isPending}
                         onChange={(id) =>
                           troca.mutate({

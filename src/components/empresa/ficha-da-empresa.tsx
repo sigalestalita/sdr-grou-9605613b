@@ -72,6 +72,7 @@ import {
   TransferirTudoDialog,
   useTroca,
 } from "@/components/empresa/ficha/pecas";
+import { rotuloDoNegocio } from "@/lib/empresa/responsavel-ficha";
 
 /*
  * Ficha da empresa que ainda não é cliente.
@@ -1014,21 +1015,30 @@ export function FichaDaEmpresa({ companyId }: { companyId: string }) {
                         ["executivo_user_id", "Executivo", n.executivoUserId, "Sem executivo"],
                         ["sdr_user_id", "SDR", n.sdrUserId, "Sem SDR"],
                       ] as const
-                    ).map(([campo, rotulo, userId, vazio]) => (
-                      <div key={campo}>
-                        <p className="text-[11px] text-muted-foreground">{rotulo}</p>
-                        <SelResponsavel
-                          userId={userId}
-                          rd={rd}
-                          pessoas={pessoas}
-                          vazio={vazio}
-                          disabled={troca.isPending}
-                          onChange={(id) =>
-                            troca.mutate({ entidade: "negocio", ids: [n.id], campo, destino: id })
-                          }
-                        />
-                      </div>
-                    ))}
+                    ).map(([campo, rotulo, userId]) => {
+                      const r = rotuloDoNegocio(campo, {
+                        userId,
+                        ownerUserId: n.ownerUserId,
+                        ownerNome: n.ownerUserId ? nomePessoa(n.ownerUserId) : null,
+                        rd,
+                      });
+                      return (
+                        <div key={campo}>
+                          <p className="text-[11px] text-muted-foreground">{rotulo}</p>
+                          <SelResponsavel
+                            userId={userId}
+                            rd={r.rd}
+                            pessoas={pessoas}
+                            vazio={r.vazio}
+                            nota={r.nota}
+                            disabled={troca.isPending}
+                            onChange={(id) =>
+                              troca.mutate({ entidade: "negocio", ids: [n.id], campo, destino: id })
+                            }
+                          />
+                        </div>
+                      );
+                    })}
                   </div>
                 </article>
               );

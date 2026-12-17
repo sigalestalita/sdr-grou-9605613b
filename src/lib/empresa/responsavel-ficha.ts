@@ -62,3 +62,27 @@ export function rotuloResponsavel(opts: {
   else principal = opts.vazio ?? "Sem responsável";
   return { principal, rd: `No RD: ${rd || "sem dono"}` };
 }
+
+/**
+ * Executivo e SDR no card do negócio. O RD só tem um dono por negócio, então
+ * "No RD: fulano" embaixo de Executivo e SDR repetia o dono e fazia parecer
+ * que a pessoa não tinha usuário. Sem executivo próprio, o Compass conta o
+ * dono (`responsavelDoNegocio`); a tela agora mostra isso.
+ */
+export function rotuloDoNegocio(
+  campo: "owner_user_id" | "executivo_user_id" | "sdr_user_id",
+  opts: {
+    userId: string | null | undefined;
+    ownerUserId: string | null | undefined;
+    ownerNome?: string | null;
+    rd?: string | null;
+  },
+): { vazio: string; rd: string | null; nota?: string } {
+  if (campo === "owner_user_id") return { vazio: "Sem dono", rd: opts.rd ?? null };
+  if (campo === "sdr_user_id") return { vazio: "Sem SDR", rd: null, nota: "" };
+  if (!opts.userId && opts.ownerUserId) {
+    const nome = opts.ownerNome?.trim() || "Dono";
+    return { vazio: `${nome} (dono)`, rd: null, nota: "Sem executivo próprio: vale o dono" };
+  }
+  return { vazio: "Sem executivo", rd: null, nota: "" };
+}
