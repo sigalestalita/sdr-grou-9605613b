@@ -165,3 +165,4 @@
 - Análise comercial: sem o card "Ciclo de venda"; lista "Negócios ganhos no período" com os mesmos filtros de pessoa, funil e período, somando o mesmo valor ganho (pedido da Talita, 17/12/2026).
 - Proposta só slides: o PDF (Baixar PDF / ?imprimir=1) imprime todos os slides, um por página A4 deitada, com valores e recorte e o slide de investimento; o botão espera as imagens carregarem (até 10 s). Antes saía em branco.
 - Kanban CS (17/12/2026, lista da Marcela): 'tem base PDA' = leitura da Sinaleira com base_id (leituraComBase); login na ficha ou linha 'Sem Login PDA/baseId vinculado' não contam. Sai também quem perdeu renovação depois da última venda e não tem base na Sinaleira há 45 dias (naoRenovou). A Sinaleira não grava mais dg_ativo (era 'conta desabilitada' do PDA).
+- Valores sobre os slides: tamanho da letra em cqw da caixa do slide ([container-type:inline-size]), sem medir largura em px — a cópia escondida do PDF ficava sem valores (18/12/2026).
