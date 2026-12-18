@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { CampoDeValor } from "@/lib/propostas/render";
 import { corLegivel, type Rgb } from "@/lib/propostas/cor-legivel";
 import { recortarSlide, type RecorteDoSlide } from "@/lib/propostas/recorte-slide";
@@ -97,25 +97,20 @@ export function SlideComValores({
   onEditar?: (indice: number, texto: string) => void;
   onCarregou?: () => void;
 }) {
-  const caixa = useRef<HTMLDivElement>(null);
-  const [largura, setLargura] = useState(0);
   const temCampos = !!campos?.length;
   useFontesDosSlides(temCampos);
   const fundos = useFundosDosCampos(src, campos);
   const recortado = useMemo(() => recortarSlide(campos, recorte), [campos, recorte]);
-  useEffect(() => {
-    const el = caixa.current;
-    if (!el || !temCampos) return;
-    const ro = new ResizeObserver(() => setLargura(el.getBoundingClientRect().width));
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, [temCampos]);
 
   return (
     <div className="absolute inset-0 flex items-center justify-center [container-type:size]">
+      {/*
+        A caixa do slide é um container: o tamanho da letra dos valores é em
+        cqw (porcentagem da largura do slide). Antes era medido em px pela tela
+        e a cópia escondida para o PDF ficava sem os valores (largura 0).
+      */}
       <div
-        ref={caixa}
-        className="relative"
+        className="relative [container-type:inline-size]"
         style={{ width: "min(100cqw, calc(100cqh * 16 / 9))", aspectRatio: "16 / 9" }}
       >
         {recortado ? (
@@ -159,7 +154,6 @@ export function SlideComValores({
           />
         )}
         {temCampos &&
-          largura > 0 &&
           campos!.map((c, i) => {
             const pos = recortado ? recortado.campos[i] : c;
             if (!pos) return null;
@@ -168,7 +162,7 @@ export function SlideComValores({
               top: `${pos.y}%`,
               minWidth: `${pos.w}%`,
               height: `${pos.h}%`,
-              fontSize: `${(c.fonte * largura) / 100}px`,
+              fontSize: `${c.fonte}cqw`,
               fontWeight: c.peso,
               // A cor do site, a não ser que o fundo da imagem ali não deixe ler.
               color: fundos[i] ? corLegivel(c.cor, fundos[i]!) : c.cor,
