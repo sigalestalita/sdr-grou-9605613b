@@ -442,6 +442,13 @@
       "when": 1797448508672,
       "tag": "0062_email_campanha_sem_assinatura",
       "breakpoints": true
+    },
+    {
+      "idx": 63,
+      "version": "7",
+      "when": 1797614889026,
+      "tag": "0063_cs_emails_read_somente_dono",
+      "breakpoints": true
     }
   ]
 }
