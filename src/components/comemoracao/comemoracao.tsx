@@ -38,6 +38,32 @@ function somLigado() {
 
 const ordinal = (n: number) => `${n}ª`;
 
+/**
+ * Venda do time com o Compass em outra aba: notificação do computador, se a
+ * pessoa já permitiu (a mesma permissão dos avisos de WhatsApp no sino).
+ */
+function avisarNoComputador(c: Comemoracao) {
+  try {
+    if (document.visibilityState === "visible") return;
+    if (typeof Notification === "undefined" || Notification.permission !== "granted") return;
+    const n = new Notification(`🎉 ${c.vendedor.split(" ")[0]} fechou ${c.empresa ?? c.negocio}!`, {
+      body: [
+        c.valor > 0 ? moedaComCentavos(c.valor) : null,
+        `${ordinal(c.vendasNoMes)} venda no mês · time com ${c.vendasDoTimeNoMes}`,
+      ]
+        .filter(Boolean)
+        .join(" · "),
+      tag: `venda-${c.dealId}`,
+    });
+    n.onclick = () => {
+      window.focus();
+      n.close();
+    };
+  } catch {
+    /* navegador sem notificação: fica o card quando a pessoa voltar */
+  }
+}
+
 export function ComemoracaoGlobal() {
   const { user } = useAuth();
   const canal = useRef<RealtimeChannel | null>(null);
@@ -63,6 +89,7 @@ export function ComemoracaoGlobal() {
       setDoTime(c);
       soltarConfete({ leve: true });
       if (somLigado()) tocarComemoracaoDoTime();
+      avisarNoComputador(c);
     });
     ch.on("broadcast", { event: "palmas" }, ({ payload }) => {
       const p = payload as { para: string; de: string; empresa: string | null };
@@ -91,11 +118,22 @@ export function ComemoracaoGlobal() {
     return () => window.removeEventListener(EVENTO_LOCAL, aoVender);
   }, []);
 
-  // O aviso do time some sozinho.
+  // O aviso do time some sozinho 15 s depois de ser visto. Com o Compass em
+  // outra aba, o som tocava e o card sumia antes de a pessoa voltar (21/12/2026):
+  // agora a contagem só começa com a aba visível.
   useEffect(() => {
     if (!doTime) return;
-    const t = setTimeout(() => setDoTime(null), 15000);
-    return () => clearTimeout(t);
+    let t: ReturnType<typeof setTimeout> | undefined;
+    const contar = () => {
+      if (document.visibilityState !== "visible" || t) return;
+      t = setTimeout(() => setDoTime(null), 15000);
+    };
+    contar();
+    document.addEventListener("visibilitychange", contar);
+    return () => {
+      document.removeEventListener("visibilitychange", contar);
+      if (t) clearTimeout(t);
+    };
   }, [doTime]);
 
   const alternarSom = () => {
