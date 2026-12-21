@@ -101,6 +101,18 @@ describe("contatosDaSdr", () => {
     );
     expect(c).toMatchObject({ total: 3, ligacoes: 2, whatsapp: 1, email: 0, diasComContato: 2 });
   });
+  it("etapas do mesmo lead e canal marcadas no mesmo minuto contam uma vez", () => {
+    const c = contatosDaSdr(
+      [
+        { autor: SDR, canal: "ligacao", em: sp("2026-12-21T12:00:17"), lead: "L1" },
+        { autor: SDR, canal: "ligacao", em: sp("2026-12-21T12:00:18"), lead: "L1" },
+        { autor: SDR, canal: "email", em: sp("2026-12-21T12:00:18"), lead: "L1" },
+        { autor: SDR, canal: "ligacao", em: sp("2026-12-21T12:00:19"), lead: "L2" },
+      ],
+      SDR,
+    );
+    expect(c).toMatchObject({ total: 3, ligacoes: 2, email: 1, leads: 2, emLote: 1 });
+  });
 });
 
 describe("lerMetasDosIndicadores", () => {

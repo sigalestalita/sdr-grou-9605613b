@@ -320,11 +320,13 @@ export function IndicadoresSdr({
                   <span className="font-semibold tabular-nums">{c.linkedin}</span> LinkedIn
                 </span>
                 <span className="text-muted-foreground">
-                  em {c.diasComContato} dia{c.diasComContato === 1 ? "" : "s"}
+                  {c.leads} leads em {c.diasComContato} dia{c.diasComContato === 1 ? "" : "s"}
                 </span>
               </div>
               <p className="mt-1 text-[11px] text-muted-foreground">
-                Toques registrados na cadência pela SDR.
+                Toques registrados na cadência pela SDR. Etapas do mesmo lead e canal marcadas no
+                mesmo minuto contam uma vez
+                {c.emLote > 0 ? ` (${c.emLote} marcadas em lote ficaram de fora)` : ""}.
               </p>
             </div>
           </div>

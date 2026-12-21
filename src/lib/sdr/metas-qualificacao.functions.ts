@@ -122,7 +122,7 @@ async function indicadoresDoMes(
   const toquesRaw = await todasAsPaginas((a, b) =>
     db
       .from("lead_touches")
-      .select("author_id, channel, occurred_at")
+      .select("author_id, channel, occurred_at, lead_id")
       .in("author_id", ids)
       .gte("occurred_at", de)
       .lt("occurred_at", ate)
@@ -133,6 +133,7 @@ async function indicadoresDoMes(
     autor: (t.author_id as string | null) ?? null,
     canal: (t.channel as string | null) ?? null,
     em: String(t.occurred_at),
+    lead: (t.lead_id as string | null) ?? null,
   }));
   const { data: contas } = await db.from("whatsapp_accounts").select("id, label, espelhada");
   const rotuloDaConta = new Map<string, string>(
