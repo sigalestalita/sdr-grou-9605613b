@@ -125,6 +125,7 @@ export function NovoNegocioDialog({
   const [nome, setNome] = useState("");
   const [nomeTocado, setNomeTocado] = useState(false);
   const [pipelineId, setPipelineId] = useState("");
+  const [etapaId, setEtapaId] = useState("");
   const [linhas, setLinhas] = useState<LinhaEditor[]>([]);
   const [fonte, setFonte] = useState<string>(FONTES_NEGOCIO_DO_EXECUTIVO[0]);
   const [executivoId, setExecutivoId] = useState("");
@@ -257,6 +258,7 @@ export function NovoNegocioDialog({
             : null,
           nome: nomeTocado ? nome.trim() : "",
           pipelineId: pipelineId || null,
+          etapaId: etapaId || null,
           valor: totalItens(itensProntos),
           produtos: null,
           fonte,
@@ -626,7 +628,10 @@ export function NovoNegocioDialog({
               <select
                 className={SELECT}
                 value={pipelineId}
-                onChange={(e) => setPipelineId(e.target.value)}
+                onChange={(e) => {
+                  setPipelineId(e.target.value);
+                  setEtapaId("");
+                }}
                 title="Funil"
               >
                 <option value="">Funil: Novos Negócios</option>
@@ -638,6 +643,30 @@ export function NovoNegocioDialog({
                     </option>
                   ))}
               </select>
+              {(() => {
+                // Etapas do funil escolhido (sem a Agenda, que é da SDR).
+                const funilId =
+                  pipelineId ||
+                  (opcoes?.pipelines ?? []).find((p) => p.slug === "novos-negocios")?.id ||
+                  "";
+                const etapas = (opcoes?.etapas ?? []).filter((e) => e.pipelineId === funilId);
+                if (etapas.length === 0) return null;
+                return (
+                  <select
+                    className={SELECT}
+                    value={etapaId}
+                    onChange={(e) => setEtapaId(e.target.value)}
+                    title="Etapa em que o negócio começa"
+                  >
+                    <option value="">Etapa: {etapas[0].nome} (padrão)</option>
+                    {etapas.slice(1).map((e) => (
+                      <option key={e.id} value={e.id}>
+                        Etapa: {e.nome}
+                      </option>
+                    ))}
+                  </select>
+                );
+              })()}
               <select
                 className={SELECT}
                 value={fonte}

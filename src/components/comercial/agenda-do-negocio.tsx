@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { CalendarCheck, ChevronDown, UserX } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { Recolhivel } from "@/components/ui/cartoes";
 import { getAgendaDoNegocio, registrarResultadoDaAgenda } from "@/lib/comercial/agenda.functions";
 import {
   ROTULO_RESULTADO_AGENDA,
@@ -232,5 +233,44 @@ function QualificacaoDaSdr({ q }: { q: Qualificacao }) {
         </div>
       )}
     </div>
+  );
+}
+
+/**
+ * Passada de bastão fixa no topo do negócio: o briefing que a SDR mandou ao
+ * executivo com o convite da reunião. Antes só existia no e-mail.
+ */
+export function PassadaDeBastaoDoNegocio({ dealId }: { dealId: string }) {
+  const fn = useServerFn(getAgendaDoNegocio);
+  const { data } = useQuery({
+    queryKey: ["agenda-do-negocio", dealId],
+    queryFn: () => fn({ data: { dealId } }),
+  });
+  const p = data?.passadaDeBastao;
+  if (!p) return null;
+  return (
+    <Recolhivel id="negocio:Passada de bastão" titulo="Passada de bastão da SDR" essencial>
+      <section className="surface-panel border-l-4 border-l-primary p-4">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <p className="section-label">Passada de bastão da SDR</p>
+          <p className="text-[11px] text-muted-foreground">
+            {p.sdr ? `${p.sdr}` : "SDR"}
+            {p.enviadaEm ? ` · enviada no convite em ${dataHora(p.enviadaEm)}` : ""}
+          </p>
+        </div>
+        <p className="mt-2 whitespace-pre-line text-[13px] leading-relaxed">
+          {p.texto.replace(/\*\*/g, "")}
+        </p>
+        {p.leadId && (
+          <Link
+            to="/lead/$id"
+            params={{ id: p.leadId }}
+            className="mt-2 inline-block text-[11px] text-primary hover:underline"
+          >
+            Abrir o lead (conversa e toques da cadência)
+          </Link>
+        )}
+      </section>
+    </Recolhivel>
   );
 }

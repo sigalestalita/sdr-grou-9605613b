@@ -96,7 +96,13 @@ import {
   useVistaDoQuadro,
 } from "@/components/quadros/vista-do-quadro";
 import { ptBR } from "date-fns/locale";
-import { rotuloDaOrigem, VINDO_DO_WHATSAPP } from "@/lib/leads/origem";
+import {
+  ORIGEM_COM_COMPLEMENTO,
+  ORIGENS_DO_LEAD_MANUAL,
+  origemDoLeadManual,
+  rotuloDaOrigem,
+  VINDO_DO_WHATSAPP,
+} from "@/lib/leads/origem";
 import { comEsperandoNoTopo, tempoDeEspera } from "@/lib/leads/esperando-resposta";
 import {
   COR_DA_FASE,
@@ -2125,8 +2131,9 @@ function NewLeadDialog({
     phone: "",
     company_name: "",
     position: "",
-    source: "manual",
+    source: "",
   });
+  const [complemento, setComplemento] = useState("");
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="sm:max-w-md">
@@ -2136,7 +2143,7 @@ function NewLeadDialog({
         <form
           onSubmit={(e) => {
             e.preventDefault();
-            onSubmit(form);
+            onSubmit({ ...form, source: origemDoLeadManual(form.source, complemento) });
           }}
           className="space-y-3"
         >
@@ -2167,11 +2174,39 @@ function NewLeadDialog({
             value={form.position}
             onChange={(e) => setForm({ ...form, position: e.target.value })}
           />
-          <Input
-            placeholder="Origem"
+          <select
+            required
             value={form.source}
-            onChange={(e) => setForm({ ...form, source: e.target.value })}
-          />
+            onChange={(e) => {
+              setForm({ ...form, source: e.target.value });
+              setComplemento("");
+            }}
+            className="h-9 w-full rounded-md border bg-background px-3 text-sm"
+            title="De onde o lead veio"
+          >
+            <option value="" disabled>
+              Origem *
+            </option>
+            {ORIGENS_DO_LEAD_MANUAL.map((g) => (
+              <optgroup key={g.grupo} label={g.grupo}>
+                {g.origens.map((o) => (
+                  <option key={o} value={o}>
+                    {o}
+                  </option>
+                ))}
+              </optgroup>
+            ))}
+            <option value="Outra">Outra (escrever)</option>
+          </select>
+          {ORIGEM_COM_COMPLEMENTO[form.source] && (
+            <Input
+              placeholder={ORIGEM_COM_COMPLEMENTO[form.source]}
+              required={form.source === "Outra"}
+              maxLength={90}
+              value={complemento}
+              onChange={(e) => setComplemento(e.target.value)}
+            />
+          )}
           <DialogFooter className="pt-2">
             <Button type="button" variant="outline" onClick={onClose}>
               Cancelar

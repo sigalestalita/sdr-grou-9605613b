@@ -1029,6 +1029,8 @@ export const CriarNegocioSchema = z
       .nullable(),
     nome: z.string().trim().max(200).default(""),
     pipelineId: z.string().uuid().nullable(),
+    /** Etapa escolhida (aberta, fora da Agenda). Vazio: a primeira etapa depois da Agenda. */
+    etapaId: z.string().uuid().nullable().default(null),
     valor: z.number().min(0).max(100_000_000).default(0),
     produtos: z.string().trim().max(1000).nullable(),
     fonte: z.string().trim().max(120).nullable(),
@@ -1169,7 +1171,13 @@ export async function criarNegocioNucleo(
     .order("ordem");
   const { ehFaseAgenda } = await import("@/lib/comercial/agenda");
   const listaAbertas = (abertas ?? []) as Array<{ id: string; slug: string | null }>;
-  const etapa = listaAbertas.find((e) => !ehFaseAgenda(e.slug)) ?? listaAbertas[0] ?? null;
+  // A pessoa pode escolher a etapa (21/12/2026), menos a Agenda, que é da SDR.
+  const escolhida = data.etapaId
+    ? listaAbertas.find((e) => e.id === data.etapaId && !ehFaseAgenda(e.slug))
+    : undefined;
+  if (data.etapaId && !escolhida) throw new Error("Essa etapa não é deste funil");
+  const etapa =
+    escolhida ?? listaAbertas.find((e) => !ehFaseAgenda(e.slug)) ?? listaAbertas[0] ?? null;
   const { count: ganhos } = await db
     .from("deals")
     .select("id", { count: "exact", head: true })
@@ -1293,10 +1301,27 @@ export const opcoesNovoNegocio = createServerFn({ method: "GET" })
     const { supabase, userId } = context;
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const db = supabase as any;
-    const [{ data: isManager }, { data: pipelines }] = await Promise.all([
+    const [{ data: isManager }, { data: pipelines }, { data: etapasAbertas }] = await Promise.all([
       db.rpc("is_manager", { _user_id: userId }),
       db.from("pipelines").select("id, nome, slug").eq("ativo", true).order("ordem"),
+      db
+        .from("pipeline_stages")
+        .select("id, pipeline_id, nome, slug, ordem")
+        .eq("kind", "open")
+        .order("ordem"),
     ]);
+    // Etapas que o "Novo negócio" oferece: abertas e fora da Agenda (que é da SDR).
+    const { ehFaseAgenda } = await import("@/lib/comercial/agenda");
+    const etapas = (
+      (etapasAbertas ?? []) as Array<{
+        id: string;
+        pipeline_id: string;
+        nome: string;
+        slug: string | null;
+      }>
+    )
+      .filter((e) => !ehFaseAgenda(e.slug))
+      .map((e) => ({ id: e.id, pipelineId: e.pipeline_id, nome: e.nome }));
     let executivos: Array<{ id: string; nome: string }> = [];
     if (isManager) {
       const { executivosDaAgenda } = await import("@/lib/sdr/executivos-da-agenda");
@@ -1312,6 +1337,7 @@ export const opcoesNovoNegocio = createServerFn({ method: "GET" })
       isManager: !!isManager,
       meuId: userId,
       pipelines: (pipelines ?? []) as Array<{ id: string; nome: string; slug: string }>,
+      etapas,
       executivos,
       /** Time Administrativo ou super_admin. Gestão e Trainers não entram. */
       podeMudarValorUnitario: await usuarioPodeMudarValorUnitario(supabase, userId),
