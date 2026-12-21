@@ -3949,6 +3949,54 @@ export type Database = {
           },
         ]
       }
+      deal_anexos: {
+        Row: {
+          caminho: string
+          created_at: string
+          criado_por: string | null
+          deal_id: string
+          id: string
+          mime: string | null
+          nome: string
+          observacao: string | null
+          tamanho: number | null
+          tipo: string
+        }
+        ComputedFields: never
+        Insert: {
+          caminho: string
+          created_at?: string
+          criado_por?: string | null
+          deal_id: string
+          id?: string
+          mime?: string | null
+          nome: string
+          observacao?: string | null
+          tamanho?: number | null
+          tipo?: string
+        }
+        Update: {
+          caminho?: string
+          created_at?: string
+          criado_por?: string | null
+          deal_id?: string
+          id?: string
+          mime?: string | null
+          nome?: string
+          observacao?: string | null
+          tamanho?: number | null
+          tipo?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "deal_anexos_deal_id_fkey"
+            columns: ["deal_id"]
+            isOneToOne: false
+            referencedRelation: "deals"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       deal_contacts: {
         Row: {
           contact_id: string
