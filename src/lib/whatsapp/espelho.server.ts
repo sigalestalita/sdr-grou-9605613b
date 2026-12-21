@@ -258,9 +258,9 @@ async function registrarDoContato(
   }
 
   /*
-   * A SDR respondeu pelo celular: a conversa é dela e o card vai para "Em
-   * contato", como quando ela escreve pelo Compass. Antes o selo virava "Com a
-   * SDR" e o card ficava parado em "Novo lead". Histórico importado não conta.
+   * A SDR respondeu pelo celular: a conversa é dela e conta como primeira
+   * abordagem, como quando ela escreve pelo Compass. A etapa não muda (quem
+   * move é a SDR, 21/12/2026). Histórico importado não conta.
    */
   if (leadId && novas.some((m) => m.origem === "echo" && m.fromBusiness)) {
     if (conta.owner_user_id) {
@@ -270,8 +270,8 @@ async function registrarDoContato(
         .eq("id", conversa.id)
         .is("assumed_at", null);
     }
-    const { moverEtapaDoLead } = await import("./automations-engine.server");
-    await moverEtapaDoLead(leadId, "em_contato");
+    const { marcarPrimeiraAbordagem } = await import("./automations-engine.server");
+    await marcarPrimeiraAbordagem(leadId);
   }
 }
 

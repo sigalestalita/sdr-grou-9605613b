@@ -25,12 +25,6 @@ import {
 } from "@/components/ui/dialog";
 import { Badge } from "@/components/ui/badge";
 import { LostReasonFilter } from "@/components/leads/lost-reason-filter";
-import {
-  COR_DE_QUEM_ATENDE,
-  EXPLICACAO_DE_QUEM_ATENDE,
-  ROTULO_DE_QUEM_ATENDE,
-  quemAtende,
-} from "@/lib/whatsapp/quem-atende";
 import { MOTIVOS_DE_DESCARTE, agruparMotivos, valorDoMotivo } from "@/lib/leads/motivos-descarte";
 import { PRIORITY_LABEL, PRIORITY_COLOR } from "@/lib/lead-types";
 import {
@@ -104,6 +98,15 @@ import {
 import { ptBR } from "date-fns/locale";
 import { rotuloDaOrigem, VINDO_DO_WHATSAPP } from "@/lib/leads/origem";
 import { comEsperandoNoTopo, tempoDeEspera } from "@/lib/leads/esperando-resposta";
+import {
+  COR_DA_FASE,
+  EXPLICACAO_DA_FASE,
+  FASES_EM_ORDEM,
+  ROTULO_DA_FASE,
+  faseDaIa,
+  motivoForaDaIa,
+  type FaseDaIa,
+} from "@/lib/leads/fase-da-ia";
 
 export const Route = createFileRoute("/_app/kanban")({
   head: () => ({ meta: [{ title: "Kanban | Grou Compass" }] }),
@@ -162,6 +165,7 @@ function KanbanPage() {
   const [funnel, setFunnel] = useState<Funnel>("comercial");
   const [certificationFilter, setCertificationFilter] = useState<string>("all");
   const [touchAlert, setTouchAlert] = useState<string>("all");
+  const [faseIa, setFaseIa] = useState<string>("all");
   const [adFilter, setAdFilter] = useState<string>("all");
   const [sourceFilter, setSourceFilter] = useState<string>("all");
   const [lostReasons, setLostReasons] = useState<string[]>([]);
@@ -177,6 +181,7 @@ function KanbanPage() {
       adFilter,
       sourceFilter,
       touchAlert,
+      faseIa,
     ].filter((v) => v !== "all").length +
     (dateFrom || dateTo ? 1 : 0) +
     (lostReasons.length ? 1 : 0);
@@ -389,8 +394,18 @@ function KanbanPage() {
   if (!data) return null;
 
   const esperando: Record<string, string> = data.esperando ?? {};
+  const agoraFase = Date.now();
+  const fasePorLead = new Map<string, FaseDaIa | null>(
+    data.leads.map((l) => [l.id, faseDaIa(data.conversas?.[l.id] ?? null, l, agoraFase)]),
+  );
+  const contagemDaFase = new Map<string, number>();
+  for (const f of fasePorLead.values()) {
+    const k = f ?? "nenhuma";
+    contagemDaFase.set(k, (contagemDaFase.get(k) ?? 0) + 1);
+  }
   const filtered = data.leads.filter((l) => {
     if (!leadInFunnel(l, funnel)) return false;
+    if (faseIa !== "all" && (fasePorLead.get(l.id) ?? "nenhuma") !== faseIa) return false;
     if (touchAlert === "esperando_resposta") {
       if (!esperando[l.id]) return false;
     } else if (touchAlert !== "all") {
@@ -893,6 +908,20 @@ function KanbanPage() {
               <option value="fup_vencido">Follow-up vencido</option>
               <option value="abaixo_minimo">Descartado abaixo do mínimo</option>
             </select>
+            <select
+              value={faseIa}
+              onChange={(e) => setFaseIa(e.target.value)}
+              className="h-9 w-full rounded-md border bg-background px-2 text-sm"
+              title="Em que ponto do atendimento da IA o lead está"
+            >
+              <option value="all">Atendimento da IA: todos</option>
+              {FASES_EM_ORDEM.map((f) => (
+                <option key={f} value={f}>
+                  {`${ROTULO_DA_FASE[f]} (${contagemDaFase.get(f) ?? 0})`}
+                </option>
+              ))}
+              <option value="nenhuma">{`Sem atendimento da IA (${contagemDaFase.get("nenhuma") ?? 0})`}</option>
+            </select>
             {lostReasonOptions.length === 0 && lostWithoutReason === 0 ? null : (
               <LostReasonFilter
                 options={lostReasonOptions.map((m) => ({
@@ -1133,6 +1162,8 @@ function LeadCard({
     status: string | null;
     assumed_at: string | null;
     tem_mensagem_humana?: boolean;
+    ultima_ia?: string | null;
+    ultima_resposta?: string | null;
   } | null;
   stageSlug: string;
   stages: { id: string; slug: string; name: string; position: number }[];
@@ -1335,21 +1366,32 @@ function LeadCard({
             </Badge>,
           );
         }
-        if (conversa) {
-          const estado = quemAtende({
-            status: conversa.status,
-            assumedAt: conversa.assumed_at,
-            temMensagemHumana: conversa.tem_mensagem_humana,
-          });
-          if (estado !== "encerrada") {
+        {
+          /*
+           * Fase do atendimento da IA (a IA não muda mais a etapa: o selo diz
+           * o que ela fez). "Fora da IA" só nas etapas em que a SDR trabalha.
+           */
+          const fase = faseDaIa(conversa, lead);
+          const etapaDeTrabalho = ["novo", "qualificacao", "em_contato", "aguardando"].includes(
+            stageSlug,
+          );
+          if (fase && (fase !== "fora_da_ia" || etapaDeTrabalho)) {
+            const quando =
+              fase === "sem_resposta" && conversa?.ultima_ia
+                ? ` · ${tempoDeEspera(conversa.ultima_ia, Date.now())}`
+                : "";
+            const titulo =
+              fase === "fora_da_ia"
+                ? (motivoForaDaIa(lead) ?? EXPLICACAO_DA_FASE[fase])
+                : EXPLICACAO_DA_FASE[fase];
             chips.push(
               <Badge
-                key="quem-atende"
+                key="fase-ia"
                 variant="outline"
-                className={`h-[18px] px-1.5 text-[10px] font-medium ${COR_DE_QUEM_ATENDE[estado]}`}
-                title={EXPLICACAO_DE_QUEM_ATENDE[estado]}
+                className={`h-[18px] px-1.5 text-[10px] font-medium ${COR_DA_FASE[fase]}`}
+                title={titulo}
               >
-                {ROTULO_DE_QUEM_ATENDE[estado]}
+                {`${ROTULO_DA_FASE[fase]}${quando}`}
               </Badge>,
             );
           }
