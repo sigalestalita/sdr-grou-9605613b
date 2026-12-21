@@ -169,3 +169,4 @@
 - Comemoração de venda do time: o card só conta os 15 s com a aba visível (com o Compass em outra aba tocava o som e o card sumia antes de a pessoa voltar) e, com a aba escondida, sai notificação do computador se a permissão já foi dada (21/12/2026).
 - WhatsApp: resposta livre sai pelo número em que o lead escreveu nas últimas 24h (metadata.account_id na mensagem recebida); se a Meta recusar por janela (131047) no número da conversa, tenta o padrão. Campanha e envio gravam metadata.account_id (21/12/2026, caso Flávio/Biscoitê).
 - /empresas/<código>: sem ficha do CS, o código abre a empresa (companies.uid), e o código vale em minúsculas (21/12/2026).
+- Negócio: card "Anexos" (deal_anexos + bucket privado negocio-anexos, <dealId>/<arquivo>): proposta aceita, OC, contrato, outro; upload assinado, download por link de 1 h, apaga quem anexou ou a gestão; anota no histórico (21/12/2026).

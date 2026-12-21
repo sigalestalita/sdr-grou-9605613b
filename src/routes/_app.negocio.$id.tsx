@@ -67,6 +67,7 @@ import { totalItens } from "@/lib/catalogo/itens";
 import { moedaComCentavos } from "@/lib/moeda-br";
 import { ContratoDoNegocio } from "@/components/faturamento/contrato-e-turma";
 import { PropostasDoNegocio } from "@/components/propostas/propostas-do-negocio";
+import { AnexosDoNegocio } from "@/components/negocio/anexos-do-negocio";
 import { FichaCadastralCard } from "@/components/fichas/ficha-cadastral";
 import { CongelarDialog, FaixaCongelado } from "@/components/comercial/congelar-negocio";
 import { MencionarPessoas } from "@/components/app-shell/mencionar-pessoas";
@@ -887,6 +888,10 @@ function NegocioPage() {
                 abrirGerar={abrirProposta === "nova"}
                 aoFecharNova={voltarDaNovaProposta}
               />
+            </Cartao>
+
+            <Cartao id="anexos" titulo="Anexos" essencial>
+              <AnexosDoNegocio dealId={id} />
             </Cartao>
 
             {n.status === "won" && <FaturamentoDoNegocio dealId={id} />}
