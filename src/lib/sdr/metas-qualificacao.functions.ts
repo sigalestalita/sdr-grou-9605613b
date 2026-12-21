@@ -16,6 +16,22 @@ import {
   type ResultadoReuniao,
   type TemperaturaConfig,
 } from "./metas-qualificacao";
+import {
+  CHAVE_METAS_INDICADORES,
+  contatosDaSdr,
+  lerMetasDosIndicadores,
+  noShowDaSdr,
+  primeiroContatoDaSdr,
+  tempoDeRespostaDaSdr,
+  METAS_INDICADORES_PADRAO,
+  type Contatos,
+  type MensagemParaResposta,
+  type MetasDosIndicadores,
+  type NoShow,
+  type PrimeiroContato,
+  type TempoDeResposta,
+  type ToqueParaContagem,
+} from "./indicadores-sdr";
 
 /*
  * Leitura e gravação das metas da SDR e do resultado da reunião.
@@ -36,13 +52,24 @@ type Db = {
   }>;
 };
 
+export type IndicadoresDaSdr = {
+  /** Lead novo → primeira ação da SDR (por lead). */
+  primeiroContato: PrimeiroContato;
+  /** Lead escreveu → SDR respondeu, por número de WhatsApp. */
+  respostaPorNumero: Array<TempoDeResposta & { conta: string }>;
+  noShow: NoShow;
+  contatos: Contatos;
+};
+
 export type PainelSdr = {
   migrationPendente: boolean;
   periodo: string;
   podeEditar: boolean;
   eu: string;
   temperaturas: TemperaturaConfig[];
-  linhas: LinhaDoPainel[];
+  linhas: Array<LinhaDoPainel & { indicadores?: IndicadoresDaSdr }>;
+  /** Metas de tempo de resposta e de no-show (app_settings sdr_indicadores_metas). */
+  metasIndicadores: MetasDosIndicadores;
   metas: MetaGravada[];
   sdrs: { id: string; nome: string }[];
 };
@@ -54,9 +81,220 @@ const vazio = (periodo: string, eu: string): PainelSdr => ({
   eu,
   temperaturas: [],
   linhas: [],
+  metasIndicadores: METAS_INDICADORES_PADRAO,
   metas: [],
   sdrs: [],
 });
+
+/** Páginas de 1000 de uma consulta (a montagem recebe o intervalo). */
+async function todasAsPaginas(
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  montar: (de: number, ate: number) => PromiseLike<{ data: any[] | null; error: any }>,
+  maxPaginas = 15,
+): Promise<Array<Record<string, unknown>>> {
+  const linhas: Array<Record<string, unknown>> = [];
+  for (let p = 0; p < maxPaginas; p++) {
+    const { data, error } = await montar(p * 1000, p * 1000 + 999);
+    if (error) throw new Error(error.message);
+    linhas.push(...(data ?? []));
+    if (!data || data.length < 1000) break;
+  }
+  return linhas;
+}
+
+/**
+ * Primeiro contato, resposta na conversa (por número), no-show e contatos de
+ * cada SDR do painel (regras em indicadores-sdr.ts). Erro aqui não derruba o
+ * painel de agendas.
+ */
+async function indicadoresDoMes(
+  db: Db,
+  ids: string[],
+  leads: LeadDaMeta[],
+  periodo: string,
+  de: string,
+  ate: string,
+  metas: MetasDosIndicadores,
+): Promise<Map<string, IndicadoresDaSdr>> {
+  const out = new Map<string, IndicadoresDaSdr>();
+  if (ids.length === 0) return out;
+
+  const toquesRaw = await todasAsPaginas((a, b) =>
+    db
+      .from("lead_touches")
+      .select("author_id, channel, occurred_at")
+      .in("author_id", ids)
+      .gte("occurred_at", de)
+      .lt("occurred_at", ate)
+      .order("occurred_at")
+      .range(a, b),
+  );
+  const toques: ToqueParaContagem[] = toquesRaw.map((t) => ({
+    autor: (t.author_id as string | null) ?? null,
+    canal: (t.channel as string | null) ?? null,
+    em: String(t.occurred_at),
+  }));
+  const { data: contas } = await db.from("whatsapp_accounts").select("id, label, espelhada");
+  const rotuloDaConta = new Map<string, string>(
+    ((contas ?? []) as Array<{ id: string; label: string | null; espelhada: boolean | null }>).map(
+      (c) => [c.id, c.label || (c.espelhada ? "Celular" : "Número da Grou")],
+    ),
+  );
+  const ehHistorico = (m: Record<string, unknown>) =>
+    (m.metadata as { origem?: string } | null)?.origem === "historico";
+
+  for (const id of ids) {
+    /* 1. Primeiro contato: leads novos dela no mês → primeira ação dela. */
+    const novos = (
+      await todasAsPaginas((a, b) =>
+        db
+          .from("leads")
+          .select("id, created_at, lead_type, exemplo, oculto_sdr")
+          .eq("assigned_to", id)
+          .gte("created_at", de)
+          .lt("created_at", ate)
+          .order("created_at")
+          .range(a, b),
+      )
+    ).filter((l) => l.lead_type !== "consultoria" && !l.exemplo && !l.oculto_sdr);
+    const primeiro = new Map<string, string>();
+    const guardar = (lead: string, em: string) => {
+      const atual = primeiro.get(lead);
+      if (!atual || Date.parse(em) < Date.parse(atual)) primeiro.set(lead, em);
+    };
+    const idsNovos = novos.map((l) => String(l.id));
+    for (let i = 0; i < idsNovos.length; i += 150) {
+      const lote = idsNovos.slice(i, i + 150);
+      const [tq, ms] = await Promise.all([
+        todasAsPaginas((a, b) =>
+          db
+            .from("lead_touches")
+            .select("lead_id, occurred_at")
+            .in("lead_id", lote)
+            .eq("author_id", id)
+            .order("occurred_at")
+            .range(a, b),
+        ),
+        todasAsPaginas((a, b) =>
+          db
+            .from("whatsapp_messages")
+            .select("lead_id, created_at, metadata")
+            .in("lead_id", lote)
+            .eq("sender_type", "sdr")
+            .eq("sender_user_id", id)
+            .order("created_at")
+            .range(a, b),
+        ),
+      ]);
+      for (const t of tq) guardar(String(t.lead_id), String(t.occurred_at));
+      for (const m of ms) if (!ehHistorico(m)) guardar(String(m.lead_id), String(m.created_at));
+    }
+    const primeiroContato = primeiroContatoDaSdr(
+      novos.map((l) => ({ id: String(l.id), criadoEm: String(l.created_at) })),
+      primeiro,
+      metas.respostaMinutos,
+    );
+
+    /* 2. Resposta na conversa, por número: só conversa com lead (sem consultoria). */
+    const [escritas, dela] = await Promise.all([
+      todasAsPaginas((a, b) =>
+        db
+          .from("whatsapp_messages")
+          .select("conversation_id")
+          .eq("sender_type", "sdr")
+          .eq("sender_user_id", id)
+          .gte("created_at", de)
+          .lt("created_at", ate)
+          .order("created_at")
+          .range(a, b),
+      ),
+      todasAsPaginas((a, b) =>
+        db
+          .from("whatsapp_conversations")
+          .select("id")
+          .eq("assigned_user_id", id)
+          .not("lead_id", "is", null)
+          .gte("last_message_at", de)
+          .order("last_message_at")
+          .range(a, b),
+      ),
+    ]);
+    const candidatas = [
+      ...new Set([
+        ...escritas.map((m) => String(m.conversation_id)),
+        ...dela.map((c) => String(c.id)),
+      ]),
+    ];
+    const contaDaConversa = new Map<string, string>();
+    for (let i = 0; i < candidatas.length; i += 150) {
+      const info = await todasAsPaginas((a, b) =>
+        db
+          .from("whatsapp_conversations")
+          .select("id, account_id, lead:leads!whatsapp_conversations_lead_id_fkey(lead_type)")
+          .in("id", candidatas.slice(i, i + 150))
+          .not("lead_id", "is", null)
+          .range(a, b),
+      );
+      for (const c of info) {
+        const tipo = (c.lead as { lead_type?: string | null } | null)?.lead_type;
+        if (tipo === "consultoria") continue;
+        contaDaConversa.set(
+          String(c.id),
+          rotuloDaConta.get(String(c.account_id)) ?? "Outro número",
+        );
+      }
+    }
+    const conversas = [...contaDaConversa.keys()];
+    const conversasDela = new Set(
+      dela.map((c) => String(c.id)).filter((c) => contaDaConversa.has(c)),
+    );
+    const mensagens: MensagemParaResposta[] = [];
+    for (let i = 0; i < conversas.length; i += 100) {
+      const lote = conversas.slice(i, i + 100);
+      const linhas = await todasAsPaginas((a, b) =>
+        db
+          .from("whatsapp_messages")
+          .select("conversation_id, created_at, sender_type, sender_user_id, metadata")
+          .in("conversation_id", lote)
+          .gte("created_at", de)
+          .lt("created_at", ate)
+          .order("created_at")
+          .range(a, b),
+      );
+      for (const m of linhas) {
+        if (ehHistorico(m)) continue;
+        mensagens.push({
+          conversa: String(m.conversation_id),
+          em: String(m.created_at),
+          tipo: String(m.sender_type ?? ""),
+          autor: (m.sender_user_id as string | null) ?? null,
+        });
+      }
+    }
+    const porConta = new Map<string, MensagemParaResposta[]>();
+    for (const m of mensagens) {
+      const conta = contaDaConversa.get(m.conversa) ?? "Outro número";
+      const lista = porConta.get(conta) ?? [];
+      lista.push(m);
+      porConta.set(conta, lista);
+    }
+    const respostaPorNumero = [...porConta.entries()]
+      .map(([conta, lista]) => ({
+        conta,
+        ...tempoDeRespostaDaSdr(lista, id, conversasDela, de, ate, metas.respostaMinutos),
+      }))
+      .filter((r) => r.respondidas > 0 || r.semResposta > 0)
+      .sort((a, b) => b.respondidas - a.respondidas);
+
+    out.set(id, {
+      primeiroContato,
+      respostaPorNumero,
+      noShow: noShowDaSdr(leads, id, periodo),
+      contatos: contatosDaSdr(toques, id),
+    });
+  }
+  return out;
+}
 
 function tabelaAusente(message: string | undefined): boolean {
   return /sdr_metas|sdr_temperaturas|meeting_resultado|meeting_temperatura|schema cache|does not exist|Could not find the/i.test(
@@ -218,15 +456,39 @@ export const getPainelSdrMetas = createServerFn({ method: "GET" })
       }
     }
 
+    const linhasBase = montarPainel({ leads, metas, temperaturas: temps, pessoas, periodo });
+    const { data: cfg } = await db
+      .from("app_settings")
+      .select("value")
+      .eq("key", CHAVE_METAS_INDICADORES)
+      .maybeSingle();
+    const metasIndicadores = lerMetasDosIndicadores((cfg as { value?: unknown } | null)?.value);
+    let indicadores = new Map<string, IndicadoresDaSdr>();
+    try {
+      indicadores = await indicadoresDoMes(
+        db,
+        linhasBase.map((l) => l.userId),
+        leads,
+        periodo,
+        de,
+        ate,
+        metasIndicadores,
+      );
+    } catch (e) {
+      console.error("[sdr-metas] indicadores:", e instanceof Error ? e.message : e);
+    }
+
     return {
       migrationPendente: false,
       periodo,
       podeEditar: gestor,
       eu: context.userId,
       temperaturas: temps,
-      linhas: montarPainel({ leads, metas, temperaturas: temps, pessoas, periodo }).map((l) => ({
+      metasIndicadores,
+      linhas: linhasBase.map((l) => ({
         ...l,
         remarcadas: remarcadasDe.get(l.userId) ?? 0,
+        indicadores: indicadores.get(l.userId),
       })),
       metas,
       sdrs: [...ids]
@@ -502,5 +764,28 @@ export const registrarResultadoReuniao = createServerFn({ method: "POST" })
         occurred_at: agora,
       });
     }
+    return { ok: true };
+  });
+
+/** Metas de tempo de resposta e no-show (gestão). */
+export const salvarMetasDosIndicadores = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) =>
+    z
+      .object({
+        respostaMinutos: z.number().int().min(1).max(1440),
+        noShowMaxPct: z.number().min(0.1).max(100),
+      })
+      .parse(d),
+  )
+  .handler(async ({ data, context }) => {
+    const db = context.supabase as unknown as Db;
+    exigirGestor(await ehGestor(db, context.userId));
+    const { error } = await db.from("app_settings").upsert({
+      key: CHAVE_METAS_INDICADORES,
+      value: data,
+      updated_at: new Date().toISOString(),
+    });
+    if (error) throw new Error(error.message);
     return { ok: true };
   });

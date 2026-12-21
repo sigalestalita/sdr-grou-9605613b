@@ -7,16 +7,22 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
+  IndicadoresSdr,
   passoDeMes,
   rotuloDoMes,
   TabelaMetasSdr,
 } from "@/components/sdr/metas-sdr";
-import { periodoAtual, type MetaGravada, type TemperaturaConfig } from "@/lib/sdr/metas-qualificacao";
+import {
+  periodoAtual,
+  type MetaGravada,
+  type TemperaturaConfig,
+} from "@/lib/sdr/metas-qualificacao";
 import {
   criarTemperaturaSdr,
   getPainelSdrMetas,
   removerExcecaoMetaSdr,
   salvarMetaSdr,
+  salvarMetasDosIndicadores,
   salvarTemperaturaSdr,
   type PainelSdr,
 } from "@/lib/sdr/metas-qualificacao.functions";
@@ -50,7 +56,8 @@ function MetasSdrPage() {
           <h1 className="page-title">Metas SDR</h1>
           <p className="mt-1 max-w-xl text-[13px] text-muted-foreground">
             Agendas marcadas no mês em que a SDR marcou, e agendas qualificadas no mês da reunião.
-            Qualificada é reunião realizada com temperatura que a gestão marcou. Consultoria não entra.
+            Qualificada é reunião realizada com temperatura que a gestão marcou. Consultoria não
+            entra.
           </p>
         </div>
         <div className="flex items-center gap-1">
@@ -85,11 +92,14 @@ function MetasSdrPage() {
       {d?.migrationPendente && (
         <p className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-[13px]">
           A migration ainda não foi aplicada. O arquivo é{" "}
-          <span className="font-medium">supabase/migrations/20261206180000_sdr_metas_qualificacao.sql</span>.
-          O rollback está em supabase/rollbacks, com o mesmo nome.
+          <span className="font-medium">
+            supabase/migrations/20261206180000_sdr_metas_qualificacao.sql
+          </span>
+          . O rollback está em supabase/rollbacks, com o mesmo nome.
         </p>
       )}
       {d && !d.migrationPendente && <TabelaMetasSdr periodo={d.periodo} linhas={d.linhas} />}
+      {d && !d.migrationPendente && <IndicadoresSdr linhas={d.linhas} metas={d.metasIndicadores} />}
       {d?.podeEditar && !d.migrationPendente && <Configuracao painel={d} periodo={periodo} />}
     </div>
   );
@@ -113,13 +123,15 @@ function Configuracao({ painel, periodo }: { painel: PainelSdr; periodo: string 
         <NovaTemperatura />
       </section>
 
+      <MetasDosIndicadoresForm painel={painel} />
+
       <section className="space-y-3">
         <div>
           <h2 className="text-[15px] font-semibold">Metas por SDR</h2>
           <p className="text-[12px] text-muted-foreground">
             O padrão vale todo mês. Salvar um mês grava os dois números daquele mês: campo vazio não
-            herda o padrão, fica sem essa meta. “Usar o padrão” apaga a exceção. Quem não tem número,
-            como a Mariana, não tem meta.
+            herda o padrão, fica sem essa meta. “Usar o padrão” apaga a exceção. Quem não tem
+            número, como a Mariana, não tem meta.
           </p>
         </div>
         <ul className="space-y-3">
@@ -153,14 +165,23 @@ function TemperaturaLinha({ t }: { t: TemperaturaConfig }) {
     <li className="flex flex-wrap items-center gap-2">
       <Input value={rotulo} onChange={(e) => setRotulo(e.target.value)} className="h-8 w-40" />
       <label className="flex items-center gap-1.5 text-[12px]">
-        <input type="checkbox" checked={qualifica} onChange={(e) => setQualifica(e.target.checked)} />
+        <input
+          type="checkbox"
+          checked={qualifica}
+          onChange={(e) => setQualifica(e.target.checked)}
+        />
         Qualifica
       </label>
       <label className="flex items-center gap-1.5 text-[12px]">
         <input type="checkbox" checked={ativa} onChange={(e) => setAtiva(e.target.checked)} />
         Ativa
       </label>
-      <Button size="sm" variant="outline" disabled={salvar.isPending || !rotulo.trim()} onClick={() => salvar.mutate()}>
+      <Button
+        size="sm"
+        variant="outline"
+        disabled={salvar.isPending || !rotulo.trim()}
+        onClick={() => salvar.mutate()}
+      >
         Salvar
       </Button>
     </li>
@@ -190,7 +211,11 @@ function NovaTemperatura() {
         className="h-8 w-40"
       />
       <label className="flex items-center gap-1.5 text-[12px]">
-        <input type="checkbox" checked={qualifica} onChange={(e) => setQualifica(e.target.checked)} />
+        <input
+          type="checkbox"
+          checked={qualifica}
+          onChange={(e) => setQualifica(e.target.checked)}
+        />
         Qualifica
       </label>
       <Button size="sm" disabled={criar.isPending || !rotulo.trim()} onClick={() => criar.mutate()}>
@@ -299,7 +324,12 @@ function MetaDaSdr({
               aria-label={`Qualificadas de ${sdr.nome}`}
               className="h-8 w-28"
             />
-            <Button size="sm" variant="outline" disabled={salvarPadrao.isPending} onClick={() => salvarPadrao.mutate()}>
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={salvarPadrao.isPending}
+              onClick={() => salvarPadrao.mutate()}
+            >
               Salvar padrão
             </Button>
           </div>
@@ -326,11 +356,21 @@ function MetaDaSdr({
               aria-label={`Qualificadas deste mês de ${sdr.nome}`}
               className="h-8 w-28"
             />
-            <Button size="sm" variant="outline" disabled={salvarMes.isPending} onClick={() => salvarMes.mutate()}>
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={salvarMes.isPending}
+              onClick={() => salvarMes.mutate()}
+            >
               Salvar o mês
             </Button>
             {excecao && (
-              <Button size="sm" variant="ghost" disabled={remover.isPending} onClick={() => remover.mutate()}>
+              <Button
+                size="sm"
+                variant="ghost"
+                disabled={remover.isPending}
+                onClick={() => remover.mutate()}
+              >
                 Usar o padrão
               </Button>
             )}
@@ -338,5 +378,65 @@ function MetaDaSdr({
         </div>
       </div>
     </li>
+  );
+}
+
+/** Metas de tempo de resposta e de no-show, para todas as SDRs. */
+function MetasDosIndicadoresForm({ painel }: { painel: PainelSdr }) {
+  const salvarFn = useServerFn(salvarMetasDosIndicadores);
+  const qc = useQueryClient();
+  const [resposta, setResposta] = useState(String(painel.metasIndicadores.respostaMinutos));
+  const [noShow, setNoShow] = useState(String(painel.metasIndicadores.noShowMaxPct));
+  const salvar = useMutation({
+    mutationFn: () =>
+      salvarFn({
+        data: { respostaMinutos: Number(resposta), noShowMaxPct: Number(noShow) },
+      }),
+    onSuccess: () => {
+      toast.success("Metas salvas");
+      qc.invalidateQueries({ queryKey: ["sdr-metas"] });
+    },
+    onError: (e) => toast.error(e instanceof Error ? e.message : "Erro"),
+  });
+  return (
+    <section className="space-y-3">
+      <div>
+        <h2 className="text-[15px] font-semibold">Metas dos indicadores</h2>
+        <p className="text-[12px] text-muted-foreground">
+          Valem para todas as SDRs. Tempo em horário comercial (seg. a sex., 8h–18h).
+        </p>
+      </div>
+      <div className="flex flex-wrap items-end gap-3">
+        <label className="space-y-1 text-[12px]">
+          <span className="text-muted-foreground">Responder o lead em até (min)</span>
+          <Input
+            type="number"
+            min={1}
+            value={resposta}
+            onChange={(e) => setResposta(e.target.value)}
+            className="h-8 w-28"
+          />
+        </label>
+        <label className="space-y-1 text-[12px]">
+          <span className="text-muted-foreground">No-show abaixo de (%)</span>
+          <Input
+            type="number"
+            min={1}
+            max={100}
+            value={noShow}
+            onChange={(e) => setNoShow(e.target.value)}
+            className="h-8 w-28"
+          />
+        </label>
+        <Button
+          size="sm"
+          variant="outline"
+          disabled={salvar.isPending || !Number(resposta) || !Number(noShow)}
+          onClick={() => salvar.mutate()}
+        >
+          Salvar
+        </Button>
+      </div>
+    </section>
   );
 }
