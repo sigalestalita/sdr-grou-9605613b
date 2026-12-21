@@ -188,7 +188,12 @@ export function noShowDaSdr(leads: LeadDaMeta[], sdrId: string, periodo: string)
 
 /* -------------------------------- contatos -------------------------------- */
 
-export type ToqueParaContagem = { autor: string | null; canal: string | null; em: string };
+export type ToqueParaContagem = {
+  autor: string | null;
+  canal: string | null;
+  em: string;
+  lead?: string | null;
+};
 
 export type Contatos = {
   total: number;
@@ -199,9 +204,18 @@ export type Contatos = {
   outros: number;
   /** Dias úteis do mês com algum contato registrado. */
   diasComContato: number;
+  /** Leads diferentes contatados no mês. */
+  leads: number;
+  /** Toques marcados juntos (mesmo lead e canal no mesmo minuto) que contaram uma vez só. */
+  emLote: number;
 };
 
-/** Toques da cadência registrados pela SDR no mês (ligação, WhatsApp, e-mail, LinkedIn). */
+/**
+ * Toques da cadência registrados pela SDR no mês (ligação, WhatsApp, e-mail,
+ * LinkedIn). Várias etapas do mesmo lead e canal marcadas no mesmo minuto (a
+ * SDR marca a cadência atrasada de uma vez) contam como um contato: em
+ * 21/12/2026 eram até 6 "ligações" do mesmo lead no mesmo segundo.
+ */
 export function contatosDaSdr(toques: ToqueParaContagem[], sdrId: string): Contatos {
   const c: Contatos = {
     total: 0,
@@ -211,10 +225,23 @@ export function contatosDaSdr(toques: ToqueParaContagem[], sdrId: string): Conta
     linkedin: 0,
     outros: 0,
     diasComContato: 0,
+    leads: 0,
+    emLote: 0,
   };
   const dias = new Set<string>();
+  const leads = new Set<string>();
+  const vistos = new Set<string>();
   for (const t of toques) {
     if (t.autor !== sdrId) continue;
+    if (t.lead) {
+      leads.add(t.lead);
+      const chave = `${t.lead}|${t.canal ?? ""}|${Math.floor(Date.parse(t.em) / 60_000)}`;
+      if (vistos.has(chave)) {
+        c.emLote++;
+        continue;
+      }
+      vistos.add(chave);
+    }
     c.total++;
     dias.add(dataSP(t.em));
     if (t.canal === "ligacao") c.ligacoes++;
@@ -224,6 +251,7 @@ export function contatosDaSdr(toques: ToqueParaContagem[], sdrId: string): Conta
     else c.outros++;
   }
   c.diasComContato = dias.size;
+  c.leads = leads.size;
   return c;
 }
 
