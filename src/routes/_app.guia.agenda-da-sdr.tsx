@@ -13,6 +13,7 @@ import {
 import printReuniao from "@/assets/guia-agenda/1-reuniao-no-lead.webp";
 import printConvite from "@/assets/guia-agenda/2-convite-passada-de-bastao.webp";
 import printNegocio from "@/assets/guia-agenda/3-negocio-agenda.webp";
+import printBastaoNoNegocio from "@/assets/guia-agenda/3b-passada-de-bastao-no-negocio.webp";
 import printKanbanIa from "@/assets/guia-agenda/4-kanban-fase-da-ia.webp";
 
 /*
@@ -184,6 +185,22 @@ function GuiaAgendaDaSdr() {
 
           <Passo
             n={3}
+            titulo="No topo do negócio: a passada de bastão"
+            onde="Negócio do executivo, logo abaixo dos contatos"
+            imagem={printBastaoNoNegocio}
+            alt="Passada de bastão da SDR fixa no topo do negócio"
+            onAmpliar={setAmpliado}
+            itens={[
+              <>
+                <strong>O mesmo texto do e-mail do executivo</strong>, fixo no topo do negócio, com
+                o nome da SDR e quando o convite foi enviado. O executivo não precisa procurar o
+                e-mail antes da reunião.
+              </>,
+            ]}
+          />
+
+          <Passo
+            n={4}
             titulo="No negócio: o executivo encontra tudo e registra o resultado"
             onde="Negócio do executivo (fase Agendamento)"
             imagem={printNegocio}
@@ -210,7 +227,7 @@ function GuiaAgendaDaSdr() {
           <section className="space-y-4">
             <div className="flex items-baseline gap-3">
               <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary text-sm font-bold text-primary-foreground">
-                4
+                5
               </span>
               <h2 className="text-lg font-semibold">Depois da reunião: os três resultados</h2>
             </div>
@@ -241,8 +258,8 @@ function GuiaAgendaDaSdr() {
                 bastão, junto com o convite.
               </li>
               <li>
-                <strong className="text-foreground">No negócio</strong>, em “Qualificação da SDR” e
-                no card “Agenda marcada por …” do histórico.
+                <strong className="text-foreground">No negócio</strong>: a passada de bastão fixa no
+                topo, o quadro “Qualificação da SDR” e o card “Agenda marcada por …” do histórico.
               </li>
               <li>
                 <strong className="text-foreground">No lead</strong>, com a conversa e todos os
