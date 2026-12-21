@@ -682,6 +682,7 @@ export async function executarCampanha(
         message_type: "text",
         body,
         status: "sending",
+        metadata: { account_id: remetente.id } as never,
       })
       .select("id")
       .single();

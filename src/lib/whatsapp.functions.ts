@@ -760,35 +760,39 @@ export const sendMessage = createServerFn({ method: "POST" })
       const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
       const { getProvider } = await import("./whatsapp/provider-registry.server");
 
-      const accountQuery = conv.account_id
-        ? supabaseAdmin
-            .from("whatsapp_accounts")
-            .select("*")
-            .eq("id", conv.account_id)
-            .maybeSingle()
-        : supabaseAdmin.from("whatsapp_accounts").select("*").eq("is_default", true).maybeSingle();
-      const { data: account } = await accountQuery;
-      if (!account) throw new Error("Nenhuma conta de WhatsApp configurada");
-
-      const provider = getProvider(account.provider);
-      const result = await provider.sendMessage({
-        account: {
-          id: account.id,
-          phone_number: account.phone_number,
-          provider: account.provider,
-          provider_instance_id: account.provider_instance_id,
-          provider_base_url: account.provider_base_url,
-          access_token: account.access_token,
-          webhook_secret: account.webhook_secret,
-        },
-        to: normPhone(lead.phone),
-        type: data.messageType,
-        body: data.body,
-        mediaUrl: data.mediaUrl,
-        mediaMime: data.mediaMime,
-        templateName: data.templateName,
-        templateVariables: data.templateVariables,
+      // Responde pelo número em que o lead escreveu (conta-de-resposta.ts).
+      const { contasParaResponder } = await import("./whatsapp/conta-de-resposta.server");
+      const { ehErroDeJanela } = await import("./whatsapp/conta-de-resposta");
+      const contas = await contasParaResponder(supabaseAdmin as never, {
+        id: conv.id,
+        account_id: conv.account_id,
       });
+      if (!contas.length) throw new Error("Nenhuma conta de WhatsApp configurada");
+
+      let result!: Awaited<ReturnType<ReturnType<typeof getProvider>["sendMessage"]>>;
+      let usada = contas[0];
+      for (const account of contas) {
+        usada = account;
+        result = await getProvider(account.provider as never).sendMessage({
+          account: {
+            id: account.id,
+            phone_number: account.phone_number as string,
+            provider: account.provider as never,
+            provider_instance_id: account.provider_instance_id as never,
+            provider_base_url: account.provider_base_url as never,
+            access_token: account.access_token as never,
+            webhook_secret: account.webhook_secret as never,
+          },
+          to: normPhone(lead.phone),
+          type: data.messageType,
+          body: data.body,
+          mediaUrl: data.mediaUrl,
+          mediaMime: data.mediaMime,
+          templateName: data.templateName,
+          templateVariables: data.templateVariables,
+        });
+        if (result.status !== "failed" || !ehErroDeJanela(result.error)) break;
+      }
 
       await supabaseAdmin
         .from("whatsapp_messages")
@@ -797,6 +801,7 @@ export const sendMessage = createServerFn({ method: "POST" })
           status: result.status === "failed" ? "failed" : "sent",
           error: result.error ?? null,
           sent_at: new Date().toISOString(),
+          metadata: { account_id: usada.id } as never,
         })
         .eq("id", msg.id);
 
@@ -1059,33 +1064,36 @@ export const sendMediaFromStorage = createServerFn({ method: "POST" })
     if (msgErr) throw new Error(msgErr.message);
 
     try {
-      const accountQuery = conv.account_id
-        ? supabaseAdmin
-            .from("whatsapp_accounts")
-            .select("*")
-            .eq("id", conv.account_id)
-            .maybeSingle()
-        : supabaseAdmin.from("whatsapp_accounts").select("*").eq("is_default", true).maybeSingle();
-      const { data: account } = await accountQuery;
-      if (!account) throw new Error("Nenhuma conta de WhatsApp configurada");
-
-      const provider = getProvider(account.provider);
-      const result = await provider.sendMessage({
-        account: {
-          id: account.id,
-          phone_number: account.phone_number,
-          provider: account.provider,
-          provider_instance_id: account.provider_instance_id,
-          provider_base_url: account.provider_base_url,
-          access_token: account.access_token,
-          webhook_secret: account.webhook_secret,
-        },
-        to: normPhone(lead.phone),
-        type: messageType,
-        body: data.caption,
-        mediaUrl: signed.signedUrl,
-        mediaMime: data.mime,
+      const { contasParaResponder } = await import("./whatsapp/conta-de-resposta.server");
+      const { ehErroDeJanela } = await import("./whatsapp/conta-de-resposta");
+      const contas = await contasParaResponder(supabaseAdmin as never, {
+        id: conv.id,
+        account_id: conv.account_id,
       });
+      if (!contas.length) throw new Error("Nenhuma conta de WhatsApp configurada");
+
+      let result!: Awaited<ReturnType<ReturnType<typeof getProvider>["sendMessage"]>>;
+      let usada = contas[0];
+      for (const account of contas) {
+        usada = account;
+        result = await getProvider(account.provider as never).sendMessage({
+          account: {
+            id: account.id,
+            phone_number: account.phone_number as string,
+            provider: account.provider as never,
+            provider_instance_id: account.provider_instance_id as never,
+            provider_base_url: account.provider_base_url as never,
+            access_token: account.access_token as never,
+            webhook_secret: account.webhook_secret as never,
+          },
+          to: normPhone(lead.phone),
+          type: messageType,
+          body: data.caption,
+          mediaUrl: signed.signedUrl,
+          mediaMime: data.mime,
+        });
+        if (result.status !== "failed" || !ehErroDeJanela(result.error)) break;
+      }
 
       await supabaseAdmin
         .from("whatsapp_messages")
@@ -1094,6 +1102,7 @@ export const sendMediaFromStorage = createServerFn({ method: "POST" })
           status: result.status === "failed" ? "failed" : "sent",
           error: result.error ?? null,
           sent_at: new Date().toISOString(),
+          metadata: { account_id: usada.id } as never,
         })
         .eq("id", msg.id);
 
