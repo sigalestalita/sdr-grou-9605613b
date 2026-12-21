@@ -41,8 +41,9 @@ export const abrirFichaDaEmpresa = createServerFn({ method: "GET" })
     };
 
     if (!UUID.test(data.chave)) {
-      // Código de ficha: segue as mescladas até a ficha que ficou.
-      let uid = data.chave;
+      // Código de ficha: segue as mescladas até a ficha que ficou. O código
+      // é em maiúsculas (YD4X); o link digitado pode vir em minúsculas.
+      let uid = data.chave.trim().toUpperCase();
       for (let i = 0; i < 5; i++) {
         const { data: f } = await sb
           .from("cs_clients")
@@ -50,7 +51,19 @@ export const abrirFichaDaEmpresa = createServerFn({ method: "GET" })
           .eq("client_uid", uid)
           .maybeSingle();
         const ficha = f as Ficha | null;
-        if (!ficha) return { tipo: "nada" as const };
+        if (!ficha) {
+          // Sem ficha do CS: o código pode ser de uma empresa que ainda não é
+          // cliente (21/12/2026 — /empresas/YD4X dava "só empresas clientes").
+          if (i > 0) return { tipo: "nada" as const };
+          const { data: emp } = await sb
+            .from("companies")
+            .select("id")
+            .eq("uid", uid)
+            .is("absorvido_por", null)
+            .maybeSingle();
+          const id = (emp as { id: string } | null)?.id;
+          return id ? { tipo: "empresa" as const, companyId: id } : { tipo: "nada" as const };
+        }
         if (!ficha.mesclado_em) {
           if (!ficha.ativo && ficha.company_id && (await naoEhCliente(ficha.company_id)))
             return { tipo: "empresa" as const, companyId: ficha.company_id };
