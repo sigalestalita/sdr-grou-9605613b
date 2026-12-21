@@ -4,7 +4,10 @@ import { NomeEditavel } from "@/components/crm/nome-editavel";
 import { Voltar, useVoltar } from "@/components/voltar";
 import { ReunioesDoNegocio } from "@/components/reunioes-analisadas";
 import { EmailsDoNegocio } from "@/components/comercial/emails-do-negocio";
-import { AgendaDoNegocio } from "@/components/comercial/agenda-do-negocio";
+import {
+  AgendaDoNegocio,
+  PassadaDeBastaoDoNegocio,
+} from "@/components/comercial/agenda-do-negocio";
 import { MarcoAgendaNoHistorico } from "@/components/comercial/marco-agenda";
 import { comemorarVenda } from "@/components/comemoracao/comemoracao";
 import { listarExecutivos } from "@/lib/espinha.functions";
@@ -495,6 +498,9 @@ function NegocioPage() {
             </section>
           </Recolhivel>
         )}
+
+        {/* briefing da SDR (convite da reunião), fixo no topo */}
+        <PassadaDeBastaoDoNegocio dealId={id} />
 
         <div className="grid gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
           <div className="space-y-4">

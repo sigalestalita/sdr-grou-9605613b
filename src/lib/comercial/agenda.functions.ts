@@ -127,7 +127,9 @@ export const getAgendaDoNegocio = createServerFn({ method: "GET" })
         lead
           ? db
               .from("leads")
-              .select("id, name, position, company_name, probable_pain, next_action, bant")
+              .select(
+                "id, name, position, company_name, probable_pain, next_action, bant, meeting_handoff, meeting_invite_sent_at, assigned_to",
+              )
               .eq("id", lead.id)
               .maybeSingle()
           : Promise.resolve({ data: null }),
@@ -217,8 +219,24 @@ export const getAgendaDoNegocio = createServerFn({ method: "GET" })
       };
     }
 
+    /*
+     * Passada de bastão: o briefing que a SDR mandou no e-mail do executivo
+     * junto com o convite (leads.meeting_handoff). Fica fixa no topo do
+     * negócio (pedido do Douglas/Talita, 21/12/2026).
+     */
+    const textoBastao = ((ll?.meeting_handoff as string | null) ?? "").trim();
+    const passadaDeBastao = textoBastao
+      ? {
+          texto: textoBastao,
+          enviadaEm: (ll?.meeting_invite_sent_at as string | null) ?? null,
+          sdr: autor((ll?.assigned_to as string | null) ?? d.sdr_user_id),
+          leadId: lead?.id ?? null,
+        }
+      : null;
+
     return {
       naAgenda,
+      passadaDeBastao,
       reuniaoEm: d.reuniao_em,
       temperatura: d.temperatura,
       statusReuniao: d.status_reuniao,
