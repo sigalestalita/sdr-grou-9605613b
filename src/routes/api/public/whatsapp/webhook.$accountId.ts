@@ -406,9 +406,12 @@ async function handleInbound(
     media_url: mediaUrl,
     media_mime: mediaMime,
     // Contato compartilhado, localização, figurinha: o detalhe fica junto da mensagem.
-    metadata: (msg.extra
-      ? { ...((mediaMetadata as Record<string, unknown> | null) ?? {}), ...msg.extra }
-      : mediaMetadata) as never,
+    // account_id: o número em que o lead escreveu — a resposta sai por ele.
+    metadata: {
+      ...((mediaMetadata as Record<string, unknown> | null) ?? {}),
+      ...(msg.extra ?? {}),
+      account_id: accountId,
+    } as never,
     provider_message_id: msg.providerMessageId,
     status: "delivered",
     sent_at: ts,
