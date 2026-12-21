@@ -378,6 +378,22 @@ export async function moverEtapaDoLead(
     .eq("id", leadId);
 }
 
+/**
+ * Primeira abordagem humana, sem mexer na etapa.
+ *
+ * Desde 21/12/2026 (pedido da Lisi) a IA e as ações no WhatsApp não mudam a
+ * etapa do lead: quem move é a SDR. O marco `first_approach_at` continua sendo
+ * gravado na primeira vez que uma pessoa assume ou escreve.
+ */
+export async function marcarPrimeiraAbordagem(leadId: string) {
+  const agora = new Date().toISOString();
+  await supabaseAdmin
+    .from("leads")
+    .update({ first_approach_at: agora, last_action_at: agora } as never)
+    .eq("id", leadId)
+    .is("first_approach_at", null);
+}
+
 async function executeAiInitialOutreachForLead(
   lead: LeadLite,
 ): Promise<{ ok: boolean; error?: string }> {
@@ -632,13 +648,10 @@ async function executeAiInitialOutreachForLead(
       .eq("id", convId);
 
     /*
-     * Recebida a primeira mensagem, o lead deixa de ser "Novo": o atendimento
-     * começou. Vai para "Em qualificação" e só sai de lá na passada de bastão,
-     * quando vira "Em contato".
+     * A primeira mensagem da IA não muda a etapa (pedido da Lisi, 21/12/2026):
+     * o lead fica em "Novo" até a SDR mover, e o card mostra "IA abordou"
+     * (src/lib/leads/fase-da-ia.ts).
      */
-    if (result.status !== "failed") {
-      await moverEtapaDoLead(lead.id, "qualificacao");
-    }
 
     return { ok: result.status !== "failed", error: result.error };
   } catch (e) {

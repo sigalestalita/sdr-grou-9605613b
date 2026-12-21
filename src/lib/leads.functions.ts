@@ -24,7 +24,7 @@ export const listKanbanData = createServerFn({ method: "GET" })
     // Só as colunas que o Kanban usa: os campos longos (BANT, resumo da
     // empresa, sinais de ICP, dor provável) ficam para a página do lead.
     const KANBAN_COLUMNS =
-      "id, name, email, phone, company_name, company_segment, company_size, company_website, linkedin_url, position, stage_id, stage_entered_at, priority, score, source, campaign, ad_name, lead_type, assigned_to, enrichment_status, converted_at, created_at, meeting_at, next_follow_up_at, last_touch_at, last_touch_channel, last_touch_outcome, touch_count, lost_reason, demo_free, cadence_track, cadence_status, cadence_started_at, first_approach_at, linkedin_company_size, meeting_booked_at, executivo_id, form_payload, meeting_invite_sent_at, meeting_duration_min";
+      "id, name, email, phone, company_name, company_segment, company_size, company_website, linkedin_url, position, stage_id, stage_entered_at, priority, score, source, campaign, ad_name, lead_type, assigned_to, enrichment_status, converted_at, created_at, meeting_at, next_follow_up_at, last_touch_at, last_touch_channel, last_touch_outcome, touch_count, lost_reason, demo_free, cadence_track, cadence_status, cadence_started_at, first_approach_at, linkedin_company_size, meeting_booked_at, executivo_id, form_payload, meeting_invite_sent_at, meeting_duration_min, sem_ia_automatica";
     const filter = "source.is.null,source.neq.campaign_upload";
 
     /*
@@ -267,11 +267,24 @@ export const listKanbanData = createServerFn({ method: "GET" })
        * ou com uma pessoa. Nada de mensagem aqui — o kanban carrega milhares de
        * leads e não pode pagar por isso.
        */
+      /*
+       * Mais a última mensagem da IA e a última do lead (uma linha de cada,
+       * pelo índice conversa + data), para o selo da fase da IA
+       * (src/lib/leads/fase-da-ia.ts): abordou, conversando, sem resposta.
+       */
       supabase
         .from("whatsapp_conversations")
-        .select("id, lead_id, status, assumed_at")
+        .select(
+          "id, lead_id, status, assumed_at, ia:whatsapp_messages(created_at), resp:whatsapp_messages(created_at)",
+        )
         .not("lead_id", "is", null)
+        .eq("ia.sender_type", "bot")
+        .eq("resp.sender_type", "lead")
         .order("last_message_at", { ascending: false, nullsFirst: false })
+        .order("created_at", { referencedTable: "ia", ascending: false })
+        .limit(1, { referencedTable: "ia" })
+        .order("created_at", { referencedTable: "resp", ascending: false })
+        .limit(1, { referencedTable: "resp" })
         .limit(3000),
     ]);
     if (profilesRes.error) throw new Error(profilesRes.error.message);
@@ -281,15 +294,24 @@ export const listKanbanData = createServerFn({ method: "GET" })
      * conversas. Quem envia pelo inbox passa a ser dono da conversa, e o
      * histórico foi preenchido pela migration do assumed_at retroativo.
      */
+    if (conversasRes.error) console.error("[kanban] conversas:", conversasRes.error.message);
     const conversaPorLead = new Map<
       string,
-      { status: string | null; assumed_at: string | null; tem_mensagem_humana: boolean }
+      {
+        status: string | null;
+        assumed_at: string | null;
+        tem_mensagem_humana: boolean;
+        ultima_ia: string | null;
+        ultima_resposta: string | null;
+      }
     >();
-    for (const c of (conversasRes.data ?? []) as Array<{
+    for (const c of (conversasRes.data ?? []) as unknown as Array<{
       id: string;
       lead_id: string | null;
       status: string | null;
       assumed_at: string | null;
+      ia: Array<{ created_at: string }> | null;
+      resp: Array<{ created_at: string }> | null;
     }>) {
       // A consulta vem da mais recente para a mais antiga: a primeira de cada
       // lead é a que vale.
@@ -298,6 +320,8 @@ export const listKanbanData = createServerFn({ method: "GET" })
           status: c.status,
           assumed_at: c.assumed_at,
           tem_mensagem_humana: false,
+          ultima_ia: c.ia?.[0]?.created_at ?? null,
+          ultima_resposta: c.resp?.[0]?.created_at ?? null,
         });
       }
     }

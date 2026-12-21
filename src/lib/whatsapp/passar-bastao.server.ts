@@ -52,10 +52,8 @@ export async function passarBastaoParaHumano({
     .update({ assigned_to: donoDoBastao, last_action_at: agora })
     .eq("id", leadId);
 
-  // O card sai de "Em qualificação" e vai para "Em contato", que é o marco de
-  // primeira abordagem humana no kanban.
-  const { moverEtapaDoLead } = await import("./automations-engine.server");
-  await moverEtapaDoLead(leadId, "em_contato");
+  // Passar o bastão não muda a etapa (quem move é a SDR, 21/12/2026); o card
+  // mostra "Bastão para a SDR" até alguém assumir.
 
   await admin.from("lead_interactions").insert({
     lead_id: leadId,
