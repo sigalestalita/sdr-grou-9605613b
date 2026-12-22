@@ -14,6 +14,7 @@ import type { Fatia } from "@/lib/comercial/analise";
 import {
   subtituloDaSerie,
   tituloDaSerie,
+  periodoParaConsulta,
   type PeriodoAnalise,
 } from "@/lib/comercial/periodo-analise";
 import {
@@ -64,16 +65,14 @@ function AnalisePage() {
   const q = useQuery({
     queryKey: [
       "comercial-analise",
-      periodo.tipo === "meses" ? `m${periodo.meses}` : `${periodo.de}:${periodo.ate}`,
+      JSON.stringify(periodoParaConsulta(periodo)),
       pipeline,
       chaveDaSelecao(executivos),
     ],
     queryFn: () =>
       fn({
         data: {
-          ...(periodo.tipo === "meses"
-            ? { meses: periodo.meses }
-            : { de: periodo.de, ate: periodo.ate }),
+          ...periodoParaConsulta(periodo),
           ...(pipeline !== "todos" ? { pipelineId: pipeline } : {}),
           ...(executivos.length > 0 ? { executivoIds: executivos } : {}),
         },
