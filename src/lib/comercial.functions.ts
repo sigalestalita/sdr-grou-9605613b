@@ -883,6 +883,41 @@ export const getComercialAnalise = createServerFn({ method: "GET" })
       negocios = recortarPelaJanelaMensal(negocios, meses, hoje);
     }
 
+    /*
+     * "Novos Negócios" conta só venda de cliente novo pelo tipo de venda
+     * (regra da Talita, 22/12/2026). Os negócios antigos do RD sem tipo de
+     * venda (antes de mai/2026 o campo não existia) e os de carteira que estão
+     * no funil (Recompra, up-sell, cross-sell) ficam fora; a tela mostra quanto.
+     */
+    const slugDoFunil = (pipelinesRaw ?? []).find(
+      (p: { id: string; slug: string }) => p.id === data.pipelineId,
+    )?.slug as string | undefined;
+    let foraDeNovos: null | {
+      semTipo: { ganhos: number; valorGanho: number; abertos: number; valorAberto: number };
+      carteira: { ganhos: number; valorGanho: number; abertos: number; valorAberto: number };
+    } = null;
+    if (slugDoFunil === "novos-negocios") {
+      const { tipoDoNegocio } = await import("@/lib/comercial/tipo-do-negocio");
+      const vazio = () => ({ ganhos: 0, valorGanho: 0, abertos: 0, valorAberto: 0 });
+      const fora = { semTipo: vazio(), carteira: vazio() };
+      negocios = negocios.filter((n) => {
+        const semTipo = !(n.tipo_venda ?? "").trim();
+        const carteira =
+          !semTipo && tipoDoNegocio({ tipoVenda: n.tipo_venda, slugDoFunil }) !== "novo";
+        if (!semTipo && !carteira) return true;
+        const alvo = semTipo ? fora.semTipo : fora.carteira;
+        if (n.ganho_em) {
+          alvo.ganhos += 1;
+          alvo.valorGanho += Number(n.amount ?? 0);
+        } else if (n.status === "open") {
+          alvo.abertos += 1;
+          alvo.valorAberto += Number(n.amount ?? 0);
+        }
+        return false;
+      });
+      foraDeNovos = fora;
+    }
+
     // ---- funil com conversão ----
     const stages = (stagesRaw ?? []) as Array<{
       id: string;
@@ -983,6 +1018,7 @@ export const getComercialAnalise = createServerFn({ method: "GET" })
       pipelines: (pipelinesRaw ?? []) as Array<{ id: string; nome: string }>,
       executivos: [...porPessoa.keys()].map((id) => ({ id, nome: nomeDe.get(id) ?? id })),
       vendas,
+      foraDeNovos,
       resumo: {
         valorGanho,
         quantidade: ganhos.length,

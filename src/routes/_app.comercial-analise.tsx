@@ -171,6 +171,35 @@ function AnalisePage() {
             />
           </div>
 
+          {d.foraDeNovos &&
+            (d.foraDeNovos.semTipo.ganhos + d.foraDeNovos.semTipo.abertos > 0 ||
+              d.foraDeNovos.carteira.ganhos + d.foraDeNovos.carteira.abertos > 0) && (
+              <p className="rounded-lg border bg-muted/40 px-3 py-2 text-[12px] text-muted-foreground">
+                Em Novos Negócios só entra venda de cliente novo, pelo tipo de venda. Ficaram fora
+                deste período:{" "}
+                {d.foraDeNovos.semTipo.ganhos + d.foraDeNovos.semTipo.abertos > 0 && (
+                  <>
+                    <strong className="text-foreground">sem tipo de venda</strong> (negócios antigos
+                    do RD) — {d.foraDeNovos.semTipo.ganhos} ganhos (
+                    {moeda(d.foraDeNovos.semTipo.valorGanho)}) e {d.foraDeNovos.semTipo.abertos}{" "}
+                    abertos ({moeda(d.foraDeNovos.semTipo.valorAberto)})
+                  </>
+                )}
+                {d.foraDeNovos.semTipo.ganhos + d.foraDeNovos.semTipo.abertos > 0 &&
+                  d.foraDeNovos.carteira.ganhos + d.foraDeNovos.carteira.abertos > 0 &&
+                  "; "}
+                {d.foraDeNovos.carteira.ganhos + d.foraDeNovos.carteira.abertos > 0 && (
+                  <>
+                    <strong className="text-foreground">de carteira</strong> (recompra, up-sell,
+                    cross-sell) — {d.foraDeNovos.carteira.ganhos} ganhos (
+                    {moeda(d.foraDeNovos.carteira.valorGanho)}) e {d.foraDeNovos.carteira.abertos}{" "}
+                    abertos ({moeda(d.foraDeNovos.carteira.valorAberto)})
+                  </>
+                )}
+                . Para ver tudo, escolha “Todos os funis”.
+              </p>
+            )}
+
           {/* ---------- evolução ---------- */}
           <Bloco
             titulo={tituloDaSerie(d.granularidade)}
