@@ -20,8 +20,16 @@ describe("tipoDoNegocio", () => {
       "novo",
     );
   });
-  it("sem funil nem tipo é novo", () => {
-    expect(tipoDoNegocio({})).toBe("novo");
+  it("sem tipo de venda é carteira (regra de 22/12/2026)", () => {
+    expect(tipoDoNegocio({})).toBe("sem_tipo");
+    expect(tipoDoNegocio({ slugDoFunil: "novos-negocios", tipoVenda: null })).toBe("sem_tipo");
+    expect(passaNoFiltroDeTipo("sem_tipo", "carteira")).toBe(true);
+    expect(passaNoFiltroDeTipo("sem_tipo", "novo")).toBe(false);
+    expect(passaNoFiltroDeTipo("sem_tipo", "upsell")).toBe(false);
+  });
+  it("os quatro tipos de cliente novo do RD", () => {
+    for (const t of ["novos", "novos_consultoria", "indicacao", "self_guru", "Cliente novo"])
+      expect(tipoDoNegocio({ slugDoFunil: "novos-negocios", tipoVenda: t })).toBe("novo");
   });
 });
 
