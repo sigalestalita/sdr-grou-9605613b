@@ -109,6 +109,12 @@ export type GestaoComercialMetrics = {
   vendido: number;
   ganhoSemFaturar: number;
   porFunil: Array<{ slug: string; nome: string; faturado: number; vendido: number; n: number }>;
+  /** Vendido no mês por tipo de venda (regra de 22/12/2026): novos × carteira. */
+  porTipo: {
+    novos: { valor: number; vendas: number };
+    carteira: { valor: number; vendas: number };
+  };
+  vendas: number;
   ranking: Array<{ id: string; name: string; valor: number; vendas: number }>;
   meta: number;
   realizado: number;
@@ -572,7 +578,7 @@ export const getWelcome = createServerFn({ method: "GET" })
           supabaseAdmin
             .from("deals")
             .select(
-              "id, amount, status, pipeline_id, executivo_user_id, reuniao_em, closed_at, ordem_compra_em, faturado_em",
+              "id, amount, status, pipeline_id, executivo_user_id, owner_user_id, tipo_venda, exemplo, absorvido_por, reuniao_em, closed_at, ordem_compra_em, faturado_em",
             )
             .or(
               [
@@ -606,12 +612,27 @@ export const getWelcome = createServerFn({ method: "GET" })
         status: string;
         pipeline_id: string | null;
         executivo_user_id: string | null;
+        owner_user_id: string | null;
+        tipo_venda: string | null;
+        exemplo: boolean | null;
+        absorvido_por: string | null;
         reuniao_em: string | null;
         closed_at: string | null;
         ordem_compra_em: string | null;
         faturado_em: string | null;
       };
-      const rows = (negocios ?? []) as DealLite[];
+      /*
+       * Só funil comercial, sem exemplo e sem negócio absorvido numa mescla
+       * (22/12/2026: um duplicado mesclado da Ascender somava R$ 19,5 mil a
+       * mais no vendido do mês).
+       */
+      const idsComerciais = new Set((pipes ?? []).map((p) => p.id as string));
+      const rows = ((negocios ?? []) as DealLite[]).filter(
+        (d) =>
+          !d.exemplo && !d.absorvido_por && !!d.pipeline_id && idsComerciais.has(d.pipeline_id),
+      );
+      // Responsável: executivo; sem ele, o dono do negócio (como na Análise).
+      const responsavel = (d: DealLite) => d.executivo_user_id ?? d.owner_user_id;
       const noMes = (iso: string | null) => inRange(iso, mesIni, mesFim);
       // Venda vale pela ordem de compra; sem ela, pela data de fechamento.
       const dataDaVenda = (d: DealLite) => d.ordem_compra_em ?? d.closed_at;
@@ -645,14 +666,14 @@ export const getWelcome = createServerFn({ method: "GET" })
         chaves.add(k);
         porExec.set(execId, (porExec.get(execId) ?? 0) + 1);
       };
-      for (const d of rows) marcar(d.executivo_user_id, d.reuniao_em);
+      for (const d of rows) marcar(responsavel(d), d.reuniao_em);
       for (const l of leadsDoMes ?? [])
         marcar(l.executivo_id as string, l.meeting_at as string | null);
 
       const baseDoRanking = base === "faturamento" ? faturados : vendidos;
       const ranking = [
         ...baseDoRanking.reduce((m, d) => {
-          const id = d.executivo_user_id;
+          const id = responsavel(d);
           if (!id) return m;
           const atual = m.get(id) ?? { valor: 0, vendas: 0 };
           m.set(id, { valor: atual.valor + Number(d.amount ?? 0), vendas: atual.vendas + 1 });
@@ -668,7 +689,25 @@ export const getWelcome = createServerFn({ method: "GET" })
         Math.max(0, (now.getTime() - mesIni.getTime()) / (mesFim.getTime() - mesIni.getTime())),
       );
 
+      const { tipoDoNegocio } = await import("@/lib/comercial/tipo-do-negocio");
+      const slugDe = new Map((pipes ?? []).map((p) => [p.id as string, p.slug as string]));
+      const porTipo = {
+        novos: { valor: 0, vendas: 0 },
+        carteira: { valor: 0, vendas: 0 },
+      };
+      for (const d of vendidos) {
+        const tipo = tipoDoNegocio({
+          tipoVenda: d.tipo_venda,
+          slugDoFunil: slugDe.get(d.pipeline_id ?? ""),
+        });
+        const alvo = tipo === "novo" ? porTipo.novos : porTipo.carteira;
+        alvo.valor += Number(d.amount ?? 0);
+        alvo.vendas += 1;
+      }
+
       gestaoComercial = {
+        porTipo,
+        vendas: vendidos.length,
         mesLabel: mesIni.toLocaleDateString("pt-BR", { month: "long", year: "numeric" }),
         agendas: chaves.size,
         agendasPorExecutivo: [...porExec]

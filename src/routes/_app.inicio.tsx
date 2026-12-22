@@ -670,14 +670,40 @@ function EscolherBlocos({
  * de período do topo não manda neste bloco.
  */
 function GestaoComercialBloco({ g }: { g: GestaoComercialMetrics }) {
-  const top = g.ranking[0] ?? null;
+  /*
+   * Reorganizado em 22/12/2026 ("extremamente confuso"): o que se vendeu, a
+   * meta, o que já foi faturado e as agendas, cada número com um nome só.
+   * Vendido = negócio ganho no mês (data da ordem de compra; sem ela, do
+   * fechamento). Faturado = nota emitida no mês. A meta usa a base da
+   * configuração (`app_settings.comercial.meta_base`).
+   */
   const adiantado = g.progressoPct >= g.fracaoDoMesPct;
   const falta = Math.max(0, g.meta - g.realizado);
-  const baseLabel = g.base === "faturamento" ? "faturado" : "vendido";
+  const sobre = g.base === "faturamento" ? "do faturado" : "do vendido";
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-4">
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+        <Metric
+          label="Vendido no mês"
+          value={moeda(g.vendido)}
+          hint={`${g.vendas} venda${g.vendas === 1 ? "" : "s"} ganha${g.vendas === 1 ? "" : "s"}`}
+        />
+        <Metric
+          label="Meta do mês"
+          value={`${g.progressoPct}%`}
+          hint={`${moeda(g.realizado)} de ${moeda(g.meta)} (${sobre})`}
+          tone={adiantado ? "good" : "warn"}
+        />
+        <Metric
+          label="Faturado no mês"
+          value={moeda(g.faturado)}
+          hint={
+            g.ganhoSemFaturar > 0
+              ? `${moeda(g.ganhoSemFaturar)} vendido ainda sem nota`
+              : "notas emitidas no mês"
+          }
+        />
         <Metric
           label="Agendas do time"
           value={g.agendas}
@@ -690,29 +716,6 @@ function GestaoComercialBloco({ g }: { g: GestaoComercialMetrics }) {
               : "reuniões dos executivos no mês"
           }
         />
-        <Metric
-          label={g.base === "faturamento" ? "Faturado no mês" : "Vendido no mês"}
-          value={moeda(g.realizado)}
-          hint={
-            g.base === "faturamento"
-              ? `${moeda(g.vendido)} vendido`
-              : `${moeda(g.faturado)} faturado`
-          }
-          tone={adiantado ? "good" : undefined}
-        />
-        <Metric
-          label="Top vendedor"
-          value={top ? top.name.split(" ")[0] : "—"}
-          hint={
-            top ? `${moeda(top.valor)} · ${top.vendas} venda(s)` : `sem venda ${baseLabel} ainda`
-          }
-        />
-        <Metric
-          label="Meta do mês"
-          value={`${g.progressoPct}%`}
-          hint={`${moeda(g.realizado)} de ${moeda(g.meta)}`}
-          tone={adiantado ? "good" : "warn"}
-        />
       </div>
 
       {/* A barra compara com o quanto do mês já passou: 60% da meta no dia 10
@@ -724,42 +727,44 @@ function GestaoComercialBloco({ g }: { g: GestaoComercialMetrics }) {
             style={{ width: `${Math.min(100, g.progressoPct)}%` }}
           />
           <div
-            className="absolute top-0 h-full w-px bg-foreground/50"
+            className="absolute top-0 h-full w-0.5 bg-foreground/60"
             style={{ left: `${Math.min(100, g.fracaoDoMesPct)}%` }}
             title={`${g.fracaoDoMesPct}% do mês`}
           />
         </div>
         <p className="mt-1 text-[11px] text-muted-foreground">
-          {g.fracaoDoMesPct}% do mês decorrido · faltam {moeda(falta)}
-          {g.ganhoSemFaturar > 0 && g.base === "faturamento"
-            ? ` · ${moeda(g.ganhoSemFaturar)} vendido aguardando faturamento`
-            : ""}
+          Meta: {g.progressoPct}% atingido com {g.fracaoDoMesPct}% do mês decorrido (traço) · faltam{" "}
+          {moeda(falta)}
         </p>
       </div>
 
-      <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-        {g.porFunil.map((f) => (
-          <div key={f.slug} className="surface-panel p-2.5">
-            <p className="truncate text-[11px] font-medium" title={f.nome}>
-              {f.nome}
-            </p>
-            <p className="metric-value mt-0.5 text-lg">
-              {moeda(g.base === "faturamento" ? f.faturado : f.vendido)}
-            </p>
-            <p className="text-[10px] text-muted-foreground">
-              {f.n} negócio(s)
-              {g.base === "faturamento" && f.vendido !== f.faturado
-                ? ` · ${moeda(f.vendido)} vendido`
-                : ""}
-            </p>
-          </div>
-        ))}
+      <div className="grid gap-3 sm:grid-cols-2">
+        <div className="surface-panel p-3">
+          <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+            Novos clientes
+          </p>
+          <p className="metric-value mt-0.5 text-lg">{moeda(g.porTipo.novos.valor)}</p>
+          <p className="text-[11px] text-muted-foreground">
+            {g.porTipo.novos.vendas} venda(s) · Novos Negócios, Novos Consultoria, Indicação e Self
+            Guru
+          </p>
+        </div>
+        <div className="surface-panel p-3">
+          <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+            Carteira
+          </p>
+          <p className="metric-value mt-0.5 text-lg">{moeda(g.porTipo.carteira.valor)}</p>
+          <p className="text-[11px] text-muted-foreground">
+            {g.porTipo.carteira.vendas} venda(s) · Up Sell, Cross Sell e sem tipo de venda
+          </p>
+        </div>
       </div>
 
-      {g.ranking.length > 1 && (
+      {g.ranking.length > 0 && (
         <div>
           <p className="section-label mb-1 flex items-center gap-1">
-            <Trophy className="h-3.5 w-3.5" /> Ranking do mês
+            <Trophy className="h-3.5 w-3.5" /> Ranking do mês ·{" "}
+            {g.base === "faturamento" ? "faturado" : "vendido"}
           </p>
           <ul className="divide-y">
             {g.ranking.map((r, i) => (
