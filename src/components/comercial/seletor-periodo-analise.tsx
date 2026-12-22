@@ -4,14 +4,17 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
 import {
+  ROTULO_DO_ATALHO,
   dataPtDeIso,
   mascaraData,
   rotuloDoPeriodo,
   validarDatasPt,
+  type AtalhoDePeriodo,
   type PeriodoAnalise,
 } from "@/lib/comercial/periodo-analise";
 
-const MESES = [6, 12, 24] as const;
+const MESES = [3, 6, 12, 24] as const;
+const ATALHOS: AtalhoDePeriodo[] = ["hoje", "semana", "mes", "mes_passado"];
 
 /**
  * O mesmo select dos atalhos. "Período personalizado" fica na lista, com
@@ -51,7 +54,12 @@ export function SeletorPeriodoAnalise({
     onChange({ tipo: "personalizado", de: r.de, ate: r.ate });
   }
 
-  const valor = value.tipo === "personalizado" ? "personalizado" : String(value.meses);
+  const valor =
+    value.tipo === "personalizado"
+      ? "personalizado"
+      : value.tipo === "atalho"
+        ? value.atalho
+        : String(value.meses);
 
   return (
     <Select
@@ -71,9 +79,15 @@ export function SeletorPeriodoAnalise({
           requestAnimationFrame(() => deRef.current?.focus());
           return;
         }
-        const meses = Number(v);
-        if (meses !== 6 && meses !== 12 && meses !== 24) return;
         setErro(null);
+        if ((ATALHOS as string[]).includes(v)) {
+          const atalho = v as AtalhoDePeriodo;
+          if (value.tipo === "atalho" && value.atalho === atalho) return;
+          onChange({ tipo: "atalho", atalho });
+          return;
+        }
+        const meses = Number(v);
+        if (meses !== 3 && meses !== 6 && meses !== 12 && meses !== 24) return;
         if (value.tipo === "meses" && value.meses === meses) return;
         onChange({ tipo: "meses", meses });
       }}
@@ -86,6 +100,11 @@ export function SeletorPeriodoAnalise({
         <span className="truncate">{rotuloDoPeriodo(value)}</span>
       </SelectTrigger>
       <SelectContent position="popper" className="min-w-[240px]">
+        {ATALHOS.map((a) => (
+          <SelectItem key={a} value={a}>
+            {ROTULO_DO_ATALHO[a]}
+          </SelectItem>
+        ))}
         {MESES.map((m) => (
           <SelectItem key={m} value={String(m)}>
             Últimos {m} meses

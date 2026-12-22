@@ -162,3 +162,32 @@ describe("serieNoPeriodo", () => {
     expect(recorte.map((n) => n.id).sort()).toEqual(["1", "a", "p"]);
   });
 });
+
+describe("intervaloDoAtalho", () => {
+  // 22/12/2026 (terça) às 10h em Brasília.
+  const agora = new Date("2026-12-22T13:00:00Z");
+  it("hoje, esta semana, este mês e último mês", async () => {
+    const { intervaloDoAtalho } = await import("./periodo-analise");
+    expect(intervaloDoAtalho("hoje", agora)).toEqual({ de: "2026-12-22", ate: "2026-12-22" });
+    expect(intervaloDoAtalho("semana", agora)).toEqual({ de: "2026-12-21", ate: "2026-12-22" });
+    expect(intervaloDoAtalho("mes", agora)).toEqual({ de: "2026-12-01", ate: "2026-12-22" });
+    expect(intervaloDoAtalho("mes_passado", agora)).toEqual({
+      de: "2026-11-01",
+      ate: "2026-11-30",
+    });
+  });
+  it("domingo ainda é da semana que começou na segunda", async () => {
+    const { intervaloDoAtalho } = await import("./periodo-analise");
+    expect(intervaloDoAtalho("semana", new Date("2026-12-27T15:00:00Z"))).toEqual({
+      de: "2026-12-21",
+      ate: "2026-12-27",
+    });
+  });
+  it("janeiro: último mês é dezembro do ano anterior", async () => {
+    const { intervaloDoAtalho } = await import("./periodo-analise");
+    expect(intervaloDoAtalho("mes_passado", new Date("2027-01-05T15:00:00Z"))).toEqual({
+      de: "2026-12-01",
+      ate: "2026-12-31",
+    });
+  });
+});

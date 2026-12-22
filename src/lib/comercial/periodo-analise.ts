@@ -21,9 +21,51 @@ import { MES_CURTO } from "@/lib/comercial/analise";
 import { somarDiasIso } from "@/lib/comercial/filtros-pipeline";
 import { dataSP } from "@/lib/datas-sp";
 
+export type AtalhoDePeriodo = "hoje" | "semana" | "mes" | "mes_passado";
+
 export type PeriodoAnalise =
-  | { tipo: "meses"; meses: 6 | 12 | 24 }
+  | { tipo: "meses"; meses: 3 | 6 | 12 | 24 }
+  | { tipo: "atalho"; atalho: AtalhoDePeriodo }
   | { tipo: "personalizado"; de: string; ate: string };
+
+export const ROTULO_DO_ATALHO: Record<AtalhoDePeriodo, string> = {
+  hoje: "Hoje",
+  semana: "Esta semana",
+  mes: "Este mês",
+  mes_passado: "Último mês",
+};
+
+/**
+ * Datas (SP) de um atalho: hoje; esta semana = segunda até hoje; este mês =
+ * dia 1 até hoje; último mês = o mês anterior inteiro (22/12/2026).
+ */
+export function intervaloDoAtalho(
+  atalho: AtalhoDePeriodo,
+  agora: Date = new Date(),
+): { de: string; ate: string } {
+  const hoje = dataSP(agora);
+  const [ano, mes] = hoje.split("-").map(Number);
+  if (atalho === "hoje") return { de: hoje, ate: hoje };
+  if (atalho === "semana") {
+    const semana = new Date(`${hoje}T12:00:00Z`).getUTCDay(); // 0 = domingo
+    const voltar = semana === 0 ? 6 : semana - 1;
+    return { de: somarDiasIso(hoje, -voltar), ate: hoje };
+  }
+  if (atalho === "mes") return { de: `${hoje.slice(0, 7)}-01`, ate: hoje };
+  const ini = new Date(Date.UTC(ano, mes - 2, 1));
+  const fim = new Date(Date.UTC(ano, mes - 1, 0));
+  return { de: ini.toISOString().slice(0, 10), ate: fim.toISOString().slice(0, 10) };
+}
+
+/** O que vai para o servidor: atalho vira intervalo. */
+export function periodoParaConsulta(
+  p: PeriodoAnalise,
+  agora: Date = new Date(),
+): { meses: number } | { de: string; ate: string } {
+  if (p.tipo === "meses") return { meses: p.meses };
+  if (p.tipo === "atalho") return intervaloDoAtalho(p.atalho, agora);
+  return { de: p.de, ate: p.ate };
+}
 
 export type Granularidade = "dia" | "semana" | "mes";
 
@@ -71,6 +113,7 @@ export function rotuloCurto(iso: string): string {
 
 export function rotuloDoPeriodo(p: PeriodoAnalise): string {
   if (p.tipo === "meses") return `Últimos ${p.meses} meses`;
+  if (p.tipo === "atalho") return ROTULO_DO_ATALHO[p.atalho];
   return `${rotuloCurto(p.de)} – ${rotuloCurto(p.ate)}`;
 }
 
