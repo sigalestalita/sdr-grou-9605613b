@@ -901,10 +901,9 @@ export const getComercialAnalise = createServerFn({ method: "GET" })
       const vazio = () => ({ ganhos: 0, valorGanho: 0, abertos: 0, valorAberto: 0 });
       const fora = { semTipo: vazio(), carteira: vazio() };
       negocios = negocios.filter((n) => {
-        const semTipo = !(n.tipo_venda ?? "").trim();
-        const carteira =
-          !semTipo && tipoDoNegocio({ tipoVenda: n.tipo_venda, slugDoFunil }) !== "novo";
-        if (!semTipo && !carteira) return true;
+        const tipo = tipoDoNegocio({ tipoVenda: n.tipo_venda, slugDoFunil });
+        if (tipo === "novo") return true;
+        const semTipo = tipo === "sem_tipo";
         const alvo = semTipo ? fora.semTipo : fora.carteira;
         if (n.ganho_em) {
           alvo.ganhos += 1;
