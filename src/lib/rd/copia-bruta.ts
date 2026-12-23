@@ -42,3 +42,21 @@ export function arquivoDaPagina(
   const pasta = caminho.split("/").filter(Boolean).map(limpo).join("/");
   return `${fonte}/${pasta}/${q ? `${limpo(q)}-` : ""}p${String(pagina).padStart(4, "0")}.json`;
 }
+
+/**
+ * Só negócios têm cursor de verdade ("i-...,s-..."). Em anotações e tarefas o
+ * RD devolve `next_page` como número, e usá-lo repete a mesma página.
+ */
+export function cursorDaResposta(nextPage: unknown): string | null {
+  return typeof nextPage === "string" && /^[a-z]-/.test(nextPage) ? nextPage : null;
+}
+
+/** O lead já lido converteu de novo no RD Marketing depois da leitura? */
+export function converteuDepoisDaLeitura(
+  ultimaConversao: string | null | undefined,
+  lidoEm: string | null | undefined,
+): boolean {
+  if (!ultimaConversao || !lidoEm) return false;
+  const conversao = Date.parse(ultimaConversao);
+  return Number.isFinite(conversao) && conversao > Date.parse(lidoEm);
+}

@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
+import { converteuDepoisDaLeitura } from "./copia-bruta";
 import { rdmGet } from "./marketing-api.server";
 
 /*
@@ -22,11 +23,17 @@ export async function listarSegmentacoes() {
   return (r?.segmentations ?? []).map((s) => ({ id: String(s.id), nome: s.name }));
 }
 
-type ContatoDaSegmentacao = { uuid: string; email?: string | null; name?: string | null };
+type ContatoDaSegmentacao = {
+  uuid: string;
+  email?: string | null;
+  name?: string | null;
+  last_conversion_date?: string | null;
+};
 
 export async function ligarUuids(opts: { segmentacaoId: string; pagina: number; paginas: number }) {
   let lidos = 0;
   let ligados = 0;
+  let paraReler = 0;
   let pagina = opts.pagina;
   let acabou = false;
   for (let i = 0; i < opts.paginas; i++, pagina++) {
@@ -44,15 +51,15 @@ export async function ligarUuids(opts: { segmentacaoId: string; pagina: number; 
     const variantes = [...new Set(emails.concat(contatos.map((c) => String(c.email).trim())))];
     const { data: leads } = await db()
       .from("leads")
-      .select("id, email, rd_marketing_id")
+      .select("id, email, rd_marketing_id, rd_mkt_historico_em")
       .in("email", variantes);
-    const atualizar = (
-      (leads ?? []) as Array<{
-        id: string;
-        email: string;
-        rd_marketing_id: string | null;
-      }>
-    )
+    const daPagina = (leads ?? []) as Array<{
+      id: string;
+      email: string;
+      rd_marketing_id: string | null;
+      rd_mkt_historico_em: string | null;
+    }>;
+    const atualizar = daPagina
       .map((l) => ({
         id: l.id,
         uuid: porEmail.get(l.email.toLowerCase().trim()),
@@ -67,13 +74,30 @@ export async function ligarUuids(opts: { segmentacaoId: string; pagina: number; 
       );
     }
     ligados += atualizar.length;
+    // Converteu de novo depois da última leitura: volta para a fila de eventos.
+    const ultima = new Map(
+      contatos.map((c) => [String(c.email).toLowerCase().trim(), c.last_conversion_date]),
+    );
+    const reler = daPagina
+      .filter((l) =>
+        converteuDepoisDaLeitura(ultima.get(l.email.toLowerCase().trim()), l.rd_mkt_historico_em),
+      )
+      .map((l) => l.id);
+    if (reler.length) {
+      const { error } = await db()
+        .from("leads")
+        .update({ rd_mkt_historico_em: null })
+        .in("id", reler);
+      if (error) throw new Error(error.message);
+    }
+    paraReler += reler.length;
     if ((r?.contacts?.length ?? 0) < 125) {
       acabou = true;
       pagina++;
       break;
     }
   }
-  return { lidos, ligados, proximaPagina: pagina, acabou };
+  return { lidos, ligados, paraReler, proximaPagina: pagina, acabou };
 }
 
 type EventoRd = {

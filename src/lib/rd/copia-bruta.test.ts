@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { arquivoDaPagina, caminhoPermitido, itensDaResposta } from "./copia-bruta";
+import {
+  arquivoDaPagina,
+  caminhoPermitido,
+  converteuDepoisDaLeitura,
+  cursorDaResposta,
+  itensDaResposta,
+} from "./copia-bruta";
 
 describe("copia bruta do RD", () => {
   it("só aceita caminhos do próprio RD", () => {
@@ -23,5 +29,18 @@ describe("copia bruta do RD", () => {
     expect(arquivoDaPagina("mkt", "/platform/emails", {}, 1)).toBe(
       "mkt/platform/emails/p0001.json",
     );
+  });
+  it("só usa o cursor dos negócios; número de página não é cursor", () => {
+    expect(cursorDaResposta("i-1794133351129,s-6af0")).toBe("i-1794133351129,s-6af0");
+    expect(cursorDaResposta(2)).toBeNull();
+    expect(cursorDaResposta("2")).toBeNull();
+    expect(cursorDaResposta(null)).toBeNull();
+  });
+  it("relê só quem converteu depois da leitura", () => {
+    const lido = "2026-11-08T17:00:00Z";
+    expect(converteuDepoisDaLeitura("2026-12-01T10:00:00.000-03:00", lido)).toBe(true);
+    expect(converteuDepoisDaLeitura("2026-11-01T10:00:00.000-03:00", lido)).toBe(false);
+    expect(converteuDepoisDaLeitura(null, lido)).toBe(false);
+    expect(converteuDepoisDaLeitura("2026-12-01", null)).toBe(false);
   });
 });
