@@ -13,6 +13,9 @@ import { createFileRoute } from "@tanstack/react-router";
  *   { acao: "rdm_eventos", limite? }                         → conversões e oportunidades
  *   { acao: "bruto", fonte: "crm"|"mkt", caminho, params?, pagina?, paginas?, paginado?, cursor? }
  *                                                            → resposta crua do RD no bucket rd-backup
+ *   { acao: "bruto_detalhes", pasta, modelo, destino, arquivo, arquivos } → detalhe item a item
+ *   { acao: "bruto_tabela", tabela, pagina, paginas }        → tabela rd_* em arquivos
+ *   { acao: "bruto_lista", pastas }                          → links de download por 1 hora
  * A transformação já tem o hook transform-rd (offset/limit).
  */
 export const Route = createFileRoute("/api/public/hooks/rd-migracao")({
@@ -77,6 +80,37 @@ export const Route = createFileRoute("/api/public/hooks/rd-migracao")({
               .parse(body);
             const { copiarPaginasBrutas } = await import("@/lib/rd/copia-bruta.server");
             return Response.json({ ok: true, ...(await copiarPaginasBrutas(pedido)) });
+          }
+          if (body.acao === "bruto_detalhes") {
+            const { z } = await import("zod");
+            const pasta = z.string().regex(/^[A-Za-z0-9_/-]{3,150}$/);
+            const pedido = z
+              .object({
+                pasta,
+                destino: pasta,
+                modelo: z.string().max(200),
+                arquivo: z.number().int().min(0),
+                arquivos: z.number().int().min(1).max(50),
+              })
+              .parse(body);
+            const { copiarDetalhesDoMarketing } = await import("@/lib/rd/copia-bruta.server");
+            return Response.json({ ok: true, ...(await copiarDetalhesDoMarketing(pedido)) });
+          }
+          if (body.acao === "bruto_tabela") {
+            const { exportarTabela } = await import("@/lib/rd/copia-bruta.server");
+            return Response.json({
+              ok: true,
+              ...(await exportarTabela({
+                tabela: String(body.tabela ?? ""),
+                pagina: Math.max(1, Number(body.pagina) || 1),
+                paginas: Math.max(1, Math.min(20, Number(body.paginas) || 10)),
+              })),
+            });
+          }
+          if (body.acao === "bruto_lista") {
+            const { listaDeDownload } = await import("@/lib/rd/copia-bruta.server");
+            const pastas = (Array.isArray(body.pastas) ? body.pastas : []).map(String).slice(0, 60);
+            return Response.json({ ok: true, ...(await listaDeDownload(pastas)) });
           }
           if (body.acao === "rdm_segmentacoes") {
             const { listarSegmentacoes } = await import("@/lib/rd/marketing-historico.server");
