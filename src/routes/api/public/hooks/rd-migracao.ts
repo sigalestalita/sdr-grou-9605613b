@@ -11,6 +11,8 @@ import { createFileRoute } from "@tanstack/react-router";
  *   { acao: "rdm_segmentacoes" }                             → segmentações da API do RD Marketing
  *   { acao: "rdm_uuids", segmentacaoId, pagina, paginas? }   → liga uuid do RD aos leads
  *   { acao: "rdm_eventos", limite? }                         → conversões e oportunidades
+ *   { acao: "bruto", fonte: "crm"|"mkt", caminho, params?, pagina?, paginas?, paginado?, cursor? }
+ *                                                            → resposta crua do RD no bucket rd-backup
  * A transformação já tem o hook transform-rd (offset/limit).
  */
 export const Route = createFileRoute("/api/public/hooks/rd-migracao")({
@@ -59,6 +61,22 @@ export const Route = createFileRoute("/api/public/hooks/rd-migracao")({
             const linhas = z.array(LinhaSchema).min(1).max(500).parse(body.linhas);
             const { importarLeadsDeMarketing } = await import("@/lib/rd/marketing.server");
             return Response.json({ ok: true, ...(await importarLeadsDeMarketing(linhas)) });
+          }
+          if (body.acao === "bruto") {
+            const { z } = await import("zod");
+            const pedido = z
+              .object({
+                fonte: z.enum(["crm", "mkt"]),
+                caminho: z.string().max(200),
+                params: z.record(z.string(), z.string().max(200)).optional(),
+                pagina: z.number().int().min(1).max(5000).optional(),
+                paginas: z.number().int().min(1).max(25).optional(),
+                paginado: z.boolean().optional(),
+                cursor: z.string().max(500).nullable().optional(),
+              })
+              .parse(body);
+            const { copiarPaginasBrutas } = await import("@/lib/rd/copia-bruta.server");
+            return Response.json({ ok: true, ...(await copiarPaginasBrutas(pedido)) });
           }
           if (body.acao === "rdm_segmentacoes") {
             const { listarSegmentacoes } = await import("@/lib/rd/marketing-historico.server");

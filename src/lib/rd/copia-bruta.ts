@@ -1,0 +1,44 @@
+/*
+ * Cópia bruta do RD antes do cancelamento (23/12/2026): regras puras.
+ * Só leitura (GET) e só nos caminhos abaixo, para o gancho nunca virar um
+ * proxy aberto para a conta do RD.
+ */
+export type FonteRd = "crm" | "mkt";
+
+const CRM = /^\/[a-z_]+(\/[A-Za-z0-9]{6,40}(\/[a-z_]+)?)?$/;
+const MKT = /^\/(platform|marketing)(\/[A-Za-z0-9_-]+){1,5}$/;
+
+export function caminhoPermitido(fonte: FonteRd, caminho: string): boolean {
+  return (fonte === "crm" ? CRM : MKT).test(caminho);
+}
+
+/** A lista que veio na resposta: a chave pedida ou o maior array do objeto. */
+export function itensDaResposta(json: unknown): { chave: string | null; itens: unknown[] } {
+  if (Array.isArray(json)) return { chave: null, itens: json };
+  if (!json || typeof json !== "object") return { chave: null, itens: [] };
+  let chave: string | null = null;
+  let itens: unknown[] = [];
+  for (const [k, v] of Object.entries(json)) {
+    if (Array.isArray(v) && (chave === null || v.length > itens.length)) {
+      chave = k;
+      itens = v;
+    }
+  }
+  return { chave, itens };
+}
+
+/** Nome do arquivo: fonte/caminho/parametros-pNNNN.json. */
+export function arquivoDaPagina(
+  fonte: FonteRd,
+  caminho: string,
+  params: Record<string, string>,
+  pagina: number,
+): string {
+  const limpo = (s: string) => s.replace(/[^A-Za-z0-9_=-]+/g, "_");
+  const q = Object.keys(params)
+    .sort()
+    .map((k) => `${k}=${params[k]}`)
+    .join("_");
+  const pasta = caminho.split("/").filter(Boolean).map(limpo).join("/");
+  return `${fonte}/${pasta}/${q ? `${limpo(q)}-` : ""}p${String(pagina).padStart(4, "0")}.json`;
+}
