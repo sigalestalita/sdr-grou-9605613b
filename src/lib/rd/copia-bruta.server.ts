@@ -4,13 +4,18 @@ import {
   arquivoDaPagina,
   caminhoPermitido,
   cursorDaResposta,
+  eventosAPedir,
   itensDaResposta,
+  type ContatoDaBase,
   type FonteRd,
 } from "./copia-bruta";
 import { rdGet } from "./rd-api.server";
 import { rdmGet } from "./marketing-api.server";
 
 export const BUCKET_COPIA_RD = "rd-backup";
+/** Segmentação "Todos os contatos da base de Leads", já copiada página a página. */
+const PASTA_BASE_MKT = "mkt/platform/segmentations/18549907/contacts";
+const DESTINO_EVENTOS = "mkt/eventos";
 
 /**
  * Lê páginas de uma coleção do RD (CRM ou Marketing) e guarda a resposta
@@ -192,6 +197,77 @@ export async function copiarDetalhesDoMarketing(pedido: {
     proximo: i,
     acabou: i >= lista.length,
     feitos,
+    falhas: erros.length,
+    erros: erros.slice(0, 3),
+  };
+}
+
+/**
+ * Eventos inteiros do RD Marketing (com as respostas do formulário e a origem
+ * do tráfego, que lead_conversoes não guarda). Alcança quem converteu a partir
+ * de `desde` e todo contato que não virou lead no Compass. Arquivo já copiado
+ * é pulado; arquivo com falha não é gravado, para a próxima passada refazer.
+ */
+export async function copiarEventosBrutos(pedido: {
+  arquivo: number;
+  arquivos: number;
+  desde: string;
+}) {
+  const inicio = Date.now();
+  const lista = (await listarArquivos(PASTA_BASE_MKT)).filter((n) => /p\d{4}\.json$/.test(n));
+  const prontos = new Set((await listarArquivos(DESTINO_EVENTOS)).map((n) => n.split("/").pop()));
+  let contatos = 0;
+  let eventos = 0;
+  const erros: string[] = [];
+  let i = pedido.arquivo;
+  for (; i < Math.min(lista.length, pedido.arquivo + pedido.arquivos); i++) {
+    if (Date.now() - inicio > 45_000) break;
+    const nome = String(lista[i].split("/").pop());
+    if (prontos.has(nome)) continue;
+    const conteudo = await lerJson(lista[i]);
+    if (conteudo == null) throw new Error(`Não consegui ler ${lista[i]}`);
+    const base = itensDaResposta(conteudo).itens as ContatoDaBase[];
+    const { data, error } = await supabaseAdmin
+      .from("leads")
+      .select("rd_marketing_id")
+      .in(
+        "rd_marketing_id",
+        base.map((c) => c.uuid),
+      );
+    if (error) throw new Error(error.message);
+    const pedidos = eventosAPedir(
+      base,
+      (data ?? []).map((l) => l.rd_marketing_id),
+      pedido.desde,
+    );
+    const saida: Array<{ uuid: string; tipo: string; eventos: unknown }> = [];
+    let falhas = 0;
+    for (let k = 0; k < pedidos.length; k += 8) {
+      await Promise.all(
+        pedidos.slice(k, k + 8).map(async ({ uuid, tipo }) => {
+          try {
+            const r = await lerDoMarketing(
+              `/platform/contacts/${encodeURIComponent(uuid)}/events?event_type=${tipo}`,
+            );
+            saida.push({ uuid, tipo, eventos: r });
+            eventos += Array.isArray(r) ? r.length : 0;
+          } catch (e) {
+            falhas++;
+            erros.push(`${uuid}: ${(e instanceof Error ? e.message : String(e)).slice(0, 120)}`);
+          }
+        }),
+      );
+    }
+    if (falhas) continue;
+    await gravarJson(`${DESTINO_EVENTOS}/${nome}`, { itens: saida });
+    contatos += new Set(saida.map((x) => x.uuid)).size;
+  }
+  return {
+    arquivos: lista.length,
+    proximo: i,
+    acabou: i >= lista.length,
+    contatos,
+    eventos,
     falhas: erros.length,
     erros: erros.slice(0, 3),
   };

@@ -14,6 +14,7 @@ import { createFileRoute } from "@tanstack/react-router";
  *   { acao: "bruto", fonte: "crm"|"mkt", caminho, params?, pagina?, paginas?, paginado?, cursor? }
  *                                                            → resposta crua do RD no bucket rd-backup
  *   { acao: "bruto_detalhes", pasta, modelo, destino, arquivo, arquivos } → detalhe item a item
+ *   { acao: "bruto_eventos", arquivo, arquivos, desde }  → eventos inteiros do Marketing
  *   { acao: "bruto_tabela", tabela, pagina, paginas }        → tabela rd_* em arquivos
  *   { acao: "bruto_lista", pastas }                          → links de download por 1 hora
  * A transformação já tem o hook transform-rd (offset/limit).
@@ -95,6 +96,19 @@ export const Route = createFileRoute("/api/public/hooks/rd-migracao")({
               .parse(body);
             const { copiarDetalhesDoMarketing } = await import("@/lib/rd/copia-bruta.server");
             return Response.json({ ok: true, ...(await copiarDetalhesDoMarketing(pedido)) });
+          }
+          if (body.acao === "bruto_eventos") {
+            const { copiarEventosBrutos } = await import("@/lib/rd/copia-bruta.server");
+            return Response.json({
+              ok: true,
+              ...(await copiarEventosBrutos({
+                arquivo: Math.max(0, Number(body.arquivo) || 0),
+                arquivos: Math.max(1, Math.min(600, Number(body.arquivos) || 20)),
+                desde: /^\d{4}-\d{2}-\d{2}$/.test(String(body.desde))
+                  ? String(body.desde)
+                  : "2026-01-01",
+              })),
+            });
           }
           if (body.acao === "bruto_tabela") {
             const { exportarTabela } = await import("@/lib/rd/copia-bruta.server");

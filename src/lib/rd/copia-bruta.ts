@@ -60,3 +60,27 @@ export function converteuDepoisDaLeitura(
   const conversao = Date.parse(ultimaConversao);
   return Number.isFinite(conversao) && conversao > Date.parse(lidoEm);
 }
+
+export type ContatoDaBase = { uuid: string; last_conversion_date?: string | null };
+
+/**
+ * O que pedir de cada contato da base: conversões de quem converteu a partir de
+ * `desde`; conversões e oportunidades de quem não tem lead no Compass.
+ */
+export function eventosAPedir(
+  base: ContatoDaBase[],
+  comLead: Array<string | null>,
+  desde: string,
+): Array<{ uuid: string; tipo: "CONVERSION" | "OPPORTUNITY" }> {
+  const tem = new Set(comLead);
+  const corte = Date.parse(desde);
+  return base.flatMap(({ uuid, last_conversion_date: ultima }) => {
+    if (!uuid) return [];
+    if (!tem.has(uuid))
+      return [
+        { uuid, tipo: "CONVERSION" as const },
+        { uuid, tipo: "OPPORTUNITY" as const },
+      ];
+    return ultima && Date.parse(ultima) >= corte ? [{ uuid, tipo: "CONVERSION" as const }] : [];
+  });
+}
