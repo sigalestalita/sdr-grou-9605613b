@@ -4,6 +4,7 @@ import {
   caminhoPermitido,
   converteuDepoisDaLeitura,
   cursorDaResposta,
+  eventosAPedir,
   itensDaResposta,
 } from "./copia-bruta";
 
@@ -42,5 +43,18 @@ describe("copia bruta do RD", () => {
     expect(converteuDepoisDaLeitura("2026-11-01T10:00:00.000-03:00", lido)).toBe(false);
     expect(converteuDepoisDaLeitura(null, lido)).toBe(false);
     expect(converteuDepoisDaLeitura("2026-12-01", null)).toBe(false);
+  });
+  it("pede conversões de quem converteu no período e tudo de quem não tem lead", () => {
+    const base = [
+      { uuid: "novo", last_conversion_date: "2026-03-01T10:00:00.000-03:00" },
+      { uuid: "antigo", last_conversion_date: "2025-12-17T10:00:00.000-03:00" },
+      { uuid: "nunca", last_conversion_date: null },
+      { uuid: "semlead", last_conversion_date: "2025-12-17T10:00:00.000-03:00" },
+    ];
+    expect(eventosAPedir(base, ["novo", "antigo", "nunca", null], "2026-01-01")).toEqual([
+      { uuid: "novo", tipo: "CONVERSION" },
+      { uuid: "semlead", tipo: "CONVERSION" },
+      { uuid: "semlead", tipo: "OPPORTUNITY" },
+    ]);
   });
 });
