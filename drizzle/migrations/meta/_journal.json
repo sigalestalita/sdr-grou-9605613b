@@ -463,6 +463,13 @@
       "when": 1798072206675,
       "tag": "0065_commercial_goals_escopo_geral_e_metas_comissao",
       "breakpoints": true
+    },
+    {
+      "idx": 66,
+      "version": "7",
+      "when": 1798073421841,
+      "tag": "0066_venda_para_cs_e_campos_de_automacao",
+      "breakpoints": true
     }
   ]
 }
