@@ -87,10 +87,10 @@ export function ClienteNovoParaCs({
         </label>
       </div>
       <p className="max-w-[80ch] text-[12.5px] text-muted-foreground">
-        Quando um negócio vira <b>ganho</b> (no Compass ou vindo do RD), o Compass cria ou reativa a
-        ficha do cliente no CS e escolhe o CS: primeiro pelas regras próprias, na ordem; se nenhuma
-        bater, consultoria vai para o <b>CS de consultorias</b> ({nome(consultoria)}). Se depois
-        alguém criar o card no funil [CS] do RD com outro dono, vale o do RD.
+        Quando um negócio vira <b>ganho</b>, o Compass confere as regras próprias, na ordem. A
+        primeira que bater decide se o cliente vai para o CS e com quem fica. Se nenhuma bater,
+        consultoria vai para o <b>CS de consultorias</b> ({nome(consultoria)}) e as outras seguem a
+        regra de escolha abaixo.
       </p>
 
       <div className="grid gap-3 sm:grid-cols-2">

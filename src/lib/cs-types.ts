@@ -388,7 +388,8 @@ export const DEFAULT_CARTEIRA: CarteiraComercial = {
 };
 
 export const TIPOS_DE_VENDA: Array<{ valor: string; rotulo: string }> = [
-  { valor: "novos", rotulo: "Novos" },
+  { valor: "cliente novo", rotulo: "Cliente novo" },
+  { valor: "novos", rotulo: "Novos (RD)" },
   { valor: "indicacao", rotulo: "Indicação" },
   { valor: "novos_consultoria", rotulo: "Novos (consultoria)" },
   { valor: "self_guru", rotulo: "Self Guru" },

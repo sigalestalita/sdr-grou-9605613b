@@ -251,6 +251,8 @@ const NOME_OPCAO: Record<string, string> = {
   indicacao: "Indicação",
   self_guru: "Self Guru",
   pessoa_fisica: "Pessoa física",
+  empresa: "Empresa",
+  consultoria: "Consultoria",
 };
 
 /** aaaa-mm-dd de hoje + n dias (horário de Brasília). */
