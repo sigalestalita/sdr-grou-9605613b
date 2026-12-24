@@ -4,9 +4,16 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { dataSP, hojeSP, inicioDoDiaSP } from "@/lib/datas-sp";
+import {
+  comMetaDoAno,
+  linhaDoEscopo,
+  metaDaEmpresaNoAno,
+  type ConfigDaMeta,
+} from "@/lib/comercial/linhas-de-meta";
 import { responsavelDoNegocio } from "@/lib/comercial/responsavel";
 import {
   mesesDaJanela,
+  metasDoTipo,
   montarPainel,
   negociosDoTipo,
   TIPOS_DA_PREVISAO,
@@ -290,7 +297,7 @@ export const getPrevisao = createServerFn({ method: "GET" })
 
     const metas: MetaLinha[] = (
       (metasRaw ?? []) as Array<{
-        user_id: string;
+        user_id: string | null;
         periodo: string;
         escopo: string;
         pipeline_id: string | null;
@@ -303,9 +310,8 @@ export const getPrevisao = createServerFn({ method: "GET" })
       pipelineId: m.pipeline_id,
       valor: Number(m.meta_valor ?? 0),
     }));
-    const metaEmpresa = Number(
-      ((cfg?.value ?? {}) as { meta_faturamento_mensal?: number }).meta_faturamento_mensal ?? 0,
-    );
+    const metaEmpresa = (mes: string) =>
+      metaDaEmpresaNoAno((cfg?.value ?? {}) as ConfigDaMeta, mes.slice(0, 4), 0);
     const ajustes: AjusteLinha[] = (
       (ajustesRaw ?? []) as Array<{
         periodo: string;
@@ -367,7 +373,7 @@ export const getPrevisao = createServerFn({ method: "GET" })
       negocios: negociosDoTipo(negocios, data.tipo),
       meses,
       ajustes,
-      metas,
+      metas: metasDoTipo(metas, data.tipo),
       metaEmpresa,
       recorte,
     });
@@ -398,7 +404,7 @@ export const getPrevisao = createServerFn({ method: "GET" })
       meuNome: nomes.get(context.userId) ?? "",
       recorte,
       mesAtual: hoje.slice(0, 7),
-      metaEmpresa,
+      metaEmpresa: metaEmpresa(hoje.slice(0, 7)),
       fonteMetaGeral: painel.fonteMetaGeral,
       meses: painel.meses.map((m) => ({
         ...m,
@@ -510,10 +516,12 @@ export const salvarMetaPrevisao = createServerFn({ method: "POST" })
         .select("value")
         .eq("key", "comercial")
         .maybeSingle();
-      const value = {
-        ...((atual?.value ?? {}) as Record<string, unknown>),
-        meta_faturamento_mensal: data.valor,
-      };
+      // Vale para o ano corrente; os outros anos são definidos em Metas.
+      const value = comMetaDoAno(
+        (atual?.value ?? {}) as ConfigDaMeta,
+        Number(hojeSP().slice(0, 4)),
+        data.valor,
+      );
       const { error } = await db.from("app_settings").upsert({
         key: "comercial",
         value,
@@ -522,6 +530,19 @@ export const salvarMetaPrevisao = createServerFn({ method: "POST" })
       if (error) throw new Error(error.message);
       return { ok: true };
     }
+
+    // Quem tem metas separadas não pode ter o total sobrescrito por aqui.
+    const { data: delas, error: erroMetas } = await db
+      .from("commercial_goals")
+      .select("escopo")
+      .eq("user_id", data.userId)
+      .eq("periodo", data.periodo)
+      .is("pipeline_id", null);
+    if (erroMetas) throw new Error(erroMetas.message);
+    if (
+      ((delas ?? []) as Array<{ escopo: string }>).some((m) => linhaDoEscopo(m.escopo) !== "geral")
+    )
+      throw new Error("Esta pessoa tem mais de uma meta no mês. Altere em Metas comerciais");
 
     const { data: existente, error: erroLeitura } = await db
       .from("commercial_goals")

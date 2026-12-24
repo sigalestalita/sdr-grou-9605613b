@@ -13,6 +13,7 @@ import {
   salvarMetaComercial,
 } from "@/lib/comercial.functions";
 import { realizadoPorTipo } from "@/lib/catalogo.functions";
+import { ESCOPO_LABEL, META_DO_TIME, type EscopoDeMeta } from "@/lib/comercial/linhas-de-meta";
 import { moeda, quantidadeSugerida } from "@/lib/comercial/metas";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -41,9 +42,9 @@ export const Route = createFileRoute("/_app/comercial-metas")({
 
 type MetaRow = {
   id: string;
-  user_id: string;
+  user_id: string | null;
   periodo: string;
-  escopo: string;
+  escopo: EscopoDeMeta;
   meta_valor: number;
   meta_quantidade: number;
   meta_agendas: number | null;
@@ -52,12 +53,6 @@ type MetaRow = {
   meta_produto: number | null;
   meta_servico: number | null;
   observacao: string | null;
-};
-
-const ESCOPO_LABEL: Record<string, string> = {
-  novos: "Novos negócios",
-  carteira: "Carteira / renovação",
-  ambos: "Novos + carteira",
 };
 
 /**
@@ -78,7 +73,7 @@ function MetasPage() {
   const [editando, setEditando] = useState<MetaRow | null>(null);
   const [novo, setNovo] = useState(false);
   const [metaEmpresa, setMetaEmpresa] = useState("");
-  const [metaBase, setMetaBase] = useState<"faturamento" | "venda">("faturamento");
+  const [metaBase, setMetaBase] = useState<"faturamento" | "venda" | null>(null);
 
   const { data, isLoading } = useQuery({
     queryKey: ["metas-comerciais", periodo],
@@ -89,12 +84,22 @@ function MetasPage() {
     queryKey: ["metas-realizado", periodo],
     queryFn: () => realizadoFn({ data: { mes: periodo.slice(0, 7) } }),
   });
-  const realizadoDe = new Map((realizado?.porExecutivo ?? []).map((r) => [r.executivoId ?? "", r]));
+  const realizadoDe = new Map((realizado?.porMeta ?? []).map((r) => [r.metaId, r]));
+  const ano = Number(periodo.slice(0, 4));
 
   const salvarEmpresa = useMutation({
-    mutationFn: () => salvarEmpresaFn({ data: { valor: Number(metaEmpresa), base: metaBase } }),
+    mutationFn: () =>
+      salvarEmpresaFn({
+        data: {
+          valor: Number(metaEmpresa),
+          base: metaBase ?? data?.metaBase ?? "faturamento",
+          ano,
+        },
+      }),
     onSuccess: () => {
-      toast.success("Meta da empresa salva");
+      toast.success(`Meta da empresa em ${ano} salva`);
+      setMetaEmpresa("");
+      qc.invalidateQueries({ queryKey: ["previsao"] });
       qc.invalidateQueries({ queryKey: ["metas-comerciais"] });
       qc.invalidateQueries({ queryKey: ["welcome"] });
     },
@@ -111,7 +116,20 @@ function MetasPage() {
     onError: (e) => toast.error(e instanceof Error ? e.message : "Erro"),
   });
 
-  const metas = (data?.metas ?? []) as unknown as MetaRow[];
+  // Do maior para o menor, com as metas da mesma pessoa juntas e a do time no fim.
+  const metas = useMemo(() => {
+    const lista = (data?.metas ?? []) as unknown as MetaRow[];
+    const total = new Map<string | null, number>();
+    for (const m of lista)
+      total.set(m.user_id, (total.get(m.user_id) ?? 0) + Number(m.meta_valor ?? 0));
+    return [...lista].sort(
+      (a, b) =>
+        Number(!a.user_id) - Number(!b.user_id) ||
+        (total.get(b.user_id) ?? 0) - (total.get(a.user_id) ?? 0) ||
+        String(a.user_id).localeCompare(String(b.user_id)) ||
+        Number(b.meta_valor) - Number(a.meta_valor),
+    );
+  }, [data?.metas]);
   const nomeDe = new Map(
     (data?.profiles ?? []).map(
       (p: { id: string; full_name: string | null; email: string | null }) => [
@@ -151,15 +169,16 @@ function MetasPage() {
         </div>
       </header>
 
-      {/* A meta da empresa é o número da tela inicial da gestão comercial, e
-          não é a soma das metas individuais — por isso mora aqui em cima. */}
+      {/* A meta da empresa é o número da tela inicial da gestão comercial. É
+          definida por ano e não depende da soma das metas individuais. */}
       <div className="surface-panel space-y-2 p-3">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <p className="section-label">Meta mensal da empresa</p>
+          <p className="section-label">Meta mensal da empresa em {ano}</p>
           <p className="metric-value text-2xl">{moeda(data?.metaEmpresa ?? 0)}</p>
         </div>
         <p className="text-[11px] text-muted-foreground">
-          Vale para todos os meses e aparece na tela inicial da gestão comercial. Contada por{" "}
+          Vale para todos os meses de {ano} e aparece na tela inicial da gestão comercial. Contada
+          por{" "}
           {(data?.metaBase ?? "faturamento") === "faturamento"
             ? "faturamento (data em que o ADM faturou)"
             : "venda (data da ordem de compra)"}
@@ -175,7 +194,7 @@ function MetasPage() {
               className="h-8 w-40 text-xs"
             />
             <select
-              value={metaBase}
+              value={metaBase ?? data?.metaBase ?? "faturamento"}
               onChange={(e) => setMetaBase(e.target.value as "faturamento" | "venda")}
               className="h-8 rounded-md border bg-background px-2 text-xs"
             >
@@ -198,7 +217,9 @@ function MetasPage() {
           <div className="surface-panel flex-1 p-3">
             <p className="section-label">Meta do time</p>
             <p className="metric-value mt-1 text-2xl">{moeda(totalValor)}</p>
-            <p className="text-[11px] text-muted-foreground">{totalQtd} vendas somadas</p>
+            <p className="text-[11px] text-muted-foreground">
+              {totalQtd > 0 ? `${totalQtd} vendas somadas` : "soma das metas do mês"}
+            </p>
           </div>
           <div className="surface-panel flex-1 p-3">
             <p className="section-label">Ticket médio de referência</p>
@@ -210,7 +231,7 @@ function MetasPage() {
 
       {podeEditar && (
         <Button size="sm" onClick={() => setNovo(true)}>
-          <Target className="mr-1 h-3.5 w-3.5" /> Definir meta de alguém
+          <Target className="mr-1 h-3.5 w-3.5" /> Definir meta
         </Button>
       )}
       {!podeEditar && <Badge variant="outline">Somente leitura — só a gestão define metas</Badge>}
@@ -226,9 +247,12 @@ function MetasPage() {
           {metas.map((m) => (
             <li key={m.id} className="surface-panel flex flex-wrap items-center gap-3 p-3">
               <div className="min-w-0 flex-1">
-                <p className="text-[13px] font-semibold">{nomeDe.get(m.user_id) ?? m.user_id}</p>
+                <p className="text-[13px] font-semibold">
+                  {m.user_id ? (nomeDe.get(m.user_id) ?? m.user_id) : "Time todo"}
+                </p>
                 <p className="text-[11px] text-muted-foreground">
                   {ESCOPO_LABEL[m.escopo] ?? m.escopo}
+                  {!m.user_id && " · conta também na meta de quem vendeu"}
                   {m.observacao ? ` · ${m.observacao}` : ""}
                 </p>
               </div>
@@ -236,19 +260,22 @@ function MetasPage() {
                 <span title="Meta de valor">
                   <strong className="tabular-nums">{moeda(m.meta_valor)}</strong>
                 </span>
-                <span className="text-muted-foreground" title="Meta de quantidade">
-                  <strong className="tabular-nums text-foreground">{m.meta_quantidade}</strong>{" "}
-                  vendas
-                </span>
+                {m.meta_quantidade > 0 && (
+                  <span className="text-muted-foreground" title="Meta de quantidade">
+                    <strong className="tabular-nums text-foreground">{m.meta_quantidade}</strong>{" "}
+                    vendas
+                  </span>
+                )}
                 {m.meta_agendas ? (
                   <span className="text-muted-foreground">{m.meta_agendas} agendas</span>
                 ) : null}
                 {(() => {
-                  const r = realizadoDe.get(m.user_id);
+                  const r = realizadoDe.get(m.id);
                   const pct = (feito: number, meta: number | null) =>
                     meta ? ` (${Math.round((feito / meta) * 100)}%)` : "";
                   return (
                     <span className="w-full text-[11px] text-muted-foreground">
+                      {!m.user_id && realizado?.parcial ? "Sua parte: " : ""}
                       Produto {moeda(r?.produto ?? 0)}
                       {m.meta_produto != null ? ` de ${moeda(m.meta_produto)}` : ""}
                       {pct(r?.produto ?? 0, m.meta_produto)} · Serviço {moeda(r?.servico ?? 0)}
@@ -327,7 +354,7 @@ function MetaDialog({
   salvar: ReturnType<typeof useServerFn<typeof salvarMetaComercial>>;
 }) {
   const [userId, setUserId] = useState(meta?.user_id ?? "");
-  const [escopo, setEscopo] = useState(meta?.escopo ?? "novos");
+  const [escopo, setEscopo] = useState<EscopoDeMeta>(meta?.escopo ?? "ambos");
   const [valor, setValor] = useState(String(meta?.meta_valor ?? ""));
   const [quantidade, setQuantidade] = useState(String(meta?.meta_quantidade ?? ""));
   const [agendas, setAgendas] = useState(String(meta?.meta_agendas ?? ""));
@@ -339,6 +366,7 @@ function MetaDialog({
   const [servico, setServico] = useState(
     meta?.meta_servico != null ? String(meta.meta_servico) : "",
   );
+  const doTime = escopo === META_DO_TIME;
   const dividida = produto !== "" || servico !== "";
 
   const sugestao = quantidadeSugerida(Number(valor) || 0, ticketMedio);
@@ -348,9 +376,10 @@ function MetaDialog({
     mutationFn: () =>
       salvar({
         data: {
-          userId,
+          id: meta?.id,
+          userId: doTime ? null : userId,
           periodo,
-          escopo: escopo as "novos" | "carteira" | "ambos",
+          escopo,
           meta_valor: dividida
             ? (Number(produto) || 0) + (Number(servico) || 0)
             : Number(valor) || 0,
@@ -360,6 +389,7 @@ function MetaDialog({
           meta_agendas: agendas ? Number(agendas) : null,
           meta_propostas: propostas ? Number(propostas) : null,
           meta_contatos: contatos ? Number(contatos) : null,
+          observacao: meta?.observacao ?? null,
         },
       }),
     onSuccess: () => {
@@ -384,9 +414,13 @@ function MetaDialog({
         <div className="space-y-3">
           <div className="space-y-1">
             <Label>Pessoa</Label>
-            <Select value={userId} onValueChange={setUserId} disabled={!!meta}>
+            <Select
+              value={doTime ? "" : userId}
+              onValueChange={setUserId}
+              disabled={!!meta || doTime}
+            >
               <SelectTrigger>
-                <SelectValue placeholder="Escolha quem recebe a meta" />
+                <SelectValue placeholder={doTime ? "Time todo" : "Escolha quem recebe a meta"} />
               </SelectTrigger>
               <SelectContent>
                 {pessoas.map((p) => (
@@ -399,17 +433,24 @@ function MetaDialog({
           </div>
 
           <div className="space-y-1">
-            <Label>Escopo</Label>
-            <Select value={escopo} onValueChange={setEscopo}>
+            <Label>O que conta nesta meta</Label>
+            <Select
+              value={escopo}
+              onValueChange={(v) => setEscopo(v as EscopoDeMeta)}
+              disabled={meta?.escopo === META_DO_TIME}
+            >
               <SelectTrigger>
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                {Object.entries(ESCOPO_LABEL).map(([v, l]) => (
-                  <SelectItem key={v} value={v}>
-                    {l}
-                  </SelectItem>
-                ))}
+                {Object.entries(ESCOPO_LABEL)
+                  // Meta de uma pessoa não vira meta do time na edição.
+                  .filter(([v]) => !meta || meta.escopo === META_DO_TIME || v !== META_DO_TIME)
+                  .map(([v, l]) => (
+                    <SelectItem key={v} value={v}>
+                      {l}
+                    </SelectItem>
+                  ))}
               </SelectContent>
             </Select>
           </div>
@@ -541,7 +582,7 @@ function MetaDialog({
           <Button variant="outline" onClick={onClose}>
             Cancelar
           </Button>
-          <Button disabled={!userId || save.isPending} onClick={() => save.mutate()}>
+          <Button disabled={(!userId && !doTime) || save.isPending} onClick={() => save.mutate()}>
             {save.isPending ? "Salvando…" : "Salvar meta"}
           </Button>
         </DialogFooter>

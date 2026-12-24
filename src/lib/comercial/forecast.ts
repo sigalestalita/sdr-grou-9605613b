@@ -300,7 +300,8 @@ export function negociosDoRecorte(
 }
 
 export type MetaLinha = {
-  userId: string;
+  /** null = meta do time (novos clientes). */
+  userId: string | null;
   /** YYYY-MM ou YYYY-MM-01. */
   periodo: string;
   escopo: string;
@@ -310,7 +311,8 @@ export type MetaLinha = {
 
 /**
  * Meta da pessoa no mês. "ambos" sozinho vale a meta (não soma de novo com
- * novos/carteira). Sem "ambos", soma os escopos. Meta de um funil específico
+ * novos/carteira). Sem "ambos", soma os escopos. Empresas, consultorias e
+ * Sicredi são metas à parte e sempre somam. Meta de um funil específico
  * não entra: a previsão usa a meta geral (pipeline vazio).
  */
 export function metaDaPessoa(metas: MetaLinha[], userId: string, mes: string): number | null {
@@ -319,9 +321,23 @@ export function metaDaPessoa(metas: MetaLinha[], userId: string, mes: string): n
   );
   if (delas.length === 0) return null;
   const ambos = delas.find((m) => m.escopo === "ambos" && Number(m.valor) > 0);
-  if (ambos) return round2(ambos.valor);
-  const soma = delas.reduce((a, m) => a + (Number(m.valor) || 0), 0);
+  const contam = ambos
+    ? delas.filter((m) => m.escopo !== "novos" && m.escopo !== "carteira")
+    : delas;
+  const soma = contam.reduce((a, m) => a + (Number(m.valor) || 0), 0);
   return soma > 0 ? round2(soma) : null;
+}
+
+/**
+ * Metas que valem para o tipo de cliente da tela: em "empresa" sai a meta de
+ * consultorias; em "consultoria", quem tem essa meta fica só com ela.
+ */
+export function metasDoTipo(metas: MetaLinha[], tipo: TipoDaPrevisao): MetaLinha[] {
+  if (tipo === "tudo") return metas;
+  if (tipo === "empresa") return metas.filter((m) => m.escopo !== "consultorias");
+  const chave = (m: MetaLinha) => `${m.userId}|${m.periodo.slice(0, 7)}`;
+  const comMeta = new Set(metas.filter((m) => m.escopo === "consultorias").map(chave));
+  return metas.filter((m) => m.escopo === "consultorias" || !comMeta.has(chave(m)));
 }
 
 export type FonteDaMeta = "empresa" | "pessoas" | "pessoa" | "time";
@@ -340,11 +356,14 @@ export function metaDoMes(
     return { valor: soma > 0 ? round2(soma) : null, fonte: "time" };
   }
   if (metaEmpresa > 0) return { valor: round2(metaEmpresa), fonte: "empresa" };
-  const ids = new Set(
-    metas.filter((m) => m.periodo.slice(0, 7) === mes && !m.pipelineId).map((m) => m.userId),
-  );
+  const doMes = metas.filter((m) => m.periodo.slice(0, 7) === mes && !m.pipelineId);
+  const ids = new Set(doMes.map((m) => m.userId));
   let soma = 0;
-  for (const id of ids) soma += metaDaPessoa(metas, id, mes) ?? 0;
+  for (const id of ids) {
+    soma += id
+      ? (metaDaPessoa(metas, id, mes) ?? 0)
+      : doMes.filter((m) => !m.userId).reduce((a, m) => a + (Number(m.valor) || 0), 0);
+  }
   return { valor: soma > 0 ? round2(soma) : null, fonte: "pessoas" };
 }
 
@@ -475,7 +494,7 @@ function idsDePessoas(
   }
   const janela = new Set(meses);
   for (const m of metas) {
-    if (m.pipelineId || !cabe(m.userId)) continue;
+    if (m.pipelineId || !m.userId || !cabe(m.userId)) continue;
     if (!janela.has(m.periodo.slice(0, 7))) continue;
     ids.add(m.userId);
   }
@@ -493,17 +512,21 @@ export function montarPainel(opts: {
   meses: string[];
   ajustes: AjusteLinha[];
   metas: MetaLinha[];
-  metaEmpresa: number;
+  /** Meta mensal da empresa; muda por ano, então recebe o mês (YYYY-MM). */
+  metaEmpresa: number | ((mes: string) => number);
   recorte: Recorte;
 }): Painel {
   const negocios = negociosDoRecorte(opts.negocios, opts.recorte);
   const agregado = agregarForecast(negocios, opts.meses);
+  const { metaEmpresa } = opts;
+  const metaDaEmpresa = (mes: string) =>
+    typeof metaEmpresa === "function" ? metaEmpresa(mes) : metaEmpresa;
   const meses = opts.meses.map((chave) =>
     linhaDoMes(
       chave,
       agregado.porMes.get(chave) ?? totaisVazios(),
       ajusteDoMes(opts.ajustes, chave, opts.recorte),
-      metaDoMes(opts.metas, opts.metaEmpresa, opts.recorte, chave),
+      metaDoMes(opts.metas, metaDaEmpresa(chave), opts.recorte, chave),
     ),
   );
   const fonteMetaGeral = meses[0]?.fonteMeta ?? "pessoas";

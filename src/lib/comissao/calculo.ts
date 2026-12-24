@@ -11,6 +11,8 @@
  * arredondado em duas casas antes de achar a faixa (49,996% conta como 50%).
  */
 
+import type { LinhaDeMeta } from "@/lib/comercial/linhas-de-meta";
+
 export type Faixa = { min: number; fator: number };
 
 export type Regra = {
@@ -137,5 +139,78 @@ export function realizadoDasLinhas(linhas: LinhaComissao[]) {
     servico: r2(out.servico),
     selfGuru: r2(out.selfGuru),
     semTipo: r2(out.semTipo),
+  };
+}
+
+export type MetaDaLinha = { linha: LinhaDeMeta; produto: number; servico: number };
+export type GrupoDeComissao = { linha: LinhaDeMeta; resultado: Resultado };
+
+function somarPartes(ps: Parte[]): Parte {
+  const s = (f: (p: Parte) => number) => r2(ps.reduce((a, p) => a + f(p), 0));
+  const meta = s((p) => p.meta);
+  const realizado = s((p) => p.realizado);
+  const base = s((p) => p.base);
+  const comissao = s((p) => p.comissao);
+  return {
+    meta,
+    realizado,
+    pct: atingimento(realizado, meta),
+    base,
+    fator: base > 0 ? r2((comissao / base) * 100) : 0,
+    comissao,
+    superMeta: s((p) => p.superMeta),
+  };
+}
+
+/** Total da pessoa: cada meta tem a própria faixa; aqui só se somam os valores. */
+export function somarGrupos(grupos: GrupoDeComissao[]): Resultado {
+  if (grupos.length === 1) return grupos[0].resultado;
+  const s = (f: (r: Resultado) => number) => r2(grupos.reduce((a, g) => a + f(g.resultado), 0));
+  return {
+    produto: somarPartes(grupos.map((g) => g.resultado.produto)),
+    servico: somarPartes(grupos.map((g) => g.resultado.servico)),
+    comissao: s((r) => r.comissao),
+    superMeta: s((r) => r.superMeta),
+    total: s((r) => r.total),
+  };
+}
+
+/**
+ * Comissão de quem tem mais de uma meta (Talita, 23/12/2026): uma conta por
+ * meta, cada uma com a sua faixa, e a soma no fim. Linha sem escopo é da meta
+ * geral; se a pessoa não tem meta geral, a venda fica em `semMeta`.
+ */
+export function calcularPorMeta(
+  metas: MetaDaLinha[],
+  linhas: Array<LinhaComissao & { escopo?: string | null }>,
+  regra: Regra = REGRA_PADRAO,
+) {
+  const alvo: MetaDaLinha[] = metas.length ? metas : [{ linha: "geral", produto: 0, servico: 0 }];
+  const da = (l: { escopo?: string | null }) => l.escopo ?? "geral";
+  const grupos: GrupoDeComissao[] = alvo.map((m) => {
+    const real = realizadoDasLinhas(linhas.filter((l) => da(l) === m.linha));
+    return {
+      linha: m.linha,
+      resultado: calcularComissao(
+        {
+          metaProduto: m.produto,
+          metaServico: m.servico,
+          realizadoProduto: real.produto,
+          realizadoServico: real.servico,
+        },
+        regra,
+      ),
+    };
+  });
+  const tudo = realizadoDasLinhas(linhas);
+  const resultado = somarGrupos(grupos);
+  return {
+    grupos,
+    resultado,
+    selfGuru: tudo.selfGuru,
+    semTipo: tudo.semTipo,
+    semMeta: r2(
+      tudo.produto + tudo.servico - resultado.produto.realizado - resultado.servico.realizado,
+    ),
   };
 }

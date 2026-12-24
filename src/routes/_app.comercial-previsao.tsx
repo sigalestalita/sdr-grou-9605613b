@@ -256,7 +256,8 @@ function PrevisaoPage() {
           <div>
             <p className="section-label">Meta mensal da empresa</p>
             <p className="mt-1 text-[12px] text-muted-foreground">
-              A mesma meta da tela de Metas. Vale em todos os meses desta visão. Hoje:{" "}
+              A mesma meta da tela de Metas. Vale para os meses de {data.mesAtual.slice(0, 4)}; os
+              outros anos são definidos em Metas. Hoje:{" "}
               {data.metaEmpresa > 0 ? moeda(data.metaEmpresa) : "não definida"}.
             </p>
           </div>
@@ -389,7 +390,7 @@ function PrevisaoPage() {
             ? "Sem meta da empresa neste número: a coluna usa a soma das metas das pessoas."
             : data.fonteMetaGeral === "time"
               ? "A meta do time é a soma das metas de cada pessoa. O ajuste da linha é a soma dos ajustes delas."
-              : "A meta é a desta pessoa no mês. Se existir “novos + carteira”, ela vale; senão, somam-se os escopos."}{" "}
+              : "A meta é a desta pessoa no mês. Quem tem mais de uma (empresas, consultorias, Sicredi) aparece com a soma."}{" "}
         A data de fechamento previsto fica no negócio.
       </p>
 

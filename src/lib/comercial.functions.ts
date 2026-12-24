@@ -15,6 +15,21 @@ import {
 } from "@/lib/comercial/periodo-analise";
 import { mesDe, type Meta, type Realizado } from "@/lib/comercial/metas";
 import { acrescentarPorId } from "@/lib/comercial/pagina";
+import {
+  comMetaDoAno,
+  ehSicredi,
+  ESCOPO_LABEL,
+  ESCOPOS_DE_META,
+  linhaDaVenda,
+  linhaDoEscopo,
+  LINHA_LABEL,
+  linhasDaPessoa,
+  META_DO_TIME,
+  metaDaEmpresaNoAno,
+  type ConfigDaMeta,
+} from "@/lib/comercial/linhas-de-meta";
+import { tipoDoNegocio } from "@/lib/comercial/tipo-do-negocio";
+import { emLotes } from "@/lib/paginar.server";
 
 /*
  * Módulo Comercial — leitura dos negócios, do funil e das metas.
@@ -53,6 +68,7 @@ type DealRow = {
   lost_reason: string | null;
   created_at: string;
   congelado_ate: string | null;
+  tipo_venda?: string | null;
 };
 
 /** Aberto e não congelado: o que conta no funil e na previsão. */
@@ -60,10 +76,10 @@ const ativo = (d: Pick<DealRow, "status" | "congelado_ate">) =>
   d.status === "open" && !d.congelado_ate;
 
 const DEAL_COLS =
-  "id, nome, company_id, executivo_user_id, owner_user_id, sdr_user_id, pipeline_id, stage_id, status, amount, temperatura, fonte, campanha, reuniao_em, agendado_em, closed_at, ordem_compra_em, proposta_aceita_em, faturado_em, cs_entregue_em, adm_checked_at, esteira, lost_reason, created_at, congelado_ate, congelado_motivo";
+  "id, nome, company_id, executivo_user_id, owner_user_id, sdr_user_id, pipeline_id, stage_id, status, amount, temperatura, fonte, campanha, reuniao_em, agendado_em, closed_at, ordem_compra_em, proposta_aceita_em, faturado_em, cs_entregue_em, adm_checked_at, esteira, lost_reason, created_at, congelado_ate, congelado_motivo, tipo_venda";
 
 /** O kanban ordena por atualização; a coluna não entra no DEAL_COLS das outras telas. */
-const COLS_DO_KANBAN = `${DEAL_COLS}, tipo_venda, updated_at, proximo_passo, proximo_passo_em, companies:company_id(id, nome), contato:contact_id(id, nome, cargo, ativo)`;
+const COLS_DO_KANBAN = `${DEAL_COLS}, updated_at, proximo_passo, proximo_passo_em, companies:company_id(id, nome), contato:contact_id(id, nome, cargo, ativo)`;
 
 /** Data que caracteriza a venda ganha, na regra da gestora. */
 export function dataGanho(d: Pick<DealRow, "status" | "ordem_compra_em" | "closed_at">) {
@@ -130,9 +146,12 @@ export type PessoaComercial = {
   propostas: number;
   ticketMedio: number;
   conversao: number | null;
-  meta: Meta | null;
+  /** Uma por linha de meta (a Mariana tem Empresas e Consultorias). */
+  metas: MetaComRealizado[];
   realizado: Realizado;
 };
+
+export type MetaComRealizado = { rotulo: string | null; meta: Meta; realizado: Realizado };
 
 /** Painel do módulo comercial: funil, pessoas, esteira e metas. */
 export const getComercialDashboard = createServerFn({ method: "GET" })
@@ -246,21 +265,63 @@ export const getComercialDashboard = createServerFn({ method: "GET" })
     const { chave } = mesDe(de);
     const { data: metasRaw } = await supabase
       .from("commercial_goals")
-      .select("user_id, meta_valor, meta_quantidade, meta_agendas, meta_propostas, meta_contatos")
+      .select(
+        "user_id, escopo, meta_valor, meta_quantidade, meta_agendas, meta_propostas, meta_contatos",
+      )
       .eq("periodo", chave)
       .is("pipeline_id", null);
-    const metaDe = new Map(
-      (metasRaw ?? []).map((m: Record<string, unknown>) => [
-        m.user_id as string,
-        {
-          meta_valor: Number(m.meta_valor ?? 0),
-          meta_quantidade: Number(m.meta_quantidade ?? 0),
-          meta_agendas: (m.meta_agendas as number | null) ?? null,
-          meta_propostas: (m.meta_propostas as number | null) ?? null,
-          meta_contatos: (m.meta_contatos as number | null) ?? null,
-        } satisfies Meta,
-      ]),
+    const metasDe = new Map<string, Array<{ escopo: string; meta: Meta }>>();
+    let metaDoTime: Meta | null = null;
+    for (const m of (metasRaw ?? []) as Array<Record<string, unknown>>) {
+      const meta: Meta = {
+        meta_valor: Number(m.meta_valor ?? 0),
+        meta_quantidade: Number(m.meta_quantidade ?? 0),
+        meta_agendas: (m.meta_agendas as number | null) ?? null,
+        meta_propostas: (m.meta_propostas as number | null) ?? null,
+        meta_contatos: (m.meta_contatos as number | null) ?? null,
+      };
+      const escopo = String(m.escopo);
+      if (escopo === META_DO_TIME) {
+        metaDoTime = meta;
+        continue;
+      }
+      const id = m.user_id as string;
+      metasDe.set(id, [...(metasDe.get(id) ?? []), { escopo, meta }]);
+    }
+    const ganhosNoMes = negocios.filter((d) => dentro(dataGanho(d), de, ate));
+    // Só busca o tipo do cliente quando alguém tem meta separada por ele.
+    const separa = [...metasDe.values()].some((ms) =>
+      ms.some((m) => linhaDoEscopo(m.escopo) !== "geral"),
     );
+    const consultorias = new Set<string>();
+    const sicredis = new Set<string>();
+    if (separa) {
+      const empresas = await emLotes<Record<string, unknown>>(
+        [...new Set(ganhosNoMes.map((d) => d.company_id).filter((id): id is string => !!id))],
+        (lote) =>
+          supabase
+            .from("companies")
+            .select("id, nome, tipo_lead, parent_company_id")
+            .in("id", lote),
+      );
+      // Unidade sem "Sicredi" no nome conta pela conta-mãe.
+      const { data: maes } = await supabase
+        .from("companies")
+        .select("id")
+        .ilike("nome", "%sicredi%")
+        .is("parent_company_id", null);
+      const maesSicredi = new Set((maes ?? []).map((m: { id: string }) => m.id));
+      for (const e of empresas) {
+        if (e.tipo_lead === "consultoria") consultorias.add(e.id as string);
+        if (ehSicredi(e.nome as string) || maesSicredi.has(e.parent_company_id as string))
+          sicredis.add(e.id as string);
+      }
+    }
+    const vendaDe = (d: DealRow) => ({
+      consultoria: !!d.company_id && consultorias.has(d.company_id),
+      sicredi: !!d.company_id && sicredis.has(d.company_id),
+    });
+    const somaDe = (ds: DealRow[]) => ds.reduce((a, d) => a + Number(d.amount ?? 0), 0);
 
     /*
      * Atividade registrada por pessoa no período: é o "quantos e-mails, quantas
@@ -288,7 +349,7 @@ export const getComercialDashboard = createServerFn({ method: "GET" })
     // ---- uma linha por executivo ----
     const ids = new Set<string>();
     for (const d of negocios) if (d.executivo_user_id) ids.add(d.executivo_user_id);
-    for (const id of metaDe.keys()) ids.add(id);
+    for (const id of metasDe.keys()) ids.add(id);
 
     const stageProposta = new Set(
       stages.filter((s) => /proposta/i.test(s.slug) || /proposta/i.test(s.nome)).map((s) => s.id),
@@ -310,6 +371,15 @@ export const getComercialDashboard = createServerFn({ method: "GET" })
         ).length;
         const valorGanho = ganhosList.reduce((a, d) => a + Number(d.amount ?? 0), 0);
         const decididos = ganhosList.length + perdidosList.length;
+        const realizado: Realizado = {
+          valor: valorGanho,
+          quantidade: ganhosList.length,
+          agendas,
+          propostas,
+          contatos: contatosPorPessoa.get(id) ?? 0,
+        };
+        const minhasMetas = metasDe.get(id) ?? [];
+        const linhas = linhasDaPessoa(minhasMetas.map((m) => m.escopo));
         return {
           id,
           nome: nomeDe.get(id) ?? id,
@@ -322,17 +392,43 @@ export const getComercialDashboard = createServerFn({ method: "GET" })
           propostas,
           ticketMedio: ganhosList.length ? Math.round(valorGanho / ganhosList.length) : 0,
           conversao: decididos ? Math.round((ganhosList.length / decididos) * 100) : null,
-          meta: metaDe.get(id) ?? null,
-          realizado: {
-            valor: valorGanho,
-            quantidade: ganhosList.length,
-            agendas,
-            propostas,
-            contatos: contatosPorPessoa.get(id) ?? 0,
-          } satisfies Realizado,
+          metas: minhasMetas.map((m) => {
+            const linha = linhaDoEscopo(m.escopo);
+            const vendas = ganhosList.filter((d) => linhaDaVenda(vendaDe(d), linhas) === linha);
+            return {
+              rotulo: linhas.length > 1 && linha ? LINHA_LABEL[linha] : null,
+              meta: m.meta,
+              realizado: { ...realizado, valor: somaDe(vendas), quantidade: vendas.length },
+            };
+          }),
+          realizado,
         };
       })
       .sort((a, b) => b.valorGanho - a.valorGanho);
+
+    // ---- novos clientes: meta do time, qualquer um vende ----
+    const slugDe = new Map(pipelines.map((p) => [p.id, p.slug]));
+    const vendasNovas = ganhosNoMes.filter(
+      (d) =>
+        tipoDoNegocio({
+          tipoVenda: d.tipo_venda,
+          slugDoFunil: d.pipeline_id ? slugDe.get(d.pipeline_id) : null,
+        }) === "novo",
+    );
+    const novosDoTime: MetaComRealizado | null =
+      metaDoTime && isManager
+        ? {
+            rotulo: ESCOPO_LABEL[META_DO_TIME],
+            meta: metaDoTime,
+            realizado: {
+              valor: somaDe(vendasNovas),
+              quantidade: vendasNovas.length,
+              agendas: 0,
+              propostas: 0,
+              contatos: 0,
+            },
+          }
+        : null;
 
     // ---- esteira entre áreas ----
     const esteira = { comercial: 0, faturamento: 0, cs: 0, concluido: 0 } as Record<string, number>;
@@ -371,6 +467,7 @@ export const getComercialDashboard = createServerFn({ method: "GET" })
       },
       funil,
       pessoas,
+      novosDoTime,
       esteira,
       stagesById: Object.fromEntries(stages.map((s) => [s.id, stageById.get(s.id)?.nome ?? ""])),
     };
@@ -576,9 +673,8 @@ export const listMetasComerciais = createServerFn({ method: "GET" })
         supabase.from("profiles").select("id, full_name, email").order("full_name"),
         supabase.from("app_settings").select("value").eq("key", "comercial").maybeSingle(),
       ]);
-    const conf = (cfg?.value ?? {}) as {
+    const conf = (cfg?.value ?? {}) as ConfigDaMeta & {
       ticket_medio?: number;
-      meta_faturamento_mensal?: number;
       meta_base?: string;
     };
     return {
@@ -586,13 +682,14 @@ export const listMetasComerciais = createServerFn({ method: "GET" })
       metas: metas ?? [],
       profiles: profiles ?? [],
       ticketMedio: Number(conf.ticket_medio ?? 4500),
-      metaEmpresa: Number(conf.meta_faturamento_mensal ?? 775000),
+      metaEmpresa: metaDaEmpresaNoAno(conf, data.periodo.slice(0, 4), 775000),
       metaBase: conf.meta_base === "venda" ? ("venda" as const) : ("faturamento" as const),
     };
   });
 
 /**
  * Meta mensal da empresa inteira, que é o número da tela inicial da gestão.
+ * Vale para o ano escolhido; os outros anos ficam como estão.
  *
  * A base é escolhida aqui porque as duas leituras existem e não dão o mesmo
  * número: a venda conta na ordem de compra, o faturamento conta dias depois,
@@ -605,6 +702,7 @@ export const salvarMetaDaEmpresa = createServerFn({ method: "POST" })
       .object({
         valor: z.number().min(0).max(1_000_000_000),
         base: z.enum(["faturamento", "venda"]),
+        ano: z.number().int().min(2020).max(2100),
       })
       .parse(d),
   )
@@ -619,8 +717,7 @@ export const salvarMetaDaEmpresa = createServerFn({ method: "POST" })
       .eq("key", "comercial")
       .maybeSingle();
     const value = {
-      ...((atual?.value ?? {}) as Record<string, unknown>),
-      meta_faturamento_mensal: data.valor,
+      ...comMetaDoAno((atual?.value ?? {}) as ConfigDaMeta, data.ano, data.valor),
       meta_base: data.base,
     };
     const { error } = await supabase
@@ -635,9 +732,10 @@ export const salvarMetaComercial = createServerFn({ method: "POST" })
   .inputValidator((d) =>
     z
       .object({
-        userId: z.string().uuid(),
+        // Vazio só na meta do time (novos clientes).
+        userId: z.string().uuid().nullable(),
         periodo: z.string().regex(/^\d{4}-\d{2}-01$/),
-        escopo: z.enum(["novos", "carteira", "ambos"]).default("novos"),
+        escopo: z.enum(ESCOPOS_DE_META).default("ambos"),
         meta_valor: z.number().min(0).max(100_000_000),
         meta_quantidade: z.number().int().min(0).max(10_000),
         meta_agendas: z.number().int().min(0).max(10_000).nullable().optional(),
@@ -647,6 +745,11 @@ export const salvarMetaComercial = createServerFn({ method: "POST" })
         meta_produto: z.number().min(0).max(100_000_000).nullable().optional(),
         meta_servico: z.number().min(0).max(100_000_000).nullable().optional(),
         observacao: z.string().max(500).nullable().optional(),
+        /** Editando: a própria meta, mesmo que troque o tipo. */
+        id: z.string().uuid().optional(),
+      })
+      .refine((m) => (m.userId === null) === (m.escopo === META_DO_TIME), {
+        message: "Escolha a pessoa. Só a meta de novos clientes é do time todo",
       })
       .parse(d),
   )
@@ -660,25 +763,40 @@ export const salvarMetaComercial = createServerFn({ method: "POST" })
       ? (data.meta_produto ?? 0) + (data.meta_servico ?? 0)
       : data.meta_valor;
 
-    const { error } = await supabase.from("commercial_goals").upsert(
-      {
-        user_id: data.userId,
-        periodo: data.periodo,
-        escopo: data.escopo,
-        pipeline_id: null,
-        meta_valor: metaValor,
-        meta_produto: data.meta_produto ?? null,
-        meta_servico: data.meta_servico ?? null,
-        meta_quantidade: data.meta_quantidade,
-        meta_agendas: data.meta_agendas ?? null,
-        meta_propostas: data.meta_propostas ?? null,
-        meta_contatos: data.meta_contatos ?? null,
-        observacao: data.observacao ?? null,
-        updated_at: new Date().toISOString(),
-        created_by: userId,
-      } as never,
-      { onConflict: "user_id,periodo,escopo,pipeline_id" },
-    );
+    let busca = supabase
+      .from("commercial_goals")
+      .select("id")
+      .eq("periodo", data.periodo)
+      .eq("escopo", data.escopo)
+      .is("pipeline_id", null);
+    busca = data.userId ? busca.eq("user_id", data.userId) : busca.is("user_id", null);
+    const { data: igual, error: erroBusca } = await busca.maybeSingle();
+    if (erroBusca) throw new Error(erroBusca.message);
+    const igualId = (igual as { id: string } | null)?.id;
+    if (data.id && igualId && igualId !== data.id)
+      throw new Error("Já existe uma meta deste tipo para esta pessoa no mês");
+    const alvo = data.id ?? igualId;
+    const linha = {
+      user_id: data.userId,
+      periodo: data.periodo,
+      escopo: data.escopo,
+      pipeline_id: null,
+      meta_valor: metaValor,
+      meta_produto: data.meta_produto ?? null,
+      meta_servico: data.meta_servico ?? null,
+      meta_quantidade: data.meta_quantidade,
+      meta_agendas: data.meta_agendas ?? null,
+      meta_propostas: data.meta_propostas ?? null,
+      meta_contatos: data.meta_contatos ?? null,
+      observacao: data.observacao ?? null,
+      updated_at: new Date().toISOString(),
+    };
+    const { error } = alvo
+      ? await supabase
+          .from("commercial_goals")
+          .update(linha as never)
+          .eq("id", alvo)
+      : await supabase.from("commercial_goals").insert({ ...linha, created_by: userId } as never);
     if (error) throw new Error(error.message);
     return { ok: true };
   });

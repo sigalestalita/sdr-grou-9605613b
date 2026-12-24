@@ -8,6 +8,7 @@ import {
   atingimentoPct,
   metaDaPessoa,
   metaDoMes,
+  metasDoTipo,
   montarPainel,
   podeAjustarPrevisao,
   probabilidadeDaEtapa,
@@ -345,5 +346,47 @@ describe("negociosDoTipo", () => {
         .filter(entraNoForecast)
         .map((n) => n.id),
     ).toEqual(["e", "c"]);
+  });
+});
+
+describe("metas separadas e meta do time", () => {
+  const m = (userId: string | null, escopo: string, valor: number) => ({
+    userId,
+    periodo: "2027-01-01",
+    escopo,
+    pipelineId: null,
+    valor,
+  });
+  const metas = [
+    m("ana", "empresas", 70),
+    m("ana", "consultorias", 120),
+    m("bia", "ambos", 260),
+    m("bia", "sicredi", 40),
+    m(null, "novos_time", 35),
+  ];
+
+  it("Sicredi soma com a geral; empresas e consultorias somam no total", () => {
+    expect(metaDaPessoa(metas, "bia", "2027-01")).toBe(300);
+    expect(metaDaPessoa(metas, "ana", "2027-01")).toBe(190);
+  });
+
+  it("o tipo de cliente escolhe a meta certa", () => {
+    expect(metaDaPessoa(metasDoTipo(metas, "empresa"), "ana", "2027-01")).toBe(70);
+    expect(metaDaPessoa(metasDoTipo(metas, "consultoria"), "ana", "2027-01")).toBe(120);
+    expect(metaDaPessoa(metasDoTipo(metas, "consultoria"), "bia", "2027-01")).toBe(300);
+  });
+
+  it("a meta do time entra no total, sem virar pessoa", () => {
+    expect(metaDoMes(metas, 0, { tipo: "todos" }, "2027-01").valor).toBe(525);
+    const p = montarPainel({
+      negocios: [],
+      meses: ["2026-12", "2027-01"],
+      ajustes: [],
+      metas,
+      metaEmpresa: (mes) => (mes < "2027" ? 690 : 780),
+      recorte: { tipo: "todos" },
+    });
+    expect(p.meses.map((x) => x.meta)).toEqual([690, 780]);
+    expect(p.pessoas.map((x) => x.id).sort()).toEqual(["ana", "bia"]);
   });
 });
