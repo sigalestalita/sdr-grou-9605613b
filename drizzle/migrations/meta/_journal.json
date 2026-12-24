@@ -456,6 +456,13 @@
       "when": 1797876802572,
       "tag": "0064_deal_anexos",
       "breakpoints": true
+    },
+    {
+      "idx": 65,
+      "version": "7",
+      "when": 1798072206675,
+      "tag": "0065_commercial_goals_escopo_geral_e_metas_comissao",
+      "breakpoints": true
     }
   ]
 }

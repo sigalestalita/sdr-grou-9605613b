@@ -1138,6 +1138,7 @@ export type Database = {
           meta_produto: number
           meta_self_guru: number
           meta_servico: number
+          metas: Json | null
           realizado_produto: number
           realizado_self_guru: number
           realizado_servico: number
@@ -1163,6 +1164,7 @@ export type Database = {
           meta_produto?: number
           meta_self_guru?: number
           meta_servico?: number
+          metas?: Json | null
           realizado_produto?: number
           realizado_self_guru?: number
           realizado_servico?: number
@@ -1187,6 +1189,7 @@ export type Database = {
           meta_produto?: number
           meta_self_guru?: number
           meta_servico?: number
+          metas?: Json | null
           realizado_produto?: number
           realizado_self_guru?: number
           realizado_servico?: number
@@ -1207,6 +1210,7 @@ export type Database = {
           conferida: boolean
           created_at: string
           deal_id: string | null
+          escopo: string | null
           excluida: boolean
           fechamento_id: string
           id: string
@@ -1228,6 +1232,7 @@ export type Database = {
           conferida?: boolean
           created_at?: string
           deal_id?: string | null
+          escopo?: string | null
           excluida?: boolean
           fechamento_id: string
           id?: string
@@ -1248,6 +1253,7 @@ export type Database = {
           conferida?: boolean
           created_at?: string
           deal_id?: string | null
+          escopo?: string | null
           excluida?: boolean
           fechamento_id?: string
           id?: string
@@ -1326,7 +1332,7 @@ export type Database = {
           periodo: string
           pipeline_id: string | null
           updated_at: string
-          user_id: string
+          user_id: string | null
         }
         ComputedFields: never
         Insert: {
@@ -1345,7 +1351,7 @@ export type Database = {
           periodo: string
           pipeline_id?: string | null
           updated_at?: string
-          user_id: string
+          user_id?: string | null
         }
         Update: {
           created_at?: string
@@ -1363,7 +1369,7 @@ export type Database = {
           periodo?: string
           pipeline_id?: string | null
           updated_at?: string
-          user_id?: string
+          user_id?: string | null
         }
         Relationships: [
           {
