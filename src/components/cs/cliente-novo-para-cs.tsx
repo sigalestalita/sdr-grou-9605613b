@@ -153,6 +153,7 @@ export function ClienteNovoParaCs({
         mudar={(regras) => mudar({ ...valor, regras })}
         profiles={profiles}
         nenhum="Não vai para o CS"
+        carteira="A mesma pessoa da carteira comercial"
       />
 
       <div className="space-y-1">
@@ -298,7 +299,8 @@ export function ClienteNovoParaCs({
   );
 }
 
-const emRodizio = (r: RegraDeCs) => r.modo === "rodizio" || (r.rodizio?.length ?? 0) > 0;
+const emRodizio = (r: RegraDeCs) =>
+  r.modo !== "carteira" && (r.modo === "rodizio" || (r.rodizio?.length ?? 0) > 0);
 
 /*
  * Regras próprias da Grou para escolher o CS (porte, faixa de funcionários,
@@ -312,6 +314,7 @@ export function RegrasProprias({
   quem = "CS",
   ajuda,
   nenhum,
+  carteira,
 }: {
   regras: RegraDeCs[];
   mudar: (r: RegraDeCs[]) => void;
@@ -321,6 +324,8 @@ export function RegrasProprias({
   ajuda?: string;
   /** Rótulo da opção "não escolhe ninguém" (ex.: "Não vai para o CS"). Sem ele, a opção não aparece. */
   nenhum?: string;
+  /** Rótulo da opção "mesma pessoa da carteira" (só no CS). Sem ele, a opção não aparece. */
+  carteira?: string;
 }) {
   const catFn = useServerFn(lerCatalogoDeCondicoes);
   const cat = useQuery({
@@ -382,27 +387,32 @@ export function RegrasProprias({
               value={
                 r.modo === "nenhum" && nenhum
                   ? "__nenhum"
-                  : emRodizio(r)
-                    ? "__rodizio"
-                    : (r.cs ?? "")
+                  : r.modo === "carteira"
+                    ? "__carteira"
+                    : emRodizio(r)
+                      ? "__rodizio"
+                      : (r.cs ?? "")
               }
               onChange={(e) =>
                 e.target.value === "__nenhum"
                   ? trocar(i, { ...r, modo: "nenhum", cs: null, rodizio: [] })
-                  : e.target.value === "__rodizio"
-                    ? trocar(i, {
-                        ...r,
-                        modo: "rodizio",
-                        cs: null,
-                        rodizio: r.rodizio ?? [],
-                        cursor: 0,
-                      })
-                    : trocar(i, { ...r, modo: "cs", cs: e.target.value || null, rodizio: [] })
+                  : e.target.value === "__carteira"
+                    ? trocar(i, { ...r, modo: "carteira", cs: null, rodizio: r.rodizio ?? [] })
+                    : e.target.value === "__rodizio"
+                      ? trocar(i, {
+                          ...r,
+                          modo: "rodizio",
+                          cs: null,
+                          rodizio: r.rodizio ?? [],
+                          cursor: 0,
+                        })
+                      : trocar(i, { ...r, modo: "cs", cs: e.target.value || null, rodizio: [] })
               }
               className="h-8 rounded-md border bg-background px-2 text-[13px]"
             >
               <option value="">escolha…</option>
               <option value="__rodizio">Rodízio entre…</option>
+              {carteira && <option value="__carteira">{carteira}</option>}
               {nenhum && <option value="__nenhum">{nenhum}</option>}
               {profiles.map((p) => (
                 <option key={p.id} value={p.id}>
@@ -435,9 +445,13 @@ export function RegrasProprias({
               </Button>
             </div>
           </div>
-          {r.modo !== "nenhum" && emRodizio(r) && (
+          {r.modo !== "nenhum" && (emRodizio(r) || r.modo === "carteira") && (
             <div className="flex flex-wrap items-center gap-1">
-              <span className="text-[11px] text-muted-foreground">Rodízio entre:</span>
+              <span className="text-[11px] text-muted-foreground">
+                {r.modo === "carteira"
+                  ? "Só se o dono for (vazio = qualquer um):"
+                  : "Rodízio entre:"}
+              </span>
               {profiles.map((p) => {
                 const on = (r.rodizio ?? []).includes(p.id);
                 return (
@@ -495,7 +509,10 @@ export function RegrasProprias({
               >
                 + condição (todas precisam bater)
               </button>
-              {((r.modo !== "nenhum" && !r.cs && !(r.rodizio ?? []).length) ||
+              {((r.modo !== "nenhum" &&
+                r.modo !== "carteira" &&
+                !r.cs &&
+                !(r.rodizio ?? []).length) ||
                 r.condicoes.length === 0) && (
                 <p className="text-[11px] text-warning">
                   Regra sem {quem} ou sem condição não é usada.
