@@ -7,13 +7,21 @@ import { notificar, notificarFaturamento } from "@/lib/notificacoes.server";
 import { negociosGanhosNoPeriodo, type NegocioRealizado } from "@/lib/catalogo/realizado.server";
 import {
   calcularComissao,
-  realizadoDasLinhas,
+  calcularPorMeta,
   REGRA_PADRAO,
+  somarGrupos,
   trimestre,
+  type GrupoDeComissao,
   type LinhaComissao,
   type Regra,
   type Resultado,
 } from "@/lib/comissao/calculo";
+import {
+  linhaDaVenda,
+  linhaDoEscopo,
+  linhasDaPessoa,
+  type LinhaDeMeta,
+} from "@/lib/comercial/linhas-de-meta";
 
 /*
  * Comissionamento. O executivo acompanha o dele em função da meta; o ADM
@@ -41,38 +49,98 @@ async function regraDoAno(db: SupabaseClient, ano: number): Promise<Regra> {
   };
 }
 
-type Metas = { produto: number; servico: number; valor: number; dividida: boolean };
+type MetaDoMes = {
+  linha: LinhaDeMeta;
+  produto: number;
+  servico: number;
+  valor: number;
+  dividida: boolean;
+};
 
-/** Metas do mês (commercial_goals), somando escopos. Sem divisão, avisa. */
+/** Só separa quando a pessoa tem mais de uma meta; senão tudo é a geral. */
+const linhasDe = (metas: MetaDoMes[]) =>
+  metas.length ? metas.map((m) => m.linha) : linhasDaPessoa([]);
+const soGeral = (linhas: LinhaDeMeta[]) => linhas.length === 1 && linhas[0] === "geral";
+const somaDas = (metas: MetaDoMes[], campo: "produto" | "servico") =>
+  r2(metas.reduce((a, m) => a + m[campo], 0));
+
+/** Metas de cada mês (commercial_goals), uma por linha de meta. Sem divisão, avisa. */
 async function metasDoMes(db: SupabaseClient, userId: string, ano: number) {
   const { data } = await db
     .from("commercial_goals")
-    .select("periodo, meta_valor, meta_produto, meta_servico")
+    .select("periodo, escopo, meta_valor, meta_produto, meta_servico")
     .eq("user_id", userId)
     .gte("periodo", `${ano}-01-01`)
     .lt("periodo", `${ano + 1}-01-01`);
-  const porMes = new Map<number, Metas>();
+  const porMes = new Map<number, MetaDoMes[]>();
   for (const g of (data ?? []) as Array<Record<string, unknown>>) {
     const mes = Number(String(g.periodo).slice(5, 7));
-    const cur = porMes.get(mes) ?? { produto: 0, servico: 0, valor: 0, dividida: false };
+    const linha = linhaDoEscopo(String(g.escopo));
+    if (!linha) continue;
+    const doMes = porMes.get(mes) ?? [];
+    let cur = doMes.find((m) => m.linha === linha);
+    if (!cur) {
+      cur = { linha, produto: 0, servico: 0, valor: 0, dividida: false };
+      doMes.push(cur);
+    }
     cur.valor += Number(g.meta_valor ?? 0);
     if (g.meta_produto != null || g.meta_servico != null) {
       cur.dividida = true;
       cur.produto += Number(g.meta_produto ?? 0);
       cur.servico += Number(g.meta_servico ?? 0);
     }
-    porMes.set(mes, cur);
+    porMes.set(mes, doMes);
   }
   return porMes;
 }
 
-function linhasDosNegocios(ns: NegocioRealizado[]) {
+/** Metas do fechamento: as guardadas por linha ou, sem elas, a meta única. */
+function metasDoFechamento(f: Record<string, unknown>) {
+  const guardadas = (f.metas ?? null) as Array<Record<string, unknown>> | null;
+  if (!guardadas?.length)
+    return [
+      {
+        linha: "geral" as LinhaDeMeta,
+        produto: Number(f.meta_produto),
+        servico: Number(f.meta_servico),
+        realizadoProduto: Number(f.realizado_produto ?? 0),
+        realizadoServico: Number(f.realizado_servico ?? 0),
+      },
+    ];
+  return guardadas.map((m) => ({
+    linha: m.linha as LinhaDeMeta,
+    produto: Number(m.produto ?? 0),
+    servico: Number(m.servico ?? 0),
+    realizadoProduto: Number(m.realizado_produto ?? 0),
+    realizadoServico: Number(m.realizado_servico ?? 0),
+  }));
+}
+
+function gruposDoFechamento(f: Record<string, unknown>, regra: Regra): GrupoDeComissao[] {
+  return metasDoFechamento(f).map((m) => ({
+    linha: m.linha,
+    resultado: calcularComissao(
+      {
+        metaProduto: m.produto,
+        metaServico: m.servico,
+        realizadoProduto: m.realizadoProduto,
+        realizadoServico: m.realizadoServico,
+      },
+      regra,
+    ),
+  }));
+}
+
+function linhasDosNegocios(ns: NegocioRealizado[], linhas: LinhaDeMeta[]) {
+  const escopoDe = (n: NegocioRealizado) =>
+    soGeral(linhas) ? null : (linhaDaVenda(n, linhas) as string | null);
   return ns.flatMap((n) => {
     const base = {
       deal_id: n.id,
       cliente: n.empresa ?? n.nome,
       parcelas: n.parcelas,
       cliente_novo: /novo/i.test(n.tipoVenda ?? ""),
+      escopo: escopoDe(n),
     };
     if (n.itens.length === 0)
       return [{ ...base, item: n.nome, marca: null, tipo: null, valor: r2(n.valor) }];
@@ -191,17 +259,9 @@ export const painelComissao = createServerFn({ method: "GET" })
     const meses = Array.from({ length: 12 }, (_, i) => {
       const mes = i + 1;
       const f = fechPorMes.get(mes);
-      const m = metas.get(mes) ?? { produto: 0, servico: 0, valor: 0, dividida: false };
+      const m = metas.get(mes) ?? [];
       if (f) {
-        const res = calcularComissao(
-          {
-            metaProduto: Number(f.meta_produto),
-            metaServico: Number(f.meta_servico),
-            realizadoProduto: Number(f.realizado_produto),
-            realizadoServico: Number(f.realizado_servico),
-          },
-          regra,
-        );
+        const grupos = gruposDoFechamento(f, regra);
         return {
           mes,
           fonte: "fechamento" as const,
@@ -210,35 +270,34 @@ export const painelComissao = createServerFn({ method: "GET" })
           metaSemDivisao: false,
           realizadoSelfGuru: Number(f.realizado_self_guru),
           semTipo: Number(f.sem_tipo),
-          resultado: res,
+          semMeta: 0,
+          grupos,
+          resultado: somarGrupos(grupos),
         };
       }
       const doMes = ganhos.filter((n) => Number(n.dataGanho.slice(5, 7)) === mes);
-      const real = realizadoDasLinhas(
-        linhasDosNegocios(doMes).map((l) => ({
+      const conta = calcularPorMeta(
+        m,
+        linhasDosNegocios(doMes, linhasDe(m)).map((l) => ({
           marca: l.marca,
           tipo: l.tipo,
           valor_considerado: l.valor,
           excluida: false,
+          escopo: l.escopo,
         })),
+        regra,
       );
       return {
         mes,
         fonte: "previa" as const,
         fechamentoId: null,
         status: "previa",
-        metaSemDivisao: m.valor > 0 && !m.dividida,
-        realizadoSelfGuru: real.selfGuru,
-        semTipo: real.semTipo,
-        resultado: calcularComissao(
-          {
-            metaProduto: m.produto,
-            metaServico: m.servico,
-            realizadoProduto: real.produto,
-            realizadoServico: real.servico,
-          },
-          regra,
-        ),
+        metaSemDivisao: m.some((x) => x.valor > 0 && !x.dividida),
+        realizadoSelfGuru: conta.selfGuru,
+        semTipo: conta.semTipo,
+        semMeta: conta.semMeta,
+        grupos: conta.grupos,
+        resultado: conta.resultado,
       };
     });
 
@@ -272,36 +331,44 @@ export const painelComissao = createServerFn({ method: "GET" })
 async function recalcular(db: SupabaseClient, fechamentoId: string) {
   const { data: f } = await db
     .from("comissao_fechamentos")
-    .select("id, mes, status, meta_produto, meta_servico")
+    .select("id, mes, status, meta_produto, meta_servico, metas")
     .eq("id", fechamentoId)
     .maybeSingle();
   if (!f) throw new Error("Fechamento não encontrado");
-  const fech = f as { mes: string; status: string; meta_produto: number; meta_servico: number };
+  const fech = f as Record<string, unknown> & { mes: string; status: string };
   if (fech.status === "fechado") return;
   const [{ data: linhas }, regra] = await Promise.all([
     db
       .from("comissao_linhas")
-      .select("marca, tipo, valor_considerado, excluida")
+      .select("marca, tipo, valor_considerado, excluida, escopo")
       .eq("fechamento_id", fechamentoId),
     regraDoAno(db, Number(fech.mes.slice(0, 4))),
   ]);
-  const real = realizadoDasLinhas((linhas ?? []) as LinhaComissao[]);
-  const res = calcularComissao(
-    {
-      metaProduto: Number(fech.meta_produto),
-      metaServico: Number(fech.meta_servico),
-      realizadoProduto: real.produto,
-      realizadoServico: real.servico,
-    },
+  const conta = calcularPorMeta(
+    metasDoFechamento(fech),
+    (linhas ?? []) as Array<LinhaComissao & { escopo: string | null }>,
     regra,
   );
+  const res = conta.resultado;
   const { error } = await db
     .from("comissao_fechamentos")
     .update({
-      realizado_produto: real.produto,
-      realizado_servico: real.servico,
-      realizado_self_guru: real.selfGuru,
-      sem_tipo: real.semTipo,
+      realizado_produto: res.produto.realizado,
+      realizado_servico: res.servico.realizado,
+      realizado_self_guru: conta.selfGuru,
+      sem_tipo: conta.semTipo,
+      // Com uma meta só, as colunas de sempre bastam.
+      ...(fech.metas
+        ? {
+            metas: conta.grupos.map((g) => ({
+              linha: g.linha,
+              produto: g.resultado.produto.meta,
+              servico: g.resultado.servico.meta,
+              realizado_produto: g.resultado.produto.realizado,
+              realizado_servico: g.resultado.servico.realizado,
+            })),
+          }
+        : {}),
       comissao_produto: res.produto.comissao,
       comissao_servico: res.servico.comissao,
       super_meta: res.superMeta,
@@ -338,7 +405,15 @@ export const gerarFechamento = createServerFn({ method: "POST" })
       regraDoAno(db, ano),
       negociosGanhosNoPeriodo(db, ini, fim, data.executivoId),
     ]);
-    const m = metas.get(mesNum) ?? { produto: 0, servico: 0, valor: 0, dividida: false };
+    const m = metas.get(mesNum) ?? [];
+    const linhasMeta = linhasDe(m);
+    const daMeta = {
+      meta_produto: somaDas(m, "produto"),
+      meta_servico: somaDas(m, "servico"),
+      metas: soGeral(linhasMeta)
+        ? null
+        : m.map((x) => ({ linha: x.linha, produto: x.produto, servico: x.servico })),
+    };
 
     const { data: existente } = await db
       .from("comissao_fechamentos")
@@ -355,8 +430,7 @@ export const gerarFechamento = createServerFn({ method: "POST" })
         .insert({
           user_id: data.executivoId,
           mes: ini,
-          meta_produto: m.produto,
-          meta_servico: m.servico,
+          ...daMeta,
           meta_self_guru: regra.meta_self_guru_mensal,
         })
         .select("id")
@@ -364,17 +438,14 @@ export const gerarFechamento = createServerFn({ method: "POST" })
       if (error) throw new Error(error.message);
       id = (novo as { id: string }).id;
     } else {
-      const { error } = await db
-        .from("comissao_fechamentos")
-        .update({ meta_produto: m.produto, meta_servico: m.servico })
-        .eq("id", id);
+      const { error } = await db.from("comissao_fechamentos").update(daMeta).eq("id", id);
       if (error) throw new Error(error.message);
     }
 
     const { data: atuais } = await db
       .from("comissao_linhas")
       .select(
-        "id, deal_id, item, marca, tipo, origem, conferida, excluida, valor_original, valor_considerado",
+        "id, deal_id, item, marca, tipo, origem, conferida, excluida, valor_original, valor_considerado, escopo",
       )
       .eq("fechamento_id", id);
     const lista = (atuais ?? []) as Array<{
@@ -388,6 +459,7 @@ export const gerarFechamento = createServerFn({ method: "POST" })
       excluida: boolean;
       valor_original: number;
       valor_considerado: number;
+      escopo: string | null;
     }>;
     const chave = (dealId: string | null, item: string) => `${dealId}|${item}`;
     const mexida = (l: (typeof lista)[number]) =>
@@ -396,7 +468,7 @@ export const gerarFechamento = createServerFn({ method: "POST" })
       l.excluida ||
       Number(l.valor_original) !== Number(l.valor_considerado);
     const existentes = new Map(lista.map((l) => [chave(l.deal_id, l.item), l]));
-    const novas = linhasDosNegocios(ganhos);
+    const novas = linhasDosNegocios(ganhos, linhasMeta);
     const chavesNovas = new Set(novas.map((l) => chave(l.deal_id, l.item)));
 
     const inserir = novas
@@ -412,6 +484,7 @@ export const gerarFechamento = createServerFn({ method: "POST" })
         valor_considerado: l.valor,
         parcelas: l.parcelas,
         cliente_novo: l.cliente_novo,
+        escopo: l.escopo,
       }));
     if (inserir.length) {
       const { error } = await db.from("comissao_linhas").insert(inserir);
@@ -424,16 +497,24 @@ export const gerarFechamento = createServerFn({ method: "POST" })
       if (!e) continue;
       let patch: Record<string, unknown> | null = null;
       if (!mexida(e)) {
-        if (Number(e.valor_original) !== l.valor || e.tipo !== l.tipo || e.marca !== l.marca)
+        if (
+          Number(e.valor_original) !== l.valor ||
+          e.tipo !== l.tipo ||
+          e.marca !== l.marca ||
+          e.escopo !== l.escopo
+        )
           patch = {
             valor_original: l.valor,
             valor_considerado: l.valor,
             tipo: l.tipo,
             marca: l.marca,
+            escopo: l.escopo,
           };
       } else if (!e.tipo && l.tipo) {
         patch = { tipo: l.tipo, marca: l.marca };
       }
+      // Linha já mexida só ganha a meta se ainda não tinha uma.
+      if (mexida(e) && !e.escopo && l.escopo) patch = { ...patch, escopo: l.escopo };
       if (patch) {
         const { error } = await db.from("comissao_linhas").update(patch).eq("id", e.id);
         if (error) throw new Error(error.message);
@@ -483,10 +564,13 @@ export const getFechamentoComissao = createServerFn({ method: "GET" })
         (p) => [p.id, p.full_name || p.email || ""],
       ),
     );
-    const fech = f as Record<string, string | number | boolean | null>;
+    const { metas, ...resto } = f as Record<string, unknown>;
+    const fech = resto as Record<string, string | number | boolean | null>;
     const regra = await regraDoAno(db, Number(String(fech.mes).slice(0, 4)));
     return {
       fechamento: fech,
+      /** Uma conta por meta; vazio quando a pessoa tem uma meta só. */
+      grupos: metas ? gruposDoFechamento(f as Record<string, unknown>, regra) : [],
       executivo: nome.get(String(fech.user_id)) ?? null,
       regra,
       linhas: (linhas ?? []) as Array<Record<string, string | number | boolean | null>>,
@@ -542,6 +626,7 @@ export const ajustarLinhaComissao = createServerFn({ method: "POST" })
         excluida: z.boolean().optional(),
         valorConsiderado: z.number().min(0).max(100_000_000).optional(),
         tipo: z.enum(["produto", "servico"]).nullable().optional(),
+        escopo: z.enum(["geral", "empresas", "consultorias", "sicredi"]).optional(),
         motivo: z.string().trim().max(500).optional(),
       })
       .parse(d),
@@ -554,6 +639,7 @@ export const ajustarLinhaComissao = createServerFn({ method: "POST" })
     if (data.excluida !== undefined) patch.excluida = data.excluida;
     if (data.valorConsiderado !== undefined) patch.valor_considerado = data.valorConsiderado;
     if (data.tipo !== undefined) patch.tipo = data.tipo;
+    if (data.escopo !== undefined) patch.escopo = data.escopo;
     if (data.motivo !== undefined) patch.ajuste_motivo = data.motivo || null;
     const { data: l, error } = await db
       .from("comissao_linhas")
@@ -581,6 +667,7 @@ export const adicionarLinhaComissao = createServerFn({ method: "POST" })
         marca: z.string().trim().max(40).nullable(),
         tipo: z.enum(["produto", "servico"]),
         valor: z.number().min(0).max(100_000_000),
+        escopo: z.enum(["geral", "empresas", "consultorias", "sicredi"]).nullable().optional(),
         motivo: z.string().trim().min(3).max(500),
       })
       .parse(d),
@@ -596,6 +683,7 @@ export const adicionarLinhaComissao = createServerFn({ method: "POST" })
       tipo: data.tipo,
       valor_original: data.valor,
       valor_considerado: data.valor,
+      escopo: data.escopo ?? null,
       origem: "manual",
       conferida: true,
       ajuste_motivo: data.motivo,

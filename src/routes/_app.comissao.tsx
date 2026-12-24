@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
@@ -16,6 +16,7 @@ import {
   responderComissao,
   salvarRegrasComissao,
 } from "@/lib/comissao.functions";
+import { LINHA_LABEL, type LinhaDeMeta } from "@/lib/comercial/linhas-de-meta";
 import { moeda } from "@/lib/comercial/metas";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -73,7 +74,9 @@ function ComissaoPage() {
           </h1>
           <p className="mt-1 max-w-2xl text-[13px] text-muted-foreground">
             Base de {data?.regra.base_pct ?? 5}% da meta, separada em produto e serviço, pela faixa
-            de atingimento. Nada muda sem o ADM e o executivo de acordo.
+            de atingimento. Quem tem mais de uma meta tem uma conta por meta.
+            {ano >= 2027 ? " Vale o valor vendido, já com desconto." : ""} Nada muda sem o ADM e o
+            executivo de acordo.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -135,57 +138,90 @@ function ComissaoPage() {
                   const r = m.resultado;
                   const st = STATUS[m.status] ?? STATUS.previa;
                   return (
-                    <tr
-                      key={m.mes}
-                      className="cursor-pointer border-t hover:bg-muted/40"
-                      onClick={() => setAberto({ mes: m.mes, id: m.fechamentoId })}
-                    >
-                      <td className="py-1.5 pr-2 font-medium">{MESES[m.mes - 1]}</td>
-                      <td className="py-1.5 pr-2 text-right tabular-nums">
-                        {moeda(r.produto.meta)}
-                      </td>
-                      <td className="py-1.5 pr-2 text-right tabular-nums">
-                        {moeda(r.produto.realizado)}
-                      </td>
-                      <td className="py-1.5 pr-2 text-right">{pct(r.produto.pct)}</td>
-                      <td className="py-1.5 pr-2 text-right tabular-nums">
-                        {moeda(r.servico.meta)}
-                      </td>
-                      <td className="py-1.5 pr-2 text-right tabular-nums">
-                        {moeda(r.servico.realizado)}
-                      </td>
-                      <td className="py-1.5 pr-2 text-right">{pct(r.servico.pct)}</td>
-                      <td className="py-1.5 pr-2 text-right font-medium tabular-nums">
-                        {moeda(r.total)}
-                      </td>
-                      <td className="py-1.5 pr-2 text-right tabular-nums text-muted-foreground">
-                        {r.superMeta ? moeda(r.superMeta) : "—"}
-                      </td>
-                      <td className="py-1.5 pr-2 text-right tabular-nums text-muted-foreground">
-                        {m.realizadoSelfGuru ? moeda(m.realizadoSelfGuru) : "—"}
-                      </td>
-                      <td className="py-1.5 pr-2">
-                        <Badge variant="outline" className={`text-[10px] ${st.c}`}>
-                          {st.l}
-                        </Badge>
-                        {m.metaSemDivisao && (
-                          <span
-                            className="ml-1 text-amber-700 dark:text-amber-400"
-                            title="Meta sem divisão produto/serviço"
-                          >
-                            <AlertTriangle className="inline h-3 w-3" />
-                          </span>
-                        )}
-                        {m.semTipo > 0 && (
-                          <span
-                            className="ml-1 text-[10px] text-amber-700 dark:text-amber-400"
-                            title="Venda sem tipo: não entra na comissão até ser classificada"
-                          >
-                            {moeda(m.semTipo)} sem tipo
-                          </span>
-                        )}
-                      </td>
-                    </tr>
+                    <Fragment key={m.mes}>
+                      <tr
+                        className="cursor-pointer border-t hover:bg-muted/40"
+                        onClick={() => setAberto({ mes: m.mes, id: m.fechamentoId })}
+                      >
+                        <td className="py-1.5 pr-2 font-medium">{MESES[m.mes - 1]}</td>
+                        <td className="py-1.5 pr-2 text-right tabular-nums">
+                          {moeda(r.produto.meta)}
+                        </td>
+                        <td className="py-1.5 pr-2 text-right tabular-nums">
+                          {moeda(r.produto.realizado)}
+                        </td>
+                        <td className="py-1.5 pr-2 text-right">{pct(r.produto.pct)}</td>
+                        <td className="py-1.5 pr-2 text-right tabular-nums">
+                          {moeda(r.servico.meta)}
+                        </td>
+                        <td className="py-1.5 pr-2 text-right tabular-nums">
+                          {moeda(r.servico.realizado)}
+                        </td>
+                        <td className="py-1.5 pr-2 text-right">{pct(r.servico.pct)}</td>
+                        <td className="py-1.5 pr-2 text-right font-medium tabular-nums">
+                          {moeda(r.total)}
+                        </td>
+                        <td className="py-1.5 pr-2 text-right tabular-nums text-muted-foreground">
+                          {r.superMeta ? moeda(r.superMeta) : "—"}
+                        </td>
+                        <td className="py-1.5 pr-2 text-right tabular-nums text-muted-foreground">
+                          {m.realizadoSelfGuru ? moeda(m.realizadoSelfGuru) : "—"}
+                        </td>
+                        <td className="py-1.5 pr-2">
+                          <Badge variant="outline" className={`text-[10px] ${st.c}`}>
+                            {st.l}
+                          </Badge>
+                          {m.metaSemDivisao && (
+                            <span
+                              className="ml-1 text-amber-700 dark:text-amber-400"
+                              title="Meta sem divisão produto/serviço"
+                            >
+                              <AlertTriangle className="inline h-3 w-3" />
+                            </span>
+                          )}
+                          {m.semTipo > 0 && (
+                            <span
+                              className="ml-1 text-[10px] text-amber-700 dark:text-amber-400"
+                              title="Venda sem tipo: não entra na comissão até ser classificada"
+                            >
+                              {moeda(m.semTipo)} sem tipo
+                            </span>
+                          )}
+                          {m.semMeta > 0 && (
+                            <span
+                              className="ml-1 text-[10px] text-amber-700 dark:text-amber-400"
+                              title="Venda que não entra em nenhuma das metas desta pessoa"
+                            >
+                              {moeda(m.semMeta)} fora das metas
+                            </span>
+                          )}
+                        </td>
+                      </tr>
+                      {m.grupos.length > 1 &&
+                        m.grupos.map((g) => (
+                          <tr key={g.linha} className="text-[11px] text-muted-foreground">
+                            <td className="pb-1 pl-3 pr-2">{LINHA_LABEL[g.linha]}</td>
+                            {[g.resultado.produto, g.resultado.servico].map((x, i) => (
+                              <Fragment key={i}>
+                                <td className="pb-1 pr-2 text-right tabular-nums">
+                                  {moeda(x.meta)}
+                                </td>
+                                <td className="pb-1 pr-2 text-right tabular-nums">
+                                  {moeda(x.realizado)}
+                                </td>
+                                <td className="pb-1 pr-2 text-right">{pct(x.pct)}</td>
+                              </Fragment>
+                            ))}
+                            <td className="pb-1 pr-2 text-right tabular-nums">
+                              {moeda(g.resultado.total)}
+                            </td>
+                            <td className="pb-1 pr-2 text-right tabular-nums">
+                              {g.resultado.superMeta ? moeda(g.resultado.superMeta) : "—"}
+                            </td>
+                            <td colSpan={2} />
+                          </tr>
+                        ))}
+                    </Fragment>
                   );
                 })}
               </tbody>
@@ -285,6 +321,7 @@ function MesDialog({
       excluida?: boolean;
       valorConsiderado?: number;
       tipo?: "produto" | "servico" | null;
+      escopo?: LinhaDeMeta;
       motivo?: string;
     }) => ajustarFn({ data: v }),
     onSuccess: recarrega,
@@ -309,6 +346,7 @@ function MesDialog({
     cliente: string;
     item: string;
     tipo: "produto" | "servico";
+    escopo: LinhaDeMeta | null;
     valor: string;
     motivo: string;
   }>(null);
@@ -321,6 +359,7 @@ function MesDialog({
           item: nova!.item,
           marca: null,
           tipo: nova!.tipo,
+          escopo: nova!.escopo,
           valor: Number(nova!.valor) || 0,
           motivo: nova!.motivo,
         },
@@ -333,6 +372,7 @@ function MesDialog({
   });
 
   const f = data?.fechamento;
+  const metas = (data?.grupos ?? []).map((g) => g.linha);
   const status = String(f?.status ?? "");
   const editavelAdm = podeEditar && !!f && status !== "fechado";
   const [historico, setHistorico] = useState(false);
@@ -395,6 +435,24 @@ function MesDialog({
                 <p className="text-lg font-semibold">{moeda(Number(f!.total))}</p>
               </section>
             </div>
+            {data.grupos.length > 0 && (
+              <div className="grid gap-2 text-[12px] sm:grid-cols-3">
+                {data.grupos.map((g) => (
+                  <section key={g.linha} className="rounded-md border p-2">
+                    <p className="font-medium">Meta {LINHA_LABEL[g.linha]}</p>
+                    <p className="text-muted-foreground">
+                      Produto {moeda(g.resultado.produto.realizado)} de{" "}
+                      {moeda(g.resultado.produto.meta)} ({pct(g.resultado.produto.pct)})
+                    </p>
+                    <p className="text-muted-foreground">
+                      Serviço {moeda(g.resultado.servico.realizado)} de{" "}
+                      {moeda(g.resultado.servico.meta)} ({pct(g.resultado.servico.pct)})
+                    </p>
+                    <p>comissão {moeda(g.resultado.total)}</p>
+                  </section>
+                ))}
+              </div>
+            )}
             {f!.contestacao ? (
               <p className="rounded-md border border-red-500/40 bg-red-500/5 p-2 text-[12px]">
                 <strong>Contestação do executivo:</strong> {String(f!.contestacao)}
@@ -409,6 +467,7 @@ function MesDialog({
                     <th className="py-1 pr-2">Cliente</th>
                     <th className="py-1 pr-2">Item</th>
                     <th className="py-1 pr-2">Tipo</th>
+                    {metas.length > 0 && <th className="py-1 pr-2">Meta</th>}
                     <th className="py-1 pr-2 text-right">Valor</th>
                     <th className="py-1 pr-2 text-right">Considerado</th>
                     <th className="py-1 pr-2">Novo?</th>
@@ -461,6 +520,32 @@ function MesDialog({
                           <span className="ml-1 text-muted-foreground">{String(l.marca)}</span>
                         ) : null}
                       </td>
+                      {metas.length > 0 && (
+                        <td className="py-1 pr-2">
+                          <select
+                            className="h-7 rounded border bg-background px-1"
+                            disabled={!editavelAdm}
+                            value={String(l.escopo ?? (metas.includes("geral") ? "geral" : ""))}
+                            onChange={(e) =>
+                              ajustar.mutate({
+                                linhaId: String(l.id),
+                                escopo: e.target.value as LinhaDeMeta,
+                              })
+                            }
+                          >
+                            {!metas.includes("geral") && (
+                              <option value="" disabled>
+                                nenhuma
+                              </option>
+                            )}
+                            {metas.map((m) => (
+                              <option key={m} value={m}>
+                                {LINHA_LABEL[m]}
+                              </option>
+                            ))}
+                          </select>
+                        </td>
+                      )}
                       <td className="py-1 pr-2 text-right tabular-nums">
                         {moeda(Number(l.valor_original))}
                       </td>
@@ -528,7 +613,14 @@ function MesDialog({
                 size="sm"
                 variant="outline"
                 onClick={() =>
-                  setNova({ cliente: "", item: "", tipo: "produto", valor: "", motivo: "" })
+                  setNova({
+                    cliente: "",
+                    item: "",
+                    tipo: "produto",
+                    escopo: metas[0] ?? null,
+                    valor: "",
+                    motivo: "",
+                  })
                 }
               >
                 Linha manual
@@ -556,6 +648,20 @@ function MesDialog({
                   <option value="produto">Produto</option>
                   <option value="servico">Serviço</option>
                 </select>
+                {nova.escopo && (
+                  <select
+                    className="h-9 rounded-md border bg-background px-2"
+                    value={nova.escopo}
+                    onChange={(e) => setNova({ ...nova, escopo: e.target.value as LinhaDeMeta })}
+                    aria-label="Meta em que a linha conta"
+                  >
+                    {metas.map((m) => (
+                      <option key={m} value={m}>
+                        Meta {LINHA_LABEL[m]}
+                      </option>
+                    ))}
+                  </select>
+                )}
                 <Input
                   placeholder="Valor"
                   inputMode="decimal"

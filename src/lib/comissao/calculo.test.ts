@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   atingimento,
   calcularComissao,
+  calcularPorMeta,
   fatorDaFaixa,
   realizadoDasLinhas,
   REGRA_PADRAO,
@@ -93,5 +94,49 @@ describe("realizado pelas linhas conferidas", () => {
   });
   it("trimestres", () => {
     expect([1, 3, 4, 6, 7, 12].map(trimestre)).toEqual([1, 1, 2, 2, 3, 4]);
+  });
+});
+
+describe("comissão com mais de uma meta", () => {
+  const linha = (
+    escopo: string | null,
+    tipo: "produto" | "servico",
+    valor_considerado: number,
+  ) => ({ escopo, tipo, valor_considerado, marca: "PDA", excluida: false });
+  const metas = [
+    { linha: "empresas" as const, produto: 1000, servico: 100 },
+    { linha: "consultorias" as const, produto: 2000, servico: 0 },
+  ];
+
+  it("cada meta usa a própria faixa", () => {
+    const r = calcularPorMeta(metas, [
+      linha("empresas", "produto", 400),
+      linha("consultorias", "produto", 2000),
+    ]);
+    // empresas 40% → 0; consultorias 100% → 5% de 2000
+    expect(r.grupos.map((g) => g.resultado.total)).toEqual([0, 100]);
+    expect(r.resultado.total).toBe(100);
+    expect(r.resultado.produto).toMatchObject({ meta: 3000, realizado: 2400, pct: 80 });
+  });
+
+  it("venda fora das metas aparece à parte, sem comissão", () => {
+    const r = calcularPorMeta(metas, [linha(null, "produto", 500)]);
+    expect(r.semMeta).toBe(500);
+    expect(r.resultado.total).toBe(0);
+  });
+
+  it("com uma meta só, dá o mesmo que a conta de antes", () => {
+    const r = calcularPorMeta(
+      [{ linha: "geral", produto: 1000, servico: 500 }],
+      [linha(null, "produto", 900), linha(null, "servico", 300)],
+    );
+    expect(r.resultado).toEqual(
+      calcularComissao({
+        metaProduto: 1000,
+        metaServico: 500,
+        realizadoProduto: 900,
+        realizadoServico: 300,
+      }),
+    );
   });
 });

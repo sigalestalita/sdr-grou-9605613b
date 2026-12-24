@@ -23,6 +23,7 @@ import {
   type TipoItem,
 } from "@/lib/catalogo/itens";
 import { limitesDoMes, negociosGanhosNoPeriodo } from "@/lib/catalogo/realizado.server";
+import { linhaDaVenda, linhaDoEscopo, linhasDaPessoa } from "@/lib/comercial/linhas-de-meta";
 
 /*
  * Catálogo de produtos e serviços, itens do negócio e o realizado dividido.
@@ -371,13 +372,45 @@ export const realizadoPorTipo = createServerFn({ method: "GET" })
     const { data: isManager } = await db.rpc("is_manager", { _user_id: context.userId });
     const [ini, fim] = limitesDoMes(data.mes);
     // Gestão vê todo mundo; executivo vê o próprio.
-    const negocios = await negociosGanhosNoPeriodo(db, ini, fim, isManager ? null : context.userId);
+    const [negocios, { data: metasRaw }] = await Promise.all([
+      negociosGanhosNoPeriodo(db, ini, fim, isManager ? null : context.userId),
+      db
+        .from("commercial_goals")
+        .select("id, user_id, escopo")
+        .eq("periodo", ini)
+        .is("pipeline_id", null),
+    ]);
+    const metas = (metasRaw ?? []) as Array<{
+      id: string;
+      user_id: string | null;
+      escopo: string;
+    }>;
     const porExecutivo = new Map<string, typeof negocios>();
     for (const n of negocios) {
       const k = n.executivoId ?? "";
       porExecutivo.set(k, [...(porExecutivo.get(k) ?? []), n]);
     }
+    // Cada venda conta em uma meta da pessoa; a de novos clientes é do time.
+    const porMeta = metas
+      .filter((m) => isManager || !m.user_id || m.user_id === context.userId)
+      .map((m) => {
+        const linhas = linhasDaPessoa(
+          metas.filter((x) => x.user_id === m.user_id).map((x) => x.escopo),
+        );
+        const linha = linhaDoEscopo(m.escopo);
+        const ns = m.user_id
+          ? (porExecutivo.get(m.user_id) ?? []).filter((n) => linhaDaVenda(n, linhas) === linha)
+          : negocios.filter((n) => n.clienteNovo);
+        return {
+          metaId: m.id,
+          negocios: ns.length,
+          ...somarDivisoes(ns.map((n) => n.divisao)),
+        };
+      });
     return {
+      /** Executivo vê só a parte dele na meta do time. */
+      parcial: !isManager,
+      porMeta,
       porExecutivo: [...porExecutivo.entries()].map(([executivoId, ns]) => ({
         executivoId: executivoId || null,
         negocios: ns.length,

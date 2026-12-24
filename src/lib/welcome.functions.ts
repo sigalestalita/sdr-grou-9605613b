@@ -1,4 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
+import { metaDaEmpresaNoAno, type ConfigDaMeta } from "@/lib/comercial/linhas-de-meta";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
@@ -599,11 +600,8 @@ export const getWelcome = createServerFn({ method: "GET" })
           supabaseAdmin.from("app_settings").select("value").eq("key", "comercial").maybeSingle(),
         ]);
 
-      const conf = (cfg?.value ?? {}) as {
-        meta_faturamento_mensal?: number;
-        meta_base?: string;
-      };
-      const meta = Number(conf.meta_faturamento_mensal ?? 775000);
+      const conf = (cfg?.value ?? {}) as ConfigDaMeta & { meta_base?: string };
+      const meta = metaDaEmpresaNoAno(conf, mesIni.getFullYear(), 775000);
       const base: "faturamento" | "venda" = conf.meta_base === "venda" ? "venda" : "faturamento";
 
       type DealLite = {

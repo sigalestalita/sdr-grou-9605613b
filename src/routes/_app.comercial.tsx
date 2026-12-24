@@ -14,7 +14,7 @@ import {
   TrendingUp,
   Users,
 } from "lucide-react";
-import { getComercialDashboard } from "@/lib/comercial.functions";
+import { getComercialDashboard, type MetaComRealizado } from "@/lib/comercial.functions";
 import { minhaFilaComercial } from "@/lib/comercial-negocio.functions";
 import { assumirOportunidade, listOportunidadesAbertas } from "@/lib/oportunidades.functions";
 import {
@@ -287,8 +287,18 @@ function ComercialPage() {
               </p>
             ) : (
               <div className="space-y-4">
+                {d.novosDoTime && (
+                  <div className="rounded-lg border border-border p-3">
+                    <BarrasDaMeta meta={d.novosDoTime} fracao={fracao} />
+                    <p className="mt-1.5 text-[11px] text-muted-foreground">
+                      Qualquer pessoa pode vender. A venda conta aqui e na meta de quem vendeu.
+                    </p>
+                  </div>
+                )}
                 {d.pessoas.map((p) => {
-                  const linhas = p.meta ? progressoDaMeta(p.meta, p.realizado) : [];
+                  const temMeta = p.metas.some(
+                    (m) => progressoDaMeta(m.meta, m.realizado).length > 0,
+                  );
                   return (
                     <div key={p.id} className="rounded-lg border border-border p-3">
                       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -307,7 +317,7 @@ function ComercialPage() {
                           )}
                         </div>
                       </div>
-                      {linhas.length === 0 ? (
+                      {!temMeta ? (
                         <p className="mt-2 text-[12px] text-muted-foreground">
                           Sem meta definida para o período.{" "}
                           <Link to="/comercial-metas" className="text-primary hover:underline">
@@ -316,36 +326,10 @@ function ComercialPage() {
                           .
                         </p>
                       ) : (
-                        <div className="mt-2 space-y-1.5">
-                          {linhas.map((l) => {
-                            const r = ritmo(l, fracao);
-                            return (
-                              <div key={l.chave} className="flex items-center gap-2 text-[11px]">
-                                <span className="w-32 shrink-0 text-muted-foreground">
-                                  {l.rotulo}
-                                </span>
-                                <span className="h-2 flex-1 overflow-hidden rounded-full bg-muted">
-                                  <span
-                                    className={`block h-full rounded-full ${
-                                      l.atingiu ? "bg-emerald-500" : "bg-primary"
-                                    }`}
-                                    style={{ width: `${l.pct}%` }}
-                                  />
-                                </span>
-                                <span className="w-28 text-right tabular-nums">
-                                  {l.chave === "valor"
-                                    ? `${moeda(l.realizado)} / ${moeda(l.meta)}`
-                                    : `${l.realizado} / ${l.meta}`}
-                                </span>
-                                <Badge
-                                  variant="outline"
-                                  className={`w-24 justify-center text-[9px] ${RITMO_TONE[r.status]}`}
-                                >
-                                  {RITMO_LABEL[r.status]}
-                                </Badge>
-                              </div>
-                            );
-                          })}
+                        <div className="mt-2 space-y-3">
+                          {p.metas.map((m, i) => (
+                            <BarrasDaMeta key={m.rotulo ?? i} meta={m} fracao={fracao} />
+                          ))}
                         </div>
                       )}
                     </div>
@@ -356,6 +340,40 @@ function ComercialPage() {
           </Section>
         </>
       )}
+    </div>
+  );
+}
+
+/** Barras de uma meta: valor, vendas e micrometas, com o ritmo do período. */
+function BarrasDaMeta({ meta, fracao }: { meta: MetaComRealizado; fracao: number }) {
+  return (
+    <div className="space-y-1.5">
+      {meta.rotulo && <p className="text-[12px] font-medium">{meta.rotulo}</p>}
+      {progressoDaMeta(meta.meta, meta.realizado).map((l) => {
+        const r = ritmo(l, fracao);
+        return (
+          <div key={l.chave} className="flex items-center gap-2 text-[11px]">
+            <span className="w-32 shrink-0 text-muted-foreground">{l.rotulo}</span>
+            <span className="h-2 flex-1 overflow-hidden rounded-full bg-muted">
+              <span
+                className={`block h-full rounded-full ${l.atingiu ? "bg-emerald-500" : "bg-primary"}`}
+                style={{ width: `${l.pct}%` }}
+              />
+            </span>
+            <span className="w-28 text-right tabular-nums">
+              {l.chave === "valor"
+                ? `${moeda(l.realizado)} / ${moeda(l.meta)}`
+                : `${l.realizado} / ${l.meta}`}
+            </span>
+            <Badge
+              variant="outline"
+              className={`w-24 justify-center text-[9px] ${RITMO_TONE[r.status]}`}
+            >
+              {RITMO_LABEL[r.status]}
+            </Badge>
+          </div>
+        );
+      })}
     </div>
   );
 }
