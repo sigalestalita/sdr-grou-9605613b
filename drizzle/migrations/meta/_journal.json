@@ -470,6 +470,13 @@
       "when": 1798073421841,
       "tag": "0066_venda_para_cs_e_campos_de_automacao",
       "breakpoints": true
+    },
+    {
+      "idx": 67,
+      "version": "7",
+      "when": 1798075783520,
+      "tag": "0067_carteira_dono_sem_porte_e_cs_mesma_carteira",
+      "breakpoints": true
     }
   ]
 }
