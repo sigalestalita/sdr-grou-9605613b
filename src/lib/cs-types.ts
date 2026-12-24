@@ -357,9 +357,11 @@ export type RegraDeCs = {
   }>;
   /**
    * "cs" = um CS fixo; "rodizio" = alterna entre os da lista; "nenhum" = a venda
-   * que bate não vai para o CS (ou, na carteira, fica sem dono para a gestão definir).
+   * que bate não vai para o CS (ou, na carteira, fica sem dono para a gestão definir);
+   * "carteira" (só no CS) = a mesma pessoa que ficou com a carteira comercial. Com
+   * lista em `rodizio`, só vale quando o dono da carteira está nela.
    */
-  modo?: "cs" | "rodizio" | "nenhum";
+  modo?: "cs" | "rodizio" | "nenhum" | "carteira";
   /** Um CS fixo para a regra… */
   cs: string | null;
   /** …ou rodízio entre estes CS (dois ou mais), com a vez guardada na própria regra. */

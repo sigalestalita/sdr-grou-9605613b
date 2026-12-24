@@ -1192,7 +1192,7 @@ export const saveCsSettings = createServerFn({ method: "POST" })
                           }),
                         )
                         .max(15),
-                      modo: z.enum(["cs", "rodizio", "nenhum"]).optional(),
+                      modo: z.enum(["cs", "rodizio", "nenhum", "carteira"]).optional(),
                       cs: z.string().uuid().nullable(),
                       rodizio: z.array(z.string().uuid()).max(20).default([]),
                       cursor: z.number().int().min(0).default(0),
