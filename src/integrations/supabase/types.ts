@@ -10537,6 +10537,7 @@ export type Database = {
           user_id: string
         }[]
       }
+      venda_para_cs: { Args: { _deal: string }; Returns: string }
       vincular_lead: { Args: { _lead: string }; Returns: undefined }
       vincular_leads_pendentes: { Args: { _limite?: number }; Returns: number }
     }
