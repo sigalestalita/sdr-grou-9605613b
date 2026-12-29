@@ -3,7 +3,7 @@ import {
   alinharCreditos,
   alinharNomes,
   nomeParaCliente,
-  aplicarBrutosDoCalculo,
+  aplicarImpostoPorItem,
   type ConteudoProposta,
   valorPorCredito,
   creditosDoItem,
@@ -283,7 +283,7 @@ describe("valoresDosItens", () => {
   });
 });
 
-describe("aplicarBrutosDoCalculo", () => {
+describe("aplicarImpostoPorItem", () => {
   const base = {
     itens: [
       {
@@ -316,28 +316,18 @@ describe("aplicarBrutosDoCalculo", () => {
     },
   } as unknown as ConteudoProposta;
   it("licença sem retenção e treinamento com 6,15%: cada linha com o bruto dela", () => {
-    const c = aplicarBrutosDoCalculo(base, {
-      base: "liquido",
-      resultado: {
-        itens: [
-          { bruto: 5000, liquido: 5000 },
-          { bruto: 6275.96, liquido: 5890 },
-        ],
-      },
-    });
+    const c = aplicarImpostoPorItem(base, [0, 385.96]);
     expect(valoresDosItens(c).map((v) => v.bruto)).toEqual([5000, 6275.96]);
   });
-  it("cálculo que não bate com os itens: fica a divisão proporcional", () => {
-    const c = aplicarBrutosDoCalculo(base, {
-      base: "liquido",
-      resultado: {
-        itens: [
-          { bruto: 4000, liquido: 4000 },
-          { bruto: 6275.96, liquido: 5890 },
-        ],
-      },
-    });
-    expect(c.itens[0].bruto).toBeUndefined();
+  it("imposto escrito à mão: o total fica, a licença continua sem imposto", () => {
+    const c = aplicarImpostoPorItem(
+      { ...base, totais: { ...base.totais, impostos: 400, comImpostos: 11290 } },
+      [0, 385.96],
+    );
+    expect(valoresDosItens(c).map((v) => v.bruto)).toEqual([5000, 6290]);
+  });
+  it("nenhum item gera imposto: fica a divisão proporcional", () => {
+    expect(aplicarImpostoPorItem(base, [0, 0]).itens[0].bruto).toBeUndefined();
   });
 });
 

@@ -18,6 +18,7 @@ import {
   type Regime,
   type RegraImposto,
 } from "@/lib/impostos/calculo";
+import { posicoesSemImposto, type CalculoGuardado } from "@/lib/impostos/por-item";
 
 /*
  * Calculadora de impostos retidos dentro do negócio: os itens já dizem a
@@ -138,14 +139,18 @@ export const dadosImpostos = createServerFn({ method: "GET" })
       iss_categoria_especial: boolean | null;
     } | null;
     const documento = (d.cnpj_faturamento as string | null) || emp?.cnpj || "";
+    const itens = await itensDoNegocio(db, data.dealId);
     return {
       empresa: emp,
       documento,
       tipoPessoa: tipoPessoaDoDocumento(documento) ?? "CNPJ",
-      itens: await itensDoNegocio(db, data.dealId),
+      itens,
       regras: await regrasDoBanco(db),
-      // Itens deixados sem imposto no último cálculo (posição na lista de itens).
-      semImposto: (d.impostos_calculo as { semImposto?: number[] } | null)?.semImposto ?? [],
+      // Itens deixados sem imposto no último cálculo (posição na lista de agora).
+      semImposto: posicoesSemImposto(
+        d.impostos_calculo as CalculoGuardado | null,
+        itens.map((i) => i.nome),
+      ),
       ultimoCliente:
         (
           d.impostos_calculo as {

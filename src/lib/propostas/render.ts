@@ -8,6 +8,7 @@
  * muda depois de enviado, mesmo que o modelo seja editado.
  */
 import { brutoItem, descontoItem, totalItem, type ItemNegocio } from "@/lib/catalogo/itens";
+import { repartirImposto } from "@/lib/impostos/por-item";
 
 export type Secao = { titulo: string; corpo: string };
 
@@ -511,36 +512,20 @@ export function alinharCreditos(
 }
 
 /**
- * Leva para cada item o bruto que a calculadora de impostos do negócio
- * calculou para ele (cada um pela própria classificação: licença e
- * treinamento retêm diferente). Só quando o cálculo bate com a proposta:
- * mesmos itens, mesmos valores e mesmo total de impostos. Senão a proposta
- * fica com a divisão proporcional.
+ * Põe em cada item o bruto dele: licença e treinamento retêm diferente, então
+ * o imposto vai só para os itens que o geram (`porItem`, na ordem dos itens da
+ * proposta, pela classificação fiscal de cada um). O total não muda. Sem
+ * nenhum item que gere imposto, fica a divisão proporcional.
  */
-export function aplicarBrutosDoCalculo(c: ConteudoProposta, calculo: unknown): ConteudoProposta {
-  const k = calculo as {
-    base?: string;
-    resultado?: { itens?: Array<{ bruto?: number; liquido?: number }> };
-  } | null;
-  const itensCalc = k?.base === "liquido" ? (k.resultado?.itens ?? []) : [];
+export function aplicarImpostoPorItem(c: ConteudoProposta, porItem: number[]): ConteudoProposta {
   if (!c.totais.impostosSomados || c.totais.impostos <= 0) return c;
-  if (itensCalc.length !== c.itens.length) return c;
-  const ok = itensCalc.every(
-    (r, i) =>
-      typeof r.bruto === "number" &&
-      typeof r.liquido === "number" &&
-      Math.abs(r.liquido - c.itens[i].subtotal) <= 0.02,
-  );
-  if (!ok) return c;
-  const brutos = itensCalc.map((r) => centavos(Number(r.bruto)));
-  const alvo = brutoDaProposta(c);
-  const sobra = centavos(alvo - brutos.reduce((a, b) => a + b, 0));
-  if (Math.abs(sobra) > 0.05) return c;
-  if (sobra !== 0) {
-    const maior = brutos.reduce((m, b, i) => (b > brutos[m] ? i : m), 0);
-    brutos[maior] = centavos(brutos[maior] + sobra);
-  }
-  return { ...c, itens: c.itens.map((i, idx) => ({ ...i, bruto: brutos[idx] })) };
+  if (porItem.length !== c.itens.length) return c;
+  const partes = repartirImposto(c.totais.impostos, porItem);
+  if (!partes) return c;
+  return {
+    ...c,
+    itens: c.itens.map((i, k) => ({ ...i, bruto: centavos(i.subtotal + partes[k]) })),
+  };
 }
 
 /** Bruto total da proposta (o valor da nota fiscal). */
