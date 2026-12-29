@@ -22,6 +22,13 @@ import {
   type Recorrencia,
   type TipoItem,
 } from "@/lib/catalogo/itens";
+import { regrasDoBanco } from "@/lib/impostos.functions";
+import { calcularSobreLiquido, type Classificacao, type Cliente } from "@/lib/impostos/calculo";
+import {
+  comEscolhaSemImposto,
+  impostoVeioDaCalculadora,
+  type CalculoGuardado,
+} from "@/lib/impostos/por-item";
 import { limitesDoMes, negociosGanhosNoPeriodo } from "@/lib/catalogo/realizado.server";
 import { linhaDaVenda, linhaDoEscopo, linhasDaPessoa } from "@/lib/comercial/linhas-de-meta";
 
@@ -217,6 +224,42 @@ const comoLinha = (i: {
   recorrencia: i.recorrencia || "unico",
 });
 
+/** Refaz a conta da calculadora com os itens que vão ser gravados. */
+async function recalcularImpostos(
+  db: SupabaseClient,
+  linhas: LinhaSalva[],
+  calculo: CalculoGuardado & { cliente: Cliente },
+) {
+  const ids = [...new Set(linhas.map((i) => i.product_id).filter((id): id is string => !!id))];
+  const { data: prods, error } = ids.length
+    ? await db.from("products").select("id, classificacao_fiscal").in("id", ids)
+    : { data: [], error: null };
+  if (error) throw new Error(error.message);
+  const classes = new Map(
+    ((prods ?? []) as Array<{ id: string; classificacao_fiscal: Classificacao | null }>).map(
+      (x) => [x.id, x.classificacao_fiscal],
+    ),
+  );
+  const itens = comEscolhaSemImposto(
+    linhas.map((i) => ({
+      nome: i.nome,
+      produtoId: i.product_id,
+      classificacao: (i.product_id && classes.get(i.product_id)) || null,
+      bruto: totalItem({
+        quantidade: i.quantidade,
+        valor_unitario: i.valor_unitario,
+        desconto_tipo: i.desconto_tipo === "valor" ? "valor" : "pct",
+        desconto: i.desconto,
+      }),
+    })),
+    calculo,
+  );
+  return {
+    resultado: calcularSobreLiquido(itens, calculo.cliente, await regrasDoBanco(db)),
+    semImposto: itens.flatMap((i, k) => (i.semImposto ? [k] : [])),
+  };
+}
+
 /**
  * Núcleo (também usado pela assistente, com o acesso de quem pede).
  * O time Administrativo e o papel admin podem mudar o valor unitário; os
@@ -228,7 +271,7 @@ export async function salvarItensNucleo(
   userId: string,
 ) {
   const total = totalItens(data.itens);
-  const p = proposta(total, data.valorImpostos);
+  let p = proposta(total, data.valorImpostos);
   const novos = data.itens.map(comoLinha);
 
   const [
@@ -243,7 +286,11 @@ export async function salvarItensNucleo(
       )
       .eq("deal_id", data.dealId)
       .order("ordem"),
-    db.from("deals").select("amount, valor_impostos").eq("id", data.dealId).maybeSingle(),
+    db
+      .from("deals")
+      .select("amount, valor_impostos, impostos_calculo")
+      .eq("id", data.dealId)
+      .maybeSingle(),
     usuarioPodeMudarValorUnitario(db, userId),
   ]);
   if (errAntigos) throw new Error(errAntigos.message);
@@ -280,7 +327,11 @@ export async function salvarItensNucleo(
     }
   }
 
-  const deal = negocio as { amount?: number | null; valor_impostos?: number | null } | null;
+  const deal = negocio as {
+    amount?: number | null;
+    valor_impostos?: number | null;
+    impostos_calculo?: CalculoGuardado | null;
+  } | null;
   const valorAntes = Number(deal?.amount ?? 0);
   const valorDepois = novos.length > 0 ? total : valorAntes;
   const linhasMudaram = !composicaoIgual(linhasAtuais, novos);
@@ -301,6 +352,22 @@ export async function salvarItensNucleo(
       Math.round(impAntes * 100) === Math.round(impDepois * 100));
   // Nada mudou: não regrava (e não anota). Imposto sozinho ainda grava, sem nota de valor.
   if (!linhasMudaram && impostosIguais) return { ok: true, ...p };
+
+  // Itens mudaram depois da calculadora: o imposto é refeito com os itens de
+  // agora. Imposto escrito à mão fica como está.
+  const calculo = deal?.impostos_calculo ?? null;
+  let recalculo: Record<string, unknown> | null = null;
+  if (linhasMudaram && novos.length > 0 && impostoVeioDaCalculadora(calculo, data.valorImpostos)) {
+    const r = await recalcularImpostos(db, novos, calculo);
+    recalculo = {
+      ...calculo,
+      em: new Date().toISOString(),
+      por: userId,
+      semImposto: r.semImposto,
+      resultado: r.resultado,
+    };
+    p = proposta(total, r.resultado.impostos);
+  }
 
   // Grava os novos antes de apagar os antigos: se a gravação falhar, o
   // negócio não fica sem itens.
@@ -329,6 +396,7 @@ export async function salvarItensNucleo(
   const patch: Record<string, unknown> = {
     valor_impostos: data.valorImpostos == null ? null : p.impostos,
     valor_liquido: data.itens.length > 0 ? p.final : null,
+    ...(recalculo ? { impostos_calculo: recalculo } : {}),
     updated_at: new Date().toISOString(),
   };
   // Com itens, o valor do negócio é a soma deles.

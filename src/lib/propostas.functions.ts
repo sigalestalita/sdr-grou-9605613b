@@ -4,7 +4,7 @@ import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import {
   modelosDosItens,
-  aplicarBrutosDoCalculo,
+  aplicarImpostoPorItem,
   montarConteudo,
   moedaBr,
   type ConteudoProposta,
@@ -15,6 +15,14 @@ import {
 } from "@/lib/propostas/render";
 import { PUBLIC_SITE_URL } from "@/lib/propostas/site";
 import { hojeSP } from "@/lib/datas-sp";
+import { regrasDoBanco } from "@/lib/impostos.functions";
+import { tipoPessoaDoDocumento, type Classificacao, type Regime } from "@/lib/impostos/calculo";
+import {
+  comEscolhaSemImposto,
+  impostoDeCadaItem,
+  type CalculoGuardado,
+} from "@/lib/impostos/por-item";
+import { totalItem } from "@/lib/catalogo/itens";
 import {
   dispositivo,
   resumirVisitas,
@@ -483,6 +491,42 @@ export const GerarPropostaSchema = z.object({
 });
 export type GerarPropostaInput = z.infer<typeof GerarPropostaSchema>;
 
+/** Imposto que cada item do negócio gera, para o cliente do último cálculo (ou o da empresa). */
+async function impostoDosItens(
+  db: SupabaseClient,
+  deal: Record<string, unknown>,
+  linhas: Array<Record<string, unknown>>,
+) {
+  const calculo = deal.impostos_calculo as CalculoGuardado | null;
+  const emp = deal.companies as {
+    cnpj: string | null;
+    cidade: string | null;
+    regime_tributario: Regime | null;
+    iss_categoria_especial: boolean | null;
+  } | null;
+  const cliente = calculo?.cliente ?? {
+    tipoPessoa:
+      tipoPessoaDoDocumento((deal.cnpj_faturamento as string | null) || emp?.cnpj) ?? "CNPJ",
+    regime: emp?.regime_tributario ?? null,
+    municipio: emp?.cidade ?? null,
+    categoriaEspecialIss: !!emp?.iss_categoria_especial,
+  };
+  const itens = linhas.map((i) => ({
+    nome: String(i.nome),
+    produtoId: (i.product_id as string | null) ?? null,
+    classificacao:
+      (i.products as { classificacao_fiscal: Classificacao | null } | null)?.classificacao_fiscal ??
+      null,
+    bruto: totalItem({
+      quantidade: Number(i.quantidade ?? 1),
+      valor_unitario: Number(i.valor_unitario ?? 0),
+      desconto_tipo: i.desconto_tipo === "valor" ? "valor" : "pct",
+      desconto: Number(i.desconto ?? 0),
+    }),
+  }));
+  return impostoDeCadaItem(comEscolhaSemImposto(itens, calculo), cliente, await regrasDoBanco(db));
+}
+
 /** Monta o conteúdo da proposta a partir dos itens do negócio e dos modelos escolhidos. */
 async function construirConteudo(db: SupabaseClient, userId: string, data: GerarPropostaInput) {
   // O executivo da proposta é o dono do negócio, não quem clicou em gerar.
@@ -490,7 +534,7 @@ async function construirConteudo(db: SupabaseClient, userId: string, data: Gerar
   const { data: deal } = await db
     .from("deals")
     .select(
-      "id, nome, company_id, valor_impostos, impostos_calculo, executivo_user_id, owner_user_id, companies:company_id(nome, cnpj)",
+      "id, nome, company_id, valor_impostos, cnpj_faturamento, impostos_calculo, executivo_user_id, owner_user_id, companies:company_id(nome, cnpj, cidade, regime_tributario, iss_categoria_especial)",
     )
     .eq("id", data.dealId)
     .maybeSingle();
@@ -503,7 +547,9 @@ async function construirConteudo(db: SupabaseClient, userId: string, data: Gerar
   const [{ data: itens }, { data: modelos }, { data: eu }, contato] = await Promise.all([
     db
       .from("deal_products")
-      .select("nome, quantidade, valor_unitario, desconto_tipo, desconto, recorrencia")
+      .select(
+        "nome, quantidade, valor_unitario, desconto_tipo, desconto, recorrencia, product_id, products:product_id(classificacao_fiscal)",
+      )
       .eq("deal_id", data.dealId)
       .order("ordem"),
     db.from("proposta_modelos").select(COLS_MODELO).in("id", data.modeloIds),
@@ -561,7 +607,10 @@ async function construirConteudo(db: SupabaseClient, userId: string, data: Gerar
     })),
   });
   // Bruto de cada item pela regra fiscal dele (licença e treinamento retêm diferente).
-  const conteudo = aplicarBrutosDoCalculo(montado, d.impostos_calculo);
+  const conteudo =
+    montado.totais.impostos > 0
+      ? aplicarImpostoPorItem(montado, await impostoDosItens(db, d, linhas))
+      : montado;
   if (data.soApresentacao) conteudo.soApresentacao = true;
 
   return { conteudo, d, escolhidos };
