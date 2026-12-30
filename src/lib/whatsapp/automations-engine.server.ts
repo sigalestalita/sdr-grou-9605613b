@@ -41,7 +41,7 @@ type LeadLite = {
 };
 
 /** Lead alvo de uma regra; reconvertidoEm quando a abertura é por reconversão. */
-type Alvo = LeadLite & { reconvertidoEm?: string };
+type Alvo = LeadLite & { reconvertidoEm?: string; programado?: boolean };
 
 function passesCommonFilters(lead: LeadLite, cfg: Record<string, unknown> | null): boolean {
   if (!cfg) return true;
@@ -668,7 +668,80 @@ async function executeAiInitialOutreachForLead(
 
 async function evalNewLead(rule: RuleRow): Promise<Alvo[]> {
   // Leads criados nas últimas 24h ainda não processados; o dedupe via logs cobre o resto.
-  const since = new Date(Date.now() - 24 * 3600 * 1000).toISOString();
+  const agora = Date.now();
+  const imediatos = await alvosDaAbertura(
+    rule,
+    agora - 24 * 3600 * 1000,
+    agora - (rule.delay_minutes ?? 0) * 60_000,
+  );
+
+  // Abertura com hora marcada: ver abertura-programada.ts.
+  const {
+    CHAVE_ABERTURA_PROGRAMADA,
+    PROGRAMADOS_POR_RODADA,
+    ehDoPeriodo,
+    estaNaHora,
+    lerAberturaProgramada,
+  } = await import("./abertura-programada");
+  const { data: cfg, error } = await supabaseAdmin
+    .from("app_settings")
+    .select("value")
+    .eq("key", CHAVE_ABERTURA_PROGRAMADA)
+    .maybeSingle();
+  // Sem saber quem tem hora marcada, melhor esperar a próxima rodada.
+  if (error) return [];
+  const programada = lerAberturaProgramada(cfg?.value);
+  const alvos = imediatos.filter((l) => !ehDoPeriodo(programada, l.reconvertidoEm ?? l.created_at));
+  if (!programada || !estaNaHora(programada, agora)) return alvos;
+
+  const jaNaLista = new Set(alvos.map((l) => l.id));
+  const daHora = (await alvosDaAbertura(rule, programada.de, programada.ate - 1, true)).filter(
+    (l) =>
+      !jaNaLista.has(l.id) &&
+      !(l as { form_payload?: Record<string, unknown> | null }).form_payload
+        ?.abertura_programada_em,
+  );
+  return [
+    ...alvos,
+    ...daHora.slice(0, PROGRAMADOS_POR_RODADA).map((l) => ({ ...l, programado: true })),
+  ];
+}
+
+/**
+ * Reserva o envio programado para esta rodada.
+ *
+ * Às 9h em ponto rodam juntos o tick de 2 min e o de 5 min, com a mesma lista.
+ * A marca só é gravada por quem chegar primeiro; o outro não envia.
+ */
+async function reservarEnvioProgramado(leadId: string): Promise<boolean> {
+  const { data: atual } = await supabaseAdmin
+    .from("leads")
+    .select("form_payload")
+    .eq("id", leadId)
+    .maybeSingle();
+  if (!atual) return false;
+  const { data, error } = await supabaseAdmin
+    .from("leads")
+    .update({
+      form_payload: {
+        ...((atual.form_payload ?? {}) as Record<string, unknown>),
+        abertura_programada_em: new Date().toISOString(),
+      },
+    } as never)
+    .eq("id", leadId)
+    .is("form_payload->>abertura_programada_em" as never, null)
+    .select("id");
+  return !error && (data ?? []).length === 1;
+}
+
+/** Quem converteu (lead novo ou reconversão) entre os dois instantes e pode receber a abertura. */
+async function alvosDaAbertura(
+  rule: RuleRow,
+  desde: number,
+  cutoff: number,
+  programada = false,
+): Promise<Alvo[]> {
+  const since = new Date(desde).toISOString();
   const { data } = await supabaseAdmin
     .from("leads")
     .select(
@@ -680,8 +753,6 @@ async function evalNewLead(rule: RuleRow): Promise<Alvo[]> {
     .gte("created_at", since)
     .not("phone", "is", null)
     .limit(500);
-  const delay = rule.delay_minutes ?? 0;
-  const cutoff = Date.now() - delay * 60_000;
   const candidatos = (data ?? []).filter(
     (l) =>
       passesCommonFilters(l, rule.trigger_config) && new Date(l.created_at).getTime() <= cutoff,
@@ -698,7 +769,7 @@ async function evalNewLead(rule: RuleRow): Promise<Alvo[]> {
   const jaEscreveram = await leadsComMensagemDoLead(candidatos.map((l) => l.id));
   const deCampanha = await leadsDeCampanha(candidatos);
   const novos = candidatos.filter((l) => !jaEscreveram.has(l.id) && !deCampanha.has(l.id));
-  const reconvertidos = await reconvertidosParaReabrir(rule, since, cutoff);
+  const reconvertidos = await reconvertidosParaReabrir(rule, since, cutoff, programada);
   const jaNaLista = new Set(novos.map((l) => l.id));
   return [...novos, ...reconvertidos.filter((l) => !jaNaLista.has(l.id))];
 }
@@ -713,6 +784,7 @@ async function reconvertidosParaReabrir(
   rule: RuleRow,
   since: string,
   cutoff: number,
+  programada = false,
 ): Promise<Alvo[]> {
   const { ETAPAS_QUE_REABREM, DIAS_DE_CONVERSA_PARADA, reconversaoNaJanela } =
     await import("./reconversao");
@@ -744,7 +816,10 @@ async function reconvertidosParaReabrir(
   if (candidatos.length === 0) return [];
 
   // Conversa viva (qualquer mensagem em 30 dias): a SDR/IA já está falando.
-  const desdeParada = new Date(Date.now() - DIAS_DE_CONVERSA_PARADA * 86400000).toISOString();
+  // Na programada a Talita pediu todos: só fica de fora quem já conversou depois de converter.
+  const desdeParada = programada
+    ? since
+    : new Date(Date.now() - DIAS_DE_CONVERSA_PARADA * 86400000).toISOString();
   const { data: convs } = await supabaseAdmin
     .from("whatsapp_conversations")
     .select("lead_id, last_message_at")
@@ -944,6 +1019,10 @@ export async function runAutomationsTick(): Promise<{
     }
     for (const lead of targets) {
       if (await alreadyExecuted(r.id, lead.id, lead.reconvertidoEm)) {
+        skipped++;
+        continue;
+      }
+      if (lead.programado && !(await reservarEnvioProgramado(lead.id))) {
         skipped++;
         continue;
       }

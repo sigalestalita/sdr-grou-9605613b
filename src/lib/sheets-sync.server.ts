@@ -21,9 +21,9 @@ type SheetColumns = {
   telefone: number;
   email: number;
   empresa: number;
-  porte: number;
+  porte?: number;
   cargo: number;
-  area: number;
+  area?: number;
   sobrenome?: number;
   dor?: number;
   demo_free?: number;
@@ -44,6 +44,8 @@ type SheetConfig = {
   channel: string;
   range: string;
   columns: SheetColumns;
+  /** Lead_ID que o Sheets arredondou (4,3E+15) não identifica ninguém: usa o e-mail. */
+  ignoraIdArredondado?: boolean;
 };
 
 const SHEETS: SheetConfig[] = [
@@ -91,6 +93,36 @@ const SHEETS: SheetConfig[] = [
       cargo: 7,
       area: 8,
       fonte: 9,
+    },
+  },
+  /*
+   * Formulário "grou_start-2027" (campanhas do Meta desde 22/12/2026). A aba é
+   * outra e o Compass só lia a antiga: os leads de 23 a 29/12 ficaram de fora.
+   */
+  {
+    tab: "2027_entrada_empresas",
+    source: "meta_ads",
+    channel: "meta_ads",
+    range: "A2:Q",
+    ignoraIdArredondado: true,
+    columns: {
+      data: 0,
+      tipo: 1,
+      nome: 2,
+      sobrenome: 3,
+      telefone: 4,
+      email: 5,
+      empresa: 6,
+      cargo: 7,
+      dor: 8,
+      campanha: 9,
+      conjunto: 10,
+      ad: 11,
+      campanha_id: 12,
+      adset_id: 13,
+      ad_id: 14,
+      form_id: 15,
+      lead_id: 16,
     },
   },
 ];
@@ -192,6 +224,7 @@ export function rowToLead(row: string[], sheetIndex: number, rowIndex: number): 
   const submittedAt = parseDate(getRowValue(row, c.data));
   const sourceLabel = getRowValue(row, c.fonte);
   let leadId = getRowValue(row, c.lead_id);
+  if (leadId && sheet.ignoraIdArredondado && /e\+/i.test(leadId)) leadId = null;
   if (!leadId) {
     // Fallback estável para abas sem Lead_ID:
     // usa email/phone se houver, senão hash do conteúdo + posição.
