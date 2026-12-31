@@ -13,17 +13,30 @@ import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
  */
 const solto = (s: unknown) => s as SupabaseClient;
 
+async function nomesDe(db: SupabaseClient, ids: string[]) {
+  if (!ids.length) return [];
+  const { data } = await db.from("profiles").select("id, full_name, email").in("id", ids);
+  return ((data ?? []) as Array<{ id: string; full_name: string | null; email: string | null }>)
+    .map((p) => ({ id: p.id, nome: p.full_name || p.email || p.id }))
+    .sort((a, b) => a.nome.localeCompare(b.nome));
+}
+
+/** Quem recebe reunião marcada pela SDR. */
 export const listarExecutivos = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
     const db = solto(context.supabase);
     const { executivosDaAgenda } = await import("@/lib/sdr/executivos-da-agenda");
-    const ids = await executivosDaAgenda(db);
-    if (!ids.length) return [];
-    const { data } = await db.from("profiles").select("id, full_name, email").in("id", ids);
-    return ((data ?? []) as Array<{ id: string; full_name: string | null; email: string | null }>)
-      .map((p) => ({ id: p.id, nome: p.full_name || p.email || p.id }))
-      .sort((a, b) => a.nome.localeCompare(b.nome));
+    return nomesDe(db, await executivosDaAgenda(db));
+  });
+
+/** Quem pode ser o executivo de um negócio (inclui quem vende e não recebe agenda da SDR). */
+export const listarExecutivosDeNegocio = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const db = solto(context.supabase);
+    const { executivosDeNegocio } = await import("@/lib/sdr/executivos-da-agenda");
+    return nomesDe(db, await executivosDeNegocio(db));
   });
 
 /** Onde o lead está na espinha: contato, empresa e negócio. */

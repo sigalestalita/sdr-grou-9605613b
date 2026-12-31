@@ -10,7 +10,7 @@ import {
 } from "@/components/comercial/agenda-do-negocio";
 import { MarcoAgendaNoHistorico } from "@/components/comercial/marco-agenda";
 import { comemorarVenda } from "@/components/comemoracao/comemoracao";
-import { listarExecutivos } from "@/lib/espinha.functions";
+import { listarExecutivosDeNegocio } from "@/lib/espinha.functions";
 import { Fragment, useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -277,9 +277,9 @@ function NegocioPage() {
     onError: (e) => toast.error(e instanceof Error ? e.message : "Não foi possível desfazer"),
   });
 
-  const executivosFn = useServerFn(listarExecutivos);
+  const executivosFn = useServerFn(listarExecutivosDeNegocio);
   const executivos = useQuery({
-    queryKey: ["executivos-da-agenda"],
+    queryKey: ["executivos-de-negocio"],
     queryFn: () => executivosFn(),
     staleTime: 10 * 60 * 1000,
   });

@@ -1324,8 +1324,8 @@ export const opcoesNovoNegocio = createServerFn({ method: "GET" })
       .map((e) => ({ id: e.id, pipelineId: e.pipeline_id, nome: e.nome }));
     let executivos: Array<{ id: string; nome: string }> = [];
     if (isManager) {
-      const { executivosDaAgenda } = await import("@/lib/sdr/executivos-da-agenda");
-      const ids = [...new Set([...(await executivosDaAgenda(db)), userId])];
+      const { executivosDeNegocio } = await import("@/lib/sdr/executivos-da-agenda");
+      const ids = [...new Set([...(await executivosDeNegocio(db)), userId])];
       const { data } = await db.from("profiles").select("id, full_name, email").in("id", ids);
       executivos = (
         (data ?? []) as Array<{ id: string; full_name: string | null; email: string | null }>
